@@ -33,9 +33,25 @@ export class GamepadInput {
   private lock: number | null = null;
   private readonly v = new THREE.Vector3();
 
-  constructor(private readonly game: Game, private readonly ctl: Controller) {}
+  /** Pads seen through `gamepadconnected`: until one is, nothing is polled at all. */
+  private connected = 0;
+  private readonly onConnect = (): void => void this.connected++;
+  private readonly onDisconnect = (): void => void (this.connected = Math.max(0, this.connected - 1));
+
+  constructor(private readonly game: Game, private readonly ctl: Controller) {
+    addEventListener('gamepadconnected', this.onConnect);
+    addEventListener('gamepaddisconnected', this.onDisconnect);
+  }
+
+  dispose(): void {
+    removeEventListener('gamepadconnected', this.onConnect);
+    removeEventListener('gamepaddisconnected', this.onDisconnect);
+  }
 
   private pad(): Gamepad | null {
+    // getGamepads() can cost milliseconds a call on some platforms: only poll once a pad
+    // has announced itself (browsers fire the event on its first button press).
+    if (!this.connected) return null;
     for (const p of navigator.getGamepads?.() ?? []) if (p && p.connected) return p;
     return null;
   }

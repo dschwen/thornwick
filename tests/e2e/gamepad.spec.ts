@@ -14,22 +14,23 @@ test('gamepad: the stick pans, Y opens the inventory, B backs out', async ({ pag
       [{ id: 'fake', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: w.__pad.axes, buttons: w.__pad.buttons.map((p) => ({ pressed: p, touched: p, value: p ? 1 : 0 })), vibrationActuator: null, hapticActuators: [] }] as unknown as (Gamepad | null)[];
   });
   await startNewGame(page, 'Pad');
+  // Browsers announce a pad on its first button press.
+  await page.evaluate(() => dispatchEvent(new Event('gamepadconnected')));
   const focus = () => page.evaluate(() => { const f = (window as unknown as Win).__game().cam.focus; return { x: f.x, z: f.z }; });
   const before = await focus();
+  // Hold the stick until the view has moved (slow CI frames make this take a while).
   await page.evaluate(() => ((window as unknown as Win).__pad.axes = [0.9, 0, 0, 0]));
-  await page.waitForTimeout(1500);
+  await expect.poll(async () => { const f = await focus(); return Math.hypot(f.x - before.x, f.z - before.z); }, { timeout: 60_000 }).toBeGreaterThan(2);
   await page.evaluate(() => ((window as unknown as Win).__pad.axes = [0, 0, 0, 0]));
-  const after = await focus();
-  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(2);
 
-  const tap = async (i: number): Promise<void> => {
+  // Hold a button until its effect shows: a CPU-rendered frame can outlast a short tap.
+  const press = async (i: number, until: () => Promise<void>): Promise<void> => {
     await page.evaluate((i) => ((window as unknown as Win).__pad.buttons[i] = true), i);
-    await page.waitForTimeout(400);
+    await until();
     await page.evaluate((i) => ((window as unknown as Win).__pad.buttons[i] = false), i);
-    await page.waitForTimeout(400);
   };
-  await tap(3); // Y
-  await expect(page.locator('.inventory')).toBeVisible({ timeout: 20_000 });
-  await tap(1); // B
-  await expect(page.locator('.inventory')).toHaveCount(0, { timeout: 20_000 });
+  await press(3, () => expect(page.locator('.inventory')).toBeVisible({ timeout: 30_000 })); // Y
+  // Let the release be seen before the next press.
+  await page.waitForTimeout(3000);
+  await press(1, () => expect(page.locator('.inventory')).toHaveCount(0, { timeout: 30_000 })); // B
 });

@@ -49,6 +49,7 @@ export class Controller {
     removeEventListener('keydown', this.onKey);
     removeEventListener('keyup', this.onKeyUp);
     removeEventListener('blur', this.onBlur);
+    this.pad.dispose();
     this.box.remove();
   }
 
