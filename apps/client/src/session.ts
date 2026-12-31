@@ -6,7 +6,7 @@ import { socketTransport, workerTransport } from './net/transport';
 import { preloadAssets } from './render/assets';
 import { Engine } from './render/engine';
 import { readSave } from './saves';
-import { log, ui } from './state/store';
+import { log, toast, ui } from './state/store';
 
 /** The running session (null in the main menu). */
 export const game = signal<Game | null>(null);
@@ -69,6 +69,25 @@ export function joinWorld(world: string, name: string): Promise<void> {
     const tr = await socketTransport(world);
     return new Game(e, tr, { name, token: localStorage.getItem(`token:${world}`) ?? undefined });
   });
+}
+
+/**
+ * Open the running single-player game to co-op: upload it to the server as a new world
+ * and rejoin it there as the same party (DESIGN.md §22). Friends join from the lobby.
+ */
+export async function openToCoop(worldName: string, playerName: string): Promise<void> {
+  const g = game.value;
+  if (!g) return;
+  const save = JSON.parse(await g.saveData()) as Record<string, unknown>;
+  const r = await fetch('/api/worlds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: worldName, save }) });
+  const body = (await r.json()) as { id?: string; token?: string; error?: string };
+  if (!r.ok || !body.id || !body.token) {
+    ui.error.value = body.error ?? `Could not open to co-op (${r.status})`;
+    return;
+  }
+  localStorage.setItem(`token:${body.id}`, body.token);
+  await joinWorld(body.id, playerName);
+  toast(t('ui.coop_opened', { world: worldName }));
 }
 
 export function playReplay(text: string): Promise<void> {

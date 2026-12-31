@@ -1,4 +1,6 @@
 ui:
+  open_coop: Für Koop öffnen
+  coop_opened: "{world} ist offen: Freunde können über das Hauptmenü beitreten."
   tactical_hold: Taktik-Taste halten für Zeitlupe
   help_hint: "H für Hilfe, Esc für Menü und Optionen."
   miss: verfehlt

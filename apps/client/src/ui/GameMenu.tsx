@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { game, quitToMenu } from '../session';
+import { game, openToCoop, quitToMenu } from '../session';
 import { togglePanel, toast, ui } from '../state/store';
 import { Options } from './Options';
 
@@ -28,6 +28,17 @@ export function GameMenu() {
             }}
           >
             {t('ui.save')}
+          </button>
+        )}
+        {local && (
+          <button
+            class="open-coop"
+            onClick={() => {
+              togglePanel('menu', false);
+              void openToCoop(`${g.opts.name}'s world`, g.opts.name);
+            }}
+          >
+            {t('ui.open_coop')}
           </button>
         )}
         {local && (

@@ -1,0 +1,26 @@
+import { expect, test } from '@playwright/test';
+import { startNewGame, URL } from './helpers';
+
+test('single-player opens to co-op: the same party continues online, a friend joins', async ({ browser }) => {
+  const a = await (await browser.newContext()).newPage();
+  await startNewGame(a, 'Solveig');
+  const before = await a.evaluate(() => (window as unknown as { __game(): { cw: { party(): { s: { name?: string } }[] } } }).__game().cw.party().map((p) => p.s.name));
+  await a.keyboard.press('Escape');
+  await a.getByRole('button', { name: 'Open to co-op' }).click();
+  await expect(a.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 150_000 });
+  await expect.poll(() => a.evaluate(() => (window as unknown as { __game(): { cw: { party(): unknown[] } } }).__game().cw.party().length), { timeout: 60_000 }).toBe(4);
+  const after = await a.evaluate(() => (window as unknown as { __game(): { cw: { party(): { s: { name?: string } }[] } } }).__game().cw.party().map((p) => p.s.name));
+  expect(after).toEqual(before);
+
+  const b = await (await browser.newContext()).newPage();
+  await b.goto(URL);
+  await b.locator('.field input').fill('Friend');
+  await b.getByRole('button', { name: 'Join Online World' }).click();
+  await b.locator('.save-list button.grow', { hasText: "Solveig's world" }).click();
+  await expect(b.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 150_000 });
+  await expect(a.locator('.hud-top')).toContainText('2 players', { timeout: 60_000 });
+
+  // Leave the dev server as we found it.
+  const worlds = (await (await a.request.get('/api/worlds')).json()) as { worlds: { id: string; name: string }[] };
+  for (const w of worlds.worlds.filter((w) => w.name === "Solveig's world")) await a.request.delete(`/api/worlds/${w.id}`);
+});

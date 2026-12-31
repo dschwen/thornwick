@@ -72,6 +72,9 @@ function diff(prev: EntityState, next: EntityState): EntityState | null {
  * The same class runs in the browser's sim worker (single-player, one link) and in
  * the Node server (co-op, many links) — see DESIGN.md §6–7.
  */
+/** Players connected to one world at once (DESIGN.md §2, §22). */
+export const MAX_PLAYERS = 6;
+
 export class GameHost {
   readonly sim: Simulation;
   /** Network tick: keeps advancing while the simulation is paused, so client clocks stay in sync. */
@@ -151,6 +154,11 @@ export class GameHost {
     }
     if ([...this.sessions.values()].some((o) => o.playerId === auth.playerId)) {
       s.link.send({ t: 'error', message: 'This character is already connected' });
+      return;
+    }
+    // DESIGN.md §2: at most MAX_PLAYERS connected players (each with a party of up to 4).
+    if (this.playerCount >= MAX_PLAYERS) {
+      s.link.send({ t: 'error', message: `This world is full (${MAX_PLAYERS} players)` });
       return;
     }
     if (this.recording) this.log.push({ tick: this.netTick, k: 'join', conn: connId, name, token: msg.token });

@@ -1,4 +1,6 @@
 ui:
+  open_coop: Open to co-op
+  coop_opened: "{world} is open: friends can join it from the main menu."
   tactical_hold: Hold the tactical key for slow motion
   help_hint: "Press H for help, Esc for the menu and options."
   miss: miss

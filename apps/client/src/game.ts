@@ -73,7 +73,7 @@ export class Game {
   constructor(
     readonly engine: Engine,
     readonly transport: Transport,
-    private readonly opts: { name: string; token?: string; saveId?: string; saveName?: string },
+    readonly opts: { name: string; token?: string; saveId?: string; saveName?: string },
   ) {
     this.layer = document.createElement('div');
     this.layer.className = 'world-ui';
@@ -148,7 +148,10 @@ export class Game {
         if (!ui.openContainers.value.includes(m.container)) ui.openContainers.value = [...ui.openContainers.value, m.container];
         return;
       case 'save':
-        void this.storeSave(m.data);
+        if (this.saveWaiter) {
+          this.saveWaiter(m.data);
+          this.saveWaiter = null;
+        } else void this.storeSave(m.data);
         return;
       case 'export':
         ui.exportData.value = { region: m.region, data: m.data };
@@ -279,6 +282,16 @@ export class Game {
 
   private isMine(id: number): boolean {
     return this.cw.get(id)?.s.owner === this.cw.playerId;
+  }
+
+  private saveWaiter: ((data: string) => void) | null = null;
+
+  /** The local world as save data, without writing a save slot (open to co-op). */
+  saveData(): Promise<string> {
+    return new Promise((resolve) => {
+      this.saveWaiter = resolve;
+      this.send({ t: 'save' });
+    });
   }
 
   private async storeSave(data: string): Promise<void> {

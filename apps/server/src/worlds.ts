@@ -63,6 +63,32 @@ export class WorldManager {
     return this.info(this.store.create(id, clean, s));
   }
 
+  /**
+   * Open a single-player game to co-op (DESIGN.md §22, open question 4): a new world
+   * starts from the uploaded save, and the uploader gets a token for the player who
+   * owns the party in it, so they rejoin as themselves and friends join beside them.
+   */
+  importSave(name: string, save: Record<string, unknown>): WorldInfo & { token: string } {
+    const seed = Number(save.seed);
+    const players = Array.isArray(save.players) ? (save.players as { id?: unknown }[]) : [];
+    const owner = typeof players[0]?.id === 'string' ? (players[0].id as string) : null;
+    if (!Number.isFinite(seed) || !owner || !Array.isArray(save.entities)) throw new Error('Not a save game');
+    // The single-player id ('local') becomes a proper token identity everywhere it appears.
+    const id = this.auth.issue('').playerId;
+    const remap = (v: unknown): unknown => {
+      if (v === owner) return id;
+      if (Array.isArray(v)) return v.map(remap);
+      if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k === owner ? id : k, remap(x)]));
+      return v;
+    };
+    const moved = remap(save) as Record<string, unknown>;
+    // Load it once before accepting it: a save that does not load never becomes a world.
+    new GameHost({ seed, db: this.content.db, scripts: this.content.scripts, save: moved, auth: () => ({ playerId: id, token: '' }) }).stop();
+    const info = this.create(name, seed);
+    this.store.writeSave(info.id, moved as { minutes: number });
+    return { ...this.info(this.store.get(info.id)!), token: this.auth.issue(info.id, id).token };
+  }
+
   /** The running host for a world, loading it from its last save if needed. */
   host(id: string): GameHost | null {
     const existing = this.loaded.get(id);
@@ -113,6 +139,18 @@ export class WorldManager {
     l.host.stop();
     l.host.saveNow();
     this.loaded.delete(id);
+  }
+
+  /** Remove a world and its save (dev servers only: tests clean up after themselves). */
+  remove(id: string): boolean {
+    if (!this.store.get(id)) return false;
+    const l = this.loaded.get(id);
+    if (l) {
+      l.host.stop();
+      this.loaded.delete(id);
+    }
+    this.store.delete(id);
+    return true;
   }
 
   shutdown(): void {

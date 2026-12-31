@@ -969,12 +969,19 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 
 **Open questions**
 
-1. Target group size for co-op: is 4 parties × 4 members (16 PCs) the real upper bound?
+1. ~~Target group size for co-op~~ Decided for now: at most **6 players per world, each
+   with a party of up to 4** (24 adventurers), as §2 already set. `MAX_PLAYERS` in the
+   host turns a seventh player away; players rejoining with their token are always let
+   back in. Raise it after measuring the network and tick budgets (§20) at that size.
 2. ~~Ruleset~~ Decided: original *Hearth & Steel* rules (§11.3), so there are no licensing ties.
-3. Hosting model: self-hosted dedicated servers by players (ship the Docker image), or a
-   central service?
-4. Should single-player be able to "open to co-op" (worker world migrated to a server)? The
-   architecture allows it via save/load. Is it worth a UX flow?
+3. Hosting model: today players **self-host** with the shipped Docker image, and the
+   lobby already lists many worlds per server. A central service would only add
+   accounts and discovery on top. *Still the owner's call.*
+4. ~~Open single-player to co-op~~ Done: the pause menu's **Open to co-op** uploads the
+   running game as a new server world (`POST /api/worlds` with `save`). The server
+   checks that the save loads, gives the uploader's party a proper token identity, and
+   hands back that token, so the player continues online with the same party while
+   friends join from the lobby (`opencoop.spec.ts`).
 
 ## 23. Decision log
 
@@ -1009,3 +1016,4 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Voyage swaps scenes at a frame switch in mid-flight | The path is continuous in inertial space; the destination streams in while it is still a speck |
 | 2026-12-31 | Orbital decay grows eccentricity, never the period | Drained shards visibly wander yet stay reachable; a period change would drift neighbours apart and strand ferry routes |
 | 2026-12-31 | One Cosmos per Simulation, driven by replicated flags | Crystal repair is world state: one server's worlds don't share a sky, and clients agree via the journal |
+| 2026-12-31 | Open to co-op by uploading the save | Reuses save/load and token identities; no live migration protocol is needed, and the server validates the save before it becomes a world |

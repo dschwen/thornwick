@@ -71,12 +71,18 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
   if (url.pathname === '/api/worlds' && req.method === 'POST') {
     if (Date.now() - lastCreate < 2000) return json(res, 429, { error: 'Slow down' });
     lastCreate = Date.now();
-    const body = JSON.parse(await readBody(req, 4096)) as { name?: string; seed?: number };
+    const body = JSON.parse(await readBody(req, 16 * 1024 * 1024)) as { name?: string; seed?: number; save?: Record<string, unknown> };
     try {
+      if (body.save) return json(res, 201, worlds.importSave(String(body.name ?? ''), body.save));
       return json(res, 201, worlds.create(String(body.name ?? ''), body.seed));
     } catch (err) {
       return json(res, 400, { error: (err as Error).message });
     }
+  }
+  const del = /^\/api\/worlds\/([a-z0-9-]+)$/.exec(url.pathname);
+  if (del && req.method === 'DELETE') {
+    if (!DEV) return json(res, 403, { error: 'Deleting worlds needs DEV_MODE=1' });
+    return worlds.remove(del[1]!) ? json(res, 200, { ok: true }) : json(res, 404, { error: 'not found' });
   }
   if (url.pathname === '/api/dev/region' && req.method === 'POST') {
     if (!DEV || !CONTENT_DIR) return json(res, 403, { error: 'Content writes need DEV_MODE=1 and CONTENT_DIR' });

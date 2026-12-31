@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createContent } from '@world/content';
-import { PROTOCOL_VERSION, type ServerMsg } from '@world/shared';
+import { GameHost, PROTOCOL_VERSION, serializeSave, type ServerMsg } from '@world/shared';
 import { TokenAuth } from '../src/auth';
 import { WorldStore } from '../src/store';
 import { WorldManager } from '../src/worlds';
@@ -57,5 +57,51 @@ describe('worlds and persistence', () => {
     expect(party.length).toBe(4);
     expect(host2.sim.world.get(party[0]!, 'actor')!.name).toBe('Annika');
     mgr2.shutdown();
+  });
+
+  it('opens a single-player save to co-op: same party, same token owner, friends beside it', () => {
+    const store = new WorldStore(':memory:');
+    const auth = new TokenAuth('s');
+    const content = createContent();
+    const mgr = new WorldManager(store, content, auth, { dev: false, defaultSeed: 1337 });
+    // A single-player game, as the browser worker runs it (player id 'local').
+    const solo = new GameHost({ seed: 99, db: content.db, scripts: content.scripts, auth: () => ({ playerId: 'local', token: 'local' }) });
+    solo.stop();
+    solo.connect('w', { send: () => {} });
+    solo.receive('w', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Solo' });
+    const leader = solo.sim.partyOf('local')[0]!;
+    solo.sim.world.get(leader, 'actor')!.name = 'Soloist';
+    solo.sim.markDirty(leader);
+    solo.sim.touched.add(leader);
+    solo.sim.setFlag('crystal_oljaer_seen', true);
+    const save = JSON.parse(JSON.stringify(serializeSave(solo.sim))) as Record<string, unknown>;
+
+    expect(() => mgr.importSave('Bad', { seed: 1 })).toThrow();
+    const w = mgr.importSave("Solo's world", save);
+    expect(w.token).toMatch(/^v1\./);
+    const host = mgr.host(w.id)!;
+    host.stop();
+    expect(host.sim.seed).toBe(99);
+    expect(host.sim.flags.crystal_oljaer_seen).toBe(true);
+    const msgs: ServerMsg[] = [];
+    host.connect('c1', { send: (m) => msgs.push(m) });
+    host.receive('c1', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Solo', token: w.token });
+    const welcome = msgs.find((m) => m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
+    expect(welcome.playerId).toMatch(/^u_[0-9a-f]{12}$/);
+    expect(host.sim.partyOf(welcome.playerId)).toHaveLength(4);
+    expect(host.sim.partyOf(welcome.playerId).map((e) => host.sim.world.get(e, 'actor')!.name)).toContain('Soloist');
+    // A friend joins with a party of their own.
+    host.connect('c2', { send: () => {} });
+    host.receive('c2', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Friend' });
+    expect(host.playerCount).toBe(2);
+    // Six at most; the seventh is turned away.
+    const errors: ServerMsg[] = [];
+    for (let i = 3; i <= 7; i++) {
+      host.connect(`c${i}`, { send: (m) => m.t === 'error' && errors.push(m) });
+      host.receive(`c${i}`, { t: 'hello', protocol: PROTOCOL_VERSION, name: `P${i}` });
+    }
+    expect(host.playerCount).toBe(6);
+    expect(errors).toHaveLength(1);
+    mgr.shutdown();
   });
 });
