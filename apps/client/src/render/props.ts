@@ -3,6 +3,10 @@ import { float, hash, screenCoordinate, step, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Building, PropInstance, StaticWorld } from '@world/shared';
 import { gltfLoader, modelParts, type ModelPart } from './assets';
+import { impostorFor, impostorMesh } from './impostor';
+
+/** Trees beyond this multiple of the LOD distance become impostors. */
+const IMPOSTOR_FACTOR = 1.8;
 
 /** Authored tree heights (m): GLBs are normalized to these so scale stays meaningful. */
 const TREE_HEIGHT = { oak: 5.4, pine: 6.6 };
@@ -48,6 +52,8 @@ interface TreeChunk {
   cz: number;
   hi: THREE.InstancedMesh[];
   lo: THREE.InstancedMesh[];
+  /** Octahedral impostors (one quad per tree); empty without a renderer to bake them. */
+  far: THREE.Mesh[];
 }
 
 export interface BuildingVisual {
@@ -65,9 +71,13 @@ export class Props {
   readonly group = new THREE.Group();
   readonly buildings: BuildingVisual[] = [];
   private readonly treeChunks: TreeChunk[] = [];
+  private readonly authoredTrees: Record<string, boolean> = {};
   private readonly lanternMats: THREE.MeshStandardMaterial[] = [];
 
-  constructor(readonly world: StaticWorld) {
+  constructor(
+    readonly world: StaticWorld,
+    private readonly renderer?: THREE.WebGPURenderer,
+  ) {
     this.group.name = 'props';
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
     this.buildTrees(world.props, this.treeParts(mat));
@@ -86,6 +96,7 @@ export class Props {
       const hi = modelParts(kind, TREE_HEIGHT[kind]);
       const lo = modelParts(`${kind}.lod1`, TREE_HEIGHT[kind]) ?? hi;
       out[kind] = hi && lo ? [hi, lo] : [[{ geometry: geos[kind][0], material: mat }], [{ geometry: geos[kind][1], material: mat }]];
+      this.authoredTrees[kind] = !!(hi && lo);
     }
     return out;
   }
@@ -104,7 +115,7 @@ export class Props {
     const v = new THREE.Vector3();
     for (const [key, list] of byChunk) {
       const [cx, cz] = key.split(',').map(Number) as [number, number];
-      const chunk: TreeChunk = { cx: cx * C + C / 2, cz: cz * C + C / 2, hi: [], lo: [] };
+      const chunk: TreeChunk = { cx: cx * C + C / 2, cz: cz * C + C / 2, hi: [], lo: [], far: [] };
       for (const kind of ['oak', 'pine'] as const) {
         const items = list.filter((p) => p.kind === kind);
         if (!items.length) continue;
@@ -127,6 +138,13 @@ export class Props {
         for (const im of lo) im.visible = false;
         chunk.hi.push(...hi);
         chunk.lo.push(...lo);
+        if (this.renderer) {
+          const imp = impostorFor(`${kind}:${this.authoredTrees[kind] ? 'glb' : 'proc'}`, hiParts, this.renderer);
+          const far = impostorMesh(imp, items.map((p) => ({ x: p.x, y: this.world.terrain.heightAt(p.x, p.z) - 0.1, z: p.z, yaw: p.yaw, scale: p.scale })));
+          far.visible = false;
+          this.group.add(far);
+          chunk.far.push(far);
+        }
       }
       this.treeChunks.push(chunk);
     }
@@ -374,9 +392,11 @@ export class Props {
   /** Per-frame: tree LOD by chunk distance, roof fades, lantern glow by daylight. */
   update(dt: number, focus: THREE.Vector3, lodDistance: number, daylight: number, insideBuilding: (b: Building) => boolean): void {
     for (const c of this.treeChunks) {
-      const far = Math.hypot(c.cx - focus.x, c.cz - focus.z) > lodDistance;
-      for (const m of c.hi) m.visible = !far;
-      for (const m of c.lo) m.visible = far;
+      const d = Math.hypot(c.cx - focus.x, c.cz - focus.z);
+      const tier = d > lodDistance * IMPOSTOR_FACTOR && c.far.length ? 2 : d > lodDistance ? 1 : 0;
+      for (const m of c.hi) m.visible = tier === 0;
+      for (const m of c.lo) m.visible = tier === 1;
+      for (const m of c.far) m.visible = tier === 2;
     }
     const k = 1 - Math.exp(-dt * 8);
     for (const v of this.buildings) {

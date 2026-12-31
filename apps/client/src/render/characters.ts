@@ -149,6 +149,16 @@ function joint(name: string, parent: THREE.Object3D, x: number, y: number, z: nu
   return j;
 }
 
+/** Natural hair shades: black, browns, auburn, blond, grey. */
+const HAIR = [0x1c1410, 0x2e1d12, 0x4a2f1c, 0x5c3a22, 0x6e3018, 0x9c7a48, 0x7d7670];
+
+/** A stable hair colour per character colour (an integer hash picks the shade). */
+export function hairColor(color: number): number {
+  let h = Math.imul(color ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= h >>> 13;
+  return HAIR[(h >>> 0) % HAIR.length]!;
+}
+
 const BIPED_JOINTS = ['hips', 'spine', 'head', 'armL', 'elbowL', 'handL', 'armR', 'elbowR', 'handR', 'legL', 'kneeL', 'footL', 'legR', 'kneeR', 'footR'];
 
 /** A rig from an authored skinned GLB, or null when none is loaded or it does not fit. */
@@ -238,7 +248,7 @@ export function buildRig(model: string, color: number): Rig {
     part(new THREE.SphereGeometry(0.03, 6, 4), eyes, head, 0.05, 0.14, 0.13, meshes);
     part(new THREE.SphereGeometry(0.03, 6, 4), eyes, head, -0.05, 0.14, 0.13, meshes);
   } else {
-    const hair = new THREE.MeshStandardMaterial({ color: (color * 7) % 0x404040 + 0x1a1008, roughness: 0.95 });
+    const hair = new THREE.MeshStandardMaterial({ color: hairColor(color), roughness: 0.95 });
     part(new THREE.SphereGeometry(0.165, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), hair, head, 0, 0.14, -0.01, meshes);
   }
   for (const side of ['L', 'R'] as const) {

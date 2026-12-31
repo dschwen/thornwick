@@ -11,7 +11,7 @@ import { Engine } from './render/engine';
 import { EntityViews } from './render/entities';
 import { Fx, Overlays } from './render/fx';
 import { Props } from './render/props';
-import { buildTerrain, Grass, raycastTerrain } from './render/terrain';
+import { Grass, raycastTerrain, TerrainView } from './render/terrain';
 import { Rain } from './render/weather';
 import { writeSave } from './saves';
 import { settings, type Quality } from './settings';
@@ -44,7 +44,7 @@ export class Game {
   overlays!: Overlays;
   controller!: Controller;
   highlight = false;
-  private scene: { terrain: THREE.Group; props: Props; grass: Grass } | null = null;
+  private scene: { terrain: TerrainView; props: Props; grass: Grass } | null = null;
   private rain: Rain | null = null;
   private static readonly RAIN_DENSITY: Record<Quality, number> = { low: 0.2, medium: 0.45, high: 0.75, ultra: 1 };
   private readonly floating: Floating[] = [];
@@ -279,10 +279,10 @@ export class Game {
     const scene = this.engine.scene;
     if (this.scene) {
       scene.remove(this.scene.terrain, this.scene.props.group, this.scene.grass.group);
-      this.scene.terrain.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      this.scene.terrain.dispose();
     }
-    const terrain = buildTerrain(world);
-    const props = new Props(world);
+    const terrain = new TerrainView(world);
+    const props = new Props(world, this.engine.renderer);
     const grass = new Grass(world, this.engine.profile.grass);
     scene.add(terrain, props.group, grass.group);
     this.scene = { terrain, props, grass };
@@ -601,6 +601,7 @@ export class Game {
     this.views.update(dt, tick, this.engine.camera);
     this.fx.update(dt);
     const sc = this.scene!;
+    sc.terrain.update(this.cam.focus);
     sc.props.update(dt, this.cam.focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding);
     sc.grass.update(this.cam.focus, 70);
     sc.grass.wind.value = 0.4 + 1.8 * this.engine.weather.wind;

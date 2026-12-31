@@ -2,7 +2,6 @@ import * as THREE from 'three/webgpu';
 import { attribute, color, float, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, time, uniform, vec2, vec3 } from 'three/tsl';
 import { fbm2, groundWeights, hash2i, pathSegments, type Segment, type StaticWorld } from '@world/shared';
 
-export const CHUNK_SIZE = 64;
 
 const GRASS_A = new THREE.Color(0x5a8a3a);
 const GRASS_B = new THREE.Color(0x7d9a45);
@@ -37,65 +36,154 @@ export function groundInfo(world: StaticWorld, x: number, z: number, segs: Segme
   return { color: out, grass: Math.max(0, 1 - w.path * 1.5 - w.sand * 2 - w.rock * 2 - w.snow * 2) };
 }
 
-/**
- * Terrain as 64 m chunk meshes (the unit of culling). Base colour is baked per
- * vertex from the ground layers (grass base + dirt/sand/rock/snow weights, painted
- * or procedural — @world/shared ground.ts); a TSL noise layer adds close-up detail.
- */
-export function buildTerrain(world: StaticWorld): THREE.Group {
-  const { terrain } = world;
-  const group = new THREE.Group();
-  group.name = 'terrain';
-  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
-  const detail = mx_noise_float(positionWorld.xz.mul(1.7)).mul(0.08).add(mx_noise_float(positionWorld.xz.mul(0.31)).mul(0.07)).add(1);
-  material.colorNode = attribute('color', 'vec3').mul(detail);
-  const segs = pathSegments(world);
+/** Cells per quadtree node edge; a node of size S has vertex spacing S / NODE_GRID. */
+export const NODE_GRID = 32;
 
-  for (let cz = 0; cz < terrain.size; cz += CHUNK_SIZE) {
-    for (let cx = 0; cx < terrain.size; cx += CHUNK_SIZE) {
-      const n = CHUNK_SIZE + 1;
-      const pos = new Float32Array(n * n * 3);
-      const nor = new Float32Array(n * n * 3);
-      const col = new Float32Array(n * n * 3);
-      for (let j = 0; j < n; j++) {
-        for (let i = 0; i < n; i++) {
-          const x = cx + i;
-          const z = cz + j;
-          const k = (j * n + i) * 3;
-          pos[k] = x;
-          pos[k + 1] = terrain.vertex(x, z);
-          pos[k + 2] = z;
-          const [nx, ny, nz] = terrain.normalAt(x, z);
-          nor[k] = nx;
-          nor[k + 1] = ny;
-          nor[k + 2] = nz;
-          const c = groundInfo(world, x, z, segs).color;
-          col[k] = c.r;
-          col[k + 1] = c.g;
-          col[k + 2] = c.b;
-        }
-      }
-      const idx: number[] = [];
-      for (let j = 0; j < CHUNK_SIZE; j++) {
-        for (let i = 0; i < CHUNK_SIZE; i++) {
-          const a = j * n + i;
-          idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
-        }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-      geo.setIndex(idx);
-      geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, material);
-      mesh.name = `chunk_${cx / CHUNK_SIZE}_${cz / CHUNK_SIZE}`;
+interface QNode {
+  x: number;
+  z: number;
+  size: number;
+  mesh: THREE.Mesh;
+  children: QNode[] | null;
+}
+
+/**
+ * Terrain as a quadtree of 32×32-cell meshes (DESIGN.md §10.4). Leaves are 32 m at
+ * full 1 m resolution, and each level up doubles the spacing. Every frame the tree is
+ * refined around the camera focus. A node splits while the focus is within
+ * `lodScale × size` of it. Skirts hang from every node edge to hide cracks where
+ * levels meet. Colour is baked per vertex from the ground layers (grass base plus
+ * dirt, sand, rock and snow weights, painted or procedural; @world/shared
+ * ground.ts), and a TSL noise layer adds close-up detail. Dungeons always use leaves:
+ * their tile seams need the 1 m grid.
+ */
+export class TerrainView extends THREE.Group {
+  private readonly root: QNode | null;
+  private readonly fullDetail: boolean;
+  /** Nodes drawn after the last update (for tests and the perf overlay). */
+  visibleNodes = 0;
+
+  constructor(readonly world: StaticWorld) {
+    super();
+    this.name = 'terrain';
+    const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
+    const detail = mx_noise_float(positionWorld.xz.mul(1.7)).mul(0.08).add(mx_noise_float(positionWorld.xz.mul(0.31)).mul(0.07)).add(1);
+    material.colorNode = attribute('color', 'vec3').mul(detail);
+    const segs = pathSegments(world);
+    let size = NODE_GRID;
+    while (size < world.terrain.size) size *= 2;
+    this.fullDetail = world.def.kind === 'dungeon';
+    const build = (x: number, z: number, s: number): QNode | null => {
+      if (x >= world.terrain.size || z >= world.terrain.size) return null;
+      const mesh = new THREE.Mesh(nodeGeometry(world, x, z, s, segs), material);
+      mesh.name = `terrain_${s}_${x}_${z}`;
       mesh.receiveShadow = true;
-      group.add(mesh);
+      mesh.visible = false;
+      this.add(mesh);
+      const h = s / 2;
+      const children = s > NODE_GRID ? [build(x, z, h), build(x + h, z, h), build(x, z + h, h), build(x + h, z + h, h)].filter((c): c is QNode => c !== null) : null;
+      return { x, z, size: s, mesh, children };
+    };
+    this.root = build(0, 0, size);
+    this.update(new THREE.Vector3(world.terrain.size / 2, 0, world.terrain.size / 2));
+    if (!this.fullDetail) this.add(buildWater(world));
+  }
+
+  /** Choose the visible nodes for the current focus. */
+  update(focus: THREE.Vector3, lodScale = 1.5): void {
+    this.visibleNodes = 0;
+    const visit = (n: QNode): void => {
+      const cx = n.x + n.size / 2;
+      const cz = n.z + n.size / 2;
+      // Distance from focus to the node's square (0 inside it).
+      const dx = Math.max(Math.abs(focus.x - cx) - n.size / 2, 0);
+      const dz = Math.max(Math.abs(focus.z - cz) - n.size / 2, 0);
+      const split = n.children !== null && (this.fullDetail || Math.hypot(dx, dz) < lodScale * n.size);
+      n.mesh.visible = !split;
+      if (split) for (const c of n.children!) visit(c);
+      else {
+        this.visibleNodes++;
+        hide(n.children);
+      }
+    };
+    const hide = (cs: QNode[] | null): void => {
+      if (!cs) return;
+      for (const c of cs) {
+        c.mesh.visible = false;
+        hide(c.children);
+      }
+    };
+    if (this.root) visit(this.root);
+  }
+
+  dispose(): void {
+    this.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+  }
+}
+
+/** One node: (NODE_GRID+1)² samples at spacing size/NODE_GRID, plus edge skirts. */
+function nodeGeometry(world: StaticWorld, x0: number, z0: number, size: number, segs: Segment[]): THREE.BufferGeometry {
+  const { terrain } = world;
+  const n = NODE_GRID + 1;
+  const step = size / NODE_GRID;
+  const skirt = 0.5 + step * 1.5;
+  const total = n * n + 4 * n;
+  const pos = new Float32Array(total * 3);
+  const nor = new Float32Array(total * 3);
+  const col = new Float32Array(total * 3);
+  const put = (v: number, x: number, z: number, drop: number): void => {
+    const cx = Math.min(x, terrain.size);
+    const cz = Math.min(z, terrain.size);
+    const k = v * 3;
+    pos[k] = cx;
+    pos[k + 1] = terrain.vertex(cx, cz) - drop;
+    pos[k + 2] = cz;
+    const [nx, ny, nz] = terrain.normalAt(cx, cz);
+    nor[k] = nx;
+    nor[k + 1] = ny;
+    nor[k + 2] = nz;
+    const c = groundInfo(world, cx, cz, segs).color;
+    col[k] = c.r;
+    col[k + 1] = c.g;
+    col[k + 2] = c.b;
+  };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) put(j * n + i, x0 + i * step, z0 + j * step, 0);
+  const idx: number[] = [];
+  for (let j = 0; j < NODE_GRID; j++)
+    for (let i = 0; i < NODE_GRID; i++) {
+      const a = j * n + i;
+      idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+    }
+  // Skirts: each edge's vertices repeated `skirt` metres lower, joined by quads
+  // emitted with both windings (seen from either side, no double-sided material).
+  const edges: number[][] = [
+    Array.from({ length: n }, (_, i) => i),
+    Array.from({ length: n }, (_, i) => NODE_GRID * n + i),
+    Array.from({ length: n }, (_, j) => j * n),
+    Array.from({ length: n }, (_, j) => j * n + NODE_GRID),
+  ];
+  let v = n * n;
+  for (const edge of edges) {
+    const base = v;
+    for (const top of edge) {
+      put(v, pos[top * 3]!, pos[top * 3 + 2]!, skirt);
+      v++;
+    }
+    for (let i = 0; i < NODE_GRID; i++) {
+      const a = edge[i]!;
+      const b = edge[i + 1]!;
+      const c = base + i;
+      const d = base + i + 1;
+      idx.push(a, c, b, b, c, d, a, b, c, b, d, c);
     }
   }
-  if (world.def.kind !== 'dungeon') group.add(buildWater(world));
-  return group;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 /** Animated water: two scrolling noise fields perturb the normal; depth tints the colour. */
