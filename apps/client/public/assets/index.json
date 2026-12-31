@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "models": {
+    "character_human": {
+      "file": "character_human.glb",
+      "lod1": "character_human.lod1.glb",
+      "triangles": 7224,
+      "bytes": 66460
+    },
+    "character_skeleton": {
+      "file": "character_skeleton.glb",
+      "lod1": "character_skeleton.lod1.glb",
+      "triangles": 7812,
+      "bytes": 69824
+    },
+    "oak": {
+      "file": "oak.glb",
+      "lod1": "oak.lod1.glb",
+      "triangles": 3384,
+      "bytes": 91136
+    },
+    "pine": {
+      "file": "pine.glb",
+      "lod1": "pine.lod1.glb",
+      "triangles": 1078,
+      "bytes": 57792
+    },
+    "rock": {
+      "file": "rock.glb",
+      "lod1": "rock.lod1.glb",
+      "triangles": 368,
+      "bytes": 135212
+    }
+  }
+}

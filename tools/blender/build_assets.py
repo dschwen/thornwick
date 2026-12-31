@@ -15,7 +15,8 @@ Characters follow the engine's rig contract (apps/client/src/render/characters.t
 bone names hips, spine, head, arm/elbow/hand/leg/knee/foot + L/R; every bone
 points straight up with roll 0, so exported joints have identity rest rotations
 and the engine's animation clips drive them directly. COLOR_0 carries baked AO
-in RGB; the custom attribute _TINT is the tint mask (1 = takes the character's colour).
+in RGB; the custom attribute _TINT is the tint mask: 1 = torso (armour or character
+colour), 0.5 = legs (character colour), 0 = fixed.
 """
 
 import argparse
@@ -236,6 +237,12 @@ def bark_material_procedural(dark, light):
     vo = nt.nodes.new("ShaderNodeTexVoronoi")
     vo.feature = "DISTANCE_TO_EDGE"
     vo.inputs["Scale"].default_value = 7.0
+    # Sharpen the voronoi cell edges into dark bark furrows.
+    vramp = nt.nodes.new("ShaderNodeMapRange")
+    vramp.inputs["From Min"].default_value = 0.0
+    vramp.inputs["From Max"].default_value = 0.12
+    vramp.inputs["To Min"].default_value = 0.15
+    vramp.inputs["To Max"].default_value = 1.0
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].color = (*dark, 1)
     ramp.color_ramp.elements[1].color = (*light, 1)
@@ -245,8 +252,8 @@ def bark_material_procedural(dark, light):
     nt.links.new(mp.outputs["Vector"], nz.inputs["Vector"])
     nt.links.new(mp.outputs["Vector"], vo.inputs["Vector"])
     nt.links.new(nz.outputs["Fac"], mixn.inputs[0])
-    nt.links.new(vo.outputs["Distance"], mixn.inputs[1])
-    mixn.inputs[1].default_value = 1
+    nt.links.new(vo.outputs["Distance"], vramp.inputs["Value"])
+    nt.links.new(vramp.outputs["Result"], mixn.inputs[1])
     nt.links.new(mixn.outputs["Value"], ramp.inputs["Fac"])
     nt.links.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
     return mat
@@ -292,7 +299,7 @@ def branch_graph(rng, trunk_h, spread, levels, pine):
 
 
 def foliage_blob(center, radius, rng, color_a, color_b):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=radius, location=center)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=radius, location=center)
     o = bpy.context.active_object
     seed = rng.random() * 100
     bm = bmesh.new()
@@ -347,7 +354,7 @@ def build_tree(kind, out_dir, tex_dir, seed):
     verts, edges, radii, tips = branch_graph(rng, trunk_h, 1.9, 3, pine)
     trunk = skin_object(kind + "_trunk", verts, edges, radii, subdiv=2)
     dec = trunk.modifiers.new("dec", "DECIMATE")
-    dec.ratio = 0.22
+    dec.ratio = 0.07 if not pine else 0.12
     apply_modifiers(trunk)
     shade_smooth(trunk)
     smart_uv(trunk)
@@ -364,13 +371,13 @@ def build_tree(kind, out_dir, tex_dir, seed):
         z = 1.2
         r = 2.3
         for tier in range(5):
-            blobs.append(cone_tier(z, r, 1.7, rng, (0.06, 0.17, 0.09), (0.14, 0.32, 0.16)))
+            blobs.append(cone_tier(z, r, 1.7, rng, (0.12, 0.27, 0.15), (0.24, 0.45, 0.26)))
             z += 0.85
             r *= 0.78
     else:
         for p in tips:
-            blobs.append(foliage_blob(p + Vector((0, 0, 0.35)), 1.0 + rng.random() * 0.45, rng, (0.1, 0.22, 0.06), (0.3, 0.47, 0.14)))
-        blobs.append(foliage_blob(Vector((0, 0, trunk_h + 0.7)), 1.6, rng, (0.1, 0.22, 0.06), (0.3, 0.47, 0.14)))
+            blobs.append(foliage_blob(p + Vector((0, 0, 0.35)), 1.0 + rng.random() * 0.45, rng, (0.17, 0.32, 0.1), (0.4, 0.6, 0.2)))
+        blobs.append(foliage_blob(Vector((0, 0, trunk_h + 0.7)), 1.6, rng, (0.17, 0.32, 0.1), (0.4, 0.6, 0.2)))
     crown = join(blobs, kind + "_crown")
     shade_smooth(crown)
     set_material(crown, vertex_color_material(kind + "_leaves", 0.8))
@@ -442,7 +449,7 @@ def build_rock(out_dir, tex_dir, seed):
     sc.render.bake.use_selected_to_active = True
     sc.render.bake.cage_extrusion = 0.12
     albedo = new_image("rock_albedo", 512)
-    normal = new_image("rock_normal", 512, non_color=True)
+    normal = new_image("rock_normal", 256, non_color=True)
     activate(hi, lo)
     bake_to_image(lo, bake_mat, albedo, "DIFFUSE", pass_filter={"COLOR"}, use_selected_to_active=True, cage_extrusion=0.12)
     bake_to_image(lo, bake_mat, normal, "NORMAL", use_selected_to_active=True, cage_extrusion=0.12)
@@ -599,7 +606,7 @@ def build_character(model, out_dir):
             if z == "glow":
                 rgb = (0.4, 1.0, 0.85)
             elif 0.88 < p.z < 1.5 and abs(p.x) < 0.24:
-                rgb, mask = (0.3, 0.29, 0.26), 0.35  # tattered tunic
+                rgb = (0.3, 0.29, 0.26)  # tattered tunic
         else:
             skin = (0.88, 0.66, 0.5)
             rgb, mask = skin, 0.0
@@ -612,9 +619,9 @@ def build_character(model, out_dir):
             elif p.z < 0.14:
                 rgb = (0.23, 0.15, 0.09)  # boots
             elif p.z < 0.92 and abs(p.x) < 0.23:
-                rgb, mask = (0.42, 0.42, 0.42), 1.0  # trousers (dark tint)
+                rgb, mask = (0.7, 0.7, 0.7), 0.5  # trousers: base colour, darker
             elif p.z < 1.53 and (abs(p.x) < 0.25 or p.z > 1.12):
-                rgb, mask = (0.9, 0.9, 0.9), 1.0  # shirt / sleeves
+                rgb, mask = (1.0, 1.0, 1.0), 1.0  # shirt / sleeves: armour or base colour
         k = 1.0 if z == "glow" else 0.35 + 0.65 * ao[i]
         c = lin(rgb)
         col.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1.0)

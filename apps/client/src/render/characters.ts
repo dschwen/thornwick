@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import { attribute, mix, step, uniform, vec3, vertexColor } from 'three/tsl';
 import type { ItemDef } from '@world/shared';
+import { getModel } from './assets';
 
 /**
  * Procedural character rigs (human, skeleton, wolf). Joints are named Object3Ds and
@@ -12,6 +15,11 @@ import type { ItemDef } from '@world/shared';
  * SkinnedMesh (vertex colours, one material), so a character costs one draw call
  * per pass instead of ~15. Parts that need their own material (glowing eyes) stay
  * separate meshes.
+ *
+ * When the asset library holds `character_<model>.glb` (tools/blender/build_assets.py)
+ * the rig is that smooth, weighted skinned mesh instead. Its bones carry the same
+ * names and rest positions with identity rest rotations, so the same clips, joint
+ * attachments and equipment work unchanged; clips inside the GLB override by name.
  */
 
 type Euler3 = [number, number, number];
@@ -116,6 +124,8 @@ export interface Rig {
   /** The merged body; `torso` is its vertex range for armour recolouring. */
   body?: THREE.SkinnedMesh;
   torso?: { start: number; count: number; color: THREE.Color };
+  /** Authored rigs recolour through shader uniforms (tint mask attribute) instead. */
+  tint?: { torso: ReturnType<typeof uniform>; base: THREE.Color };
   height: number;
   kind: 'biped' | 'wolf';
   base: string;
@@ -139,7 +149,53 @@ function joint(name: string, parent: THREE.Object3D, x: number, y: number, z: nu
   return j;
 }
 
+const BIPED_JOINTS = ['hips', 'spine', 'head', 'armL', 'elbowL', 'handL', 'armR', 'elbowR', 'handR', 'legL', 'kneeL', 'footL', 'legR', 'kneeR', 'footR'];
+
+/** A rig from an authored skinned GLB, or null when none is loaded or it does not fit. */
+function authoredRig(model: string, color: number): Rig | null {
+  const gltf = getModel(`character_${model}`);
+  if (!gltf) return null;
+  const scene = cloneSkinned(gltf.scene);
+  const root = new THREE.Object3D();
+  root.name = 'root';
+  const joints: Record<string, THREE.Object3D> = { root };
+  let body: THREE.SkinnedMesh | undefined;
+  scene.traverse((o) => {
+    if ((o as THREE.Bone).isBone) joints[o.name] = o;
+    else if ((o as THREE.SkinnedMesh).isSkinnedMesh) body = o as THREE.SkinnedMesh;
+    else if (o.name === 'root') o.name = 'armature'; // the clips' `root` tracks mean our wrapper
+  });
+  if (!body || !BIPED_JOINTS.every((n) => joints[n])) {
+    console.warn(`[rig] character_${model}.glb lacks the biped joints; using procedural rig`);
+    return null;
+  }
+  root.add(scene);
+  const base = new THREE.Color(color);
+  const torso = uniform(base.clone());
+  const legs = uniform(base.clone());
+  const t = attribute('_tint', 'float');
+  const shirt = step(0.75, t);
+  const pants = step(0.25, t).sub(shirt);
+  const vc = vertexColor();
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.8 });
+  mat.colorNode = vc.rgb.mul(mix(vec3(1), torso, shirt)).mul(mix(vec3(1), legs, pants));
+  // Glowing eyes: the only strongly green-over-red vertex colour.
+  mat.emissiveNode = vc.rgb.mul(step(0.3, vc.g.sub(vc.r))).mul(2.5);
+  body.material = mat;
+  body.castShadow = true;
+  body.computeBoundingSphere();
+  body.boundingSphere!.radius *= 1.6;
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = Object.fromEntries(CLIPS.biped.map((c) => [c.name, mixer.clipAction(c)]));
+  for (const c of gltf.animations) actions[c.name] = mixer.clipAction(c);
+  return finishRig({ root, joints, mixer, actions, meshes: [body], body, tint: { torso, base }, height: 1.8, kind: 'biped', base: '' });
+}
+
 export function buildRig(model: string, color: number): Rig {
+  if (model !== 'wolf') {
+    const authored = authoredRig(model, color);
+    if (authored) return authored;
+  }
   const joints: Record<string, THREE.Object3D> = {};
   const meshes: THREE.Mesh[] = [];
   const root = new THREE.Object3D();
@@ -259,6 +315,10 @@ function skin(r: Rig, flat: boolean): void {
 
 /** Recolour the torso vertices (armour / robe tint); no colour restores the original. */
 export function tintTorso(r: Rig, color?: number): void {
+  if (r.tint) {
+    (r.tint.torso.value as THREE.Color).set(color === undefined ? r.tint.base : new THREE.Color(color));
+    return;
+  }
   if (!r.body || !r.torso) return;
   const c = color === undefined ? r.torso.color : new THREE.Color(color);
   const attr = r.body.geometry.getAttribute('color') as THREE.BufferAttribute;

@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { float, hash, screenCoordinate, step, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { Building, PropInstance, StaticWorld } from '@world/shared';
+import { gltfLoader, modelParts, type ModelPart } from './assets';
+
+/** Authored tree heights (m): GLBs are normalized to these so scale stays meaningful. */
+const TREE_HEIGHT = { oak: 5.4, pine: 6.6 };
 
 const tint = (g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry => {
   const c = new THREE.Color(hex);
@@ -68,7 +70,7 @@ export class Props {
   constructor(readonly world: StaticWorld) {
     this.group.name = 'props';
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true });
-    this.buildTrees(world.props, mat);
+    this.buildTrees(world.props, this.treeParts(mat));
     this.buildRocks(world.props.filter((p) => p.kind === 'rock'));
     this.buildDungeon(world.props);
     for (const b of world.buildings) this.buildBuilding(b);
@@ -76,8 +78,19 @@ export class Props {
     if (world.models.length) void this.loadModels();
   }
 
-  private buildTrees(props: PropInstance[], mat: THREE.Material): void {
+  /** Hi/lo parts per tree kind: authored GLB (+ its LOD1) when present, else procedural. */
+  private treeParts(mat: THREE.Material): Record<'oak' | 'pine', [ModelPart[], ModelPart[]]> {
     const geos = treeGeometries();
+    const out = {} as Record<'oak' | 'pine', [ModelPart[], ModelPart[]]>;
+    for (const kind of ['oak', 'pine'] as const) {
+      const hi = modelParts(kind, TREE_HEIGHT[kind]);
+      const lo = modelParts(`${kind}.lod1`, TREE_HEIGHT[kind]) ?? hi;
+      out[kind] = hi && lo ? [hi, lo] : [[{ geometry: geos[kind][0], material: mat }], [{ geometry: geos[kind][1], material: mat }]];
+    }
+    return out;
+  }
+
+  private buildTrees(props: PropInstance[], parts: Record<'oak' | 'pine', [ModelPart[], ModelPart[]]>): void {
     const C = 64;
     const byChunk = new Map<string, PropInstance[]>();
     for (const p of props) {
@@ -95,26 +108,25 @@ export class Props {
       for (const kind of ['oak', 'pine'] as const) {
         const items = list.filter((p) => p.kind === kind);
         if (!items.length) continue;
-        const [hiG, loG] = geos[kind];
-        const hi = new THREE.InstancedMesh(hiG, mat, items.length);
-        const lo = new THREE.InstancedMesh(loG, mat, items.length);
+        const [hiParts, loParts] = parts[kind];
+        const hi = hiParts.map((pt) => new THREE.InstancedMesh(pt.geometry, pt.material, items.length));
+        const lo = loParts.map((pt) => new THREE.InstancedMesh(pt.geometry, pt.material, items.length));
         items.forEach((p, i) => {
           q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw);
           s.setScalar(p.scale);
           v.set(p.x, this.world.terrain.heightAt(p.x, p.z) - 0.1, p.z);
           m.compose(v, q, s);
-          hi.setMatrixAt(i, m);
-          lo.setMatrixAt(i, m);
+          for (const im of [...hi, ...lo]) im.setMatrixAt(i, m);
         });
-        for (const im of [hi, lo]) {
+        for (const im of [...hi, ...lo]) {
           im.castShadow = true;
           im.receiveShadow = true;
           im.computeBoundingSphere();
           this.group.add(im);
         }
-        lo.visible = false;
-        chunk.hi.push(hi);
-        chunk.lo.push(lo);
+        for (const im of lo) im.visible = false;
+        chunk.hi.push(...hi);
+        chunk.lo.push(...lo);
       }
       this.treeChunks.push(chunk);
     }
@@ -122,10 +134,30 @@ export class Props {
 
   private buildRocks(rocks: PropInstance[]): void {
     if (!rocks.length) return;
+    const m = new THREE.Matrix4();
+    const authored = modelParts('rock');
+    if (authored) {
+      // Authored boulder: flat base, so only yaw varies; sunk slightly into the slope.
+      for (const pt of authored) {
+        const im = new THREE.InstancedMesh(pt.geometry, pt.material, rocks.length);
+        rocks.forEach((p, i) => {
+          m.compose(
+            new THREE.Vector3(p.x, this.world.terrain.heightAt(p.x, p.z) - 0.12 * p.scale, p.z),
+            new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw),
+            new THREE.Vector3(p.scale, p.scale * 0.85, p.scale),
+          );
+          im.setMatrixAt(i, m);
+        });
+        im.castShadow = true;
+        im.receiveShadow = true;
+        im.computeBoundingSphere();
+        this.group.add(im);
+      }
+      return;
+    }
     const geo = new THREE.DodecahedronGeometry(0.8, 0);
     const mat = new THREE.MeshStandardMaterial({ color: 0x8a847c, roughness: 0.95, flatShading: true });
     const im = new THREE.InstancedMesh(geo, mat, rocks.length);
-    const m = new THREE.Matrix4();
     rocks.forEach((p, i) => {
       m.compose(
         new THREE.Vector3(p.x, this.world.terrain.heightAt(p.x, p.z) + 0.2 * p.scale, p.z),
@@ -321,8 +353,7 @@ export class Props {
   }
 
   private async loadModels(): Promise<void> {
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
+    const loader = gltfLoader();
     for (const m of this.world.models) {
       try {
         const gltf = await loader.loadAsync(`/assets/${m.file}`);

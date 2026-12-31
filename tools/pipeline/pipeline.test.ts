@@ -2,6 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Document } from '@gltf-transform/core';
+import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { buildBundle } from '../../packages/content/src/build';
 import { bakeManifest, buildRegion, RegionManifest } from '@world/shared';
@@ -43,6 +44,41 @@ describe('asset pipeline', () => {
     expect(back.getRoot().listExtensionsUsed().map((e) => e.extensionName)).toContain('EXT_meshopt_compression');
     expect(triangles(back)).toBe(r.triangles);
   });
+
+  it('compresses textures to KTX2 (ETC1S colour, UASTC normal map) with mipmaps', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pipe-'));
+    const doc = new Document();
+    grid(doc, 8);
+    const png = (f: (x: number, y: number) => [number, number, number]): Uint8Array => {
+      const img = new PNG({ width: 64, height: 64 });
+      for (let y = 0; y < 64; y++)
+        for (let x = 0; x < 64; x++) {
+          const [r, g, b] = f(x, y);
+          img.data.set([r, g, b, 255], (y * 64 + x) * 4);
+        }
+      return new Uint8Array(PNG.sync.write(img));
+    };
+    const prim = doc.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+    const n = prim.getAttribute('POSITION')!.getCount();
+    const uv = new Float32Array(n * 2).map((_, i) => (i % 7) / 7);
+    prim.setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(uv).setBuffer(doc.getRoot().listBuffers()[0]!));
+    const mat = prim.getMaterial()!;
+    mat.setBaseColorTexture(doc.createTexture('albedo').setMimeType('image/png').setImage(png((x, y) => [x * 4, y * 4, 128])));
+    mat.setNormalTexture(doc.createTexture('normal').setMimeType('image/png').setImage(png((x, y) => [128 + ((x * 5) % 40), 128 + ((y * 3) % 40), 240])));
+    const src = join(dir, 'tex.glb');
+    writeFileSync(src, await (await io()).writeBinary(doc));
+    const r = await optimizeFile(src, join(dir, 'out'));
+    expect(r.textures).toBe(2);
+    const back = await (await io()).read(r.out);
+    expect(back.getRoot().listExtensionsUsed().map((e) => e.extensionName)).toContain('KHR_texture_basisu');
+    for (const t of back.getRoot().listTextures()) {
+      expect(t.getMimeType()).toBe('image/ktx2');
+      const img = t.getImage()!;
+      // KTX2 identifier «KTX 20»; level count at byte 40 (64×64 → 7 mips).
+      expect(Buffer.from(img.subarray(1, 7)).toString('latin1')).toBe('KTX 20');
+      expect(new DataView(img.buffer, img.byteOffset).getUint32(40, true)).toBe(7);
+    }
+  }, 60_000);
 
   it('a baked procedural region rebuilds identically through the manifest loader', () => {
     const bundle = buildBundle();

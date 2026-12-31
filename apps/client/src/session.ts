@@ -3,6 +3,7 @@ import type { LogEntry } from '@world/shared';
 import { Game } from './game';
 import { t } from './i18n';
 import { socketTransport, workerTransport } from './net/transport';
+import { preloadAssets } from './render/assets';
 import { Engine } from './render/engine';
 import { readSave } from './saves';
 import { log, ui } from './state/store';
@@ -15,7 +16,10 @@ const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev
 const SEED = Number(new URLSearchParams(location.search).get('seed') ?? 1337);
 
 async function ensureEngine(): Promise<Engine> {
-  if (!engine) engine = await Engine.create(document.getElementById('app')!);
+  if (!engine) {
+    engine = await Engine.create(document.getElementById('app')!);
+    await preloadAssets(engine.renderer);
+  }
   return engine;
 }
 

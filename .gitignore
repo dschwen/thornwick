@@ -6,3 +6,4 @@ dist/
 *.blend1
 .data/
 assets/models/
+apps/client/public/basis/
