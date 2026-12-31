@@ -956,15 +956,16 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 
 ## 22. Risks & open questions
 
-| Risk | Mitigation |
-|---|---|
-| WebGPU driver variance / bugs | WebGL2 fallback path tested in CI (`?webgl`); avoid compute-only features for gameplay-critical visuals |
-| Scope explosion ("general engine") | Every feature must ship in the reference setting first; the engine is extracted from real use |
-| Content production cost (art) | Strong conventions, modular kits, instancing; art direction tolerant of stylisation |
-| Co-op pacing (pause, dialogue, rest) | Decided early (§7.6); prototype with two players in M5 |
-| JSON replication cost | Binary protocol + interest management in M3, before content scales |
-| Static world drift between client/server | Determinism rules (§6.3) + static-world hash in `welcome` (M2) |
-| Large worlds & memory | Regions joined by portals, 64 m render chunks with LOD; HPA* if regions outgrow 256 m |
+| Risk | Mitigation | Status (2026-12-31) |
+|---|---|---|
+| WebGPU driver variance / bugs | WebGL2 fallback path tested in CI (`?webgl`); avoid compute-only features for gameplay-critical visuals | ✅ every e2e run uses the WebGL2 backend (`tests/e2e/helpers.ts`); no gameplay depends on compute |
+| Scope explosion ("general engine") | Every feature must ship in the reference setting first; the engine is extracted from real use | ✅ every engine feature since M9 (cosmos, islands, proxies, voyages, decay) was built for the shattered-world story and is exercised by its quests |
+| Content production cost (art) | Strong conventions, modular kits, instancing; art direction tolerant of stylisation | ✅ procedural and headless-Blender assets, merged static meshes, instanced trees and impostors |
+| Co-op pacing (pause, dialogue, rest) | Decided early (§7.6); prototype with two players in M5 | ✅ pause voting covered by `coop.spec.ts` |
+| JSON replication cost | Binary protocol + interest management in M3, before content scales | ✅ MessagePack codec (`net/codec.ts`), interest radius; 4.9–6 KB/s per client measured |
+| Static world drift between client/server | Determinism rules (§6.3) + static-world hash in `welcome` (M2) | ✅ `regionHashes` in welcome, checked as each region is built lazily; shard terrain ignores the world seed so proxies match |
+| Large worlds & memory | Regions joined by portals, 64 m render chunks with LOD; HPA* if regions outgrow 256 m | ✅ HPA* in `navgrid.ts` (Aumen is 448 m); regions built only when first visited |
+| Frame rate unverified on real GPUs | §20 targets are measured on reference hardware | ⏳ open: this machine's NVIDIA driver needs a reboot (library 580.196 vs. the loaded kernel module) before Chrome can use it |
 
 **Open questions**
 
