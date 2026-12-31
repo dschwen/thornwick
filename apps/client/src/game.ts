@@ -796,6 +796,17 @@ export class Game {
     if (this.voyage) minutes = this.updateVoyage(dt);
     else {
       this.controller.update(dt);
+      // Dialogue close-up: frame the speaker and the party leader, focus the lens on them.
+      const talk = ui.dialogue.value;
+      const npc = talk ? this.cw.get(talk.npc) : undefined;
+      const lead = this.cw.party()[0];
+      if (npc && lead && npc.s.x !== undefined && lead.s.x !== undefined) {
+        this.cam.closeUp({ x: (npc.s.x + lead.s.x) / 2, z: ((npc.s.z ?? 0) + (lead.s.z ?? 0)) / 2 });
+        this.engine.setFocus(this.engine.camera.position.distanceTo(this.tmpCentre.set(npc.s.x, surfaceAt(this.world!, npc.s.x, npc.s.z ?? 0) + 1.2, npc.s.z ?? 0)));
+      } else {
+        this.cam.closeUp(null);
+        this.engine.setFocus(null);
+      }
       this.cam.update(dt, this.engine.camera);
       this.engine.setShadowFocus(this.cam.focus);
     }

@@ -1,5 +1,5 @@
 import type { BuildingDef, RegionDef, RegionManifest } from '../content/schema';
-import { detLen, Hasher, mulberry32, type Vec2 } from '../math';
+import { detLen, detSinCos, Hasher, mulberry32, type Vec2 } from '../math';
 import { bakeSplat, decodeBytes, encodeBytes } from './ground';
 import { NavGrid } from './navgrid';
 import { islandShape, Terrain } from './terrain';
@@ -43,6 +43,8 @@ export interface StaticWorld {
   sites: { id: string; x: number; z: number }[];
   lights: LightSpot[];
   models: RegionManifest['models'];
+  /** Authored water bodies: surface level and extent (the basin is in the terrain). */
+  ponds: { x: number; z: number; r: number; level: number }[];
   /** Painted ground layers (world/ground.ts); absent = procedural rules. Not hashed. */
   splat?: Uint8Array;
   spawn: Vec2;
@@ -89,6 +91,7 @@ function hashWorld(w: Omit<StaticWorld, 'hash'>): string {
   h.bytes(w.nav.blocked);
   for (const p of w.props) h.str(p.kind).num(p.x).num(p.z);
   for (const b of w.buildings) h.str(b.id).num(b.x).num(b.z);
+  for (const p of w.ponds) h.num(p.x).num(p.z).num(p.r).num(p.level);
   return h.hex();
 }
 
@@ -120,6 +123,7 @@ export function bakeManifest(world: StaticWorld, opts: { splat?: boolean } = {})
     heights: encodeHeights(world.terrain.heights),
     props: world.props.map((p) => ({ kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, scale: p.scale, radius: propRadius(p) })),
     navBlocks: [],
+    water: world.ponds.map((p) => ({ ...p })),
     models: world.models.map((m) => ({ ...m })),
     ...(splat ? { splat: encodeBytes(splat) } : {}),
   };
@@ -172,7 +176,7 @@ function buildValley(def: RegionDef, worldSeed: number): StaticWorld {
   }
   for (const p of props) nav.blockCircle(p.x, p.z, propRadius(p));
 
-  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn });
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn, ponds: [] });
 }
 
 const TOWN_WALLS = [0xe2d3b5, 0xd9c9a6, 0xe8dcc0, 0xcfbf9f, 0xb8a890, 0xe8e4dc, 0xc9b89a];
@@ -230,7 +234,9 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
   const size = def.size;
   const C = size / 2;
   const terrain = Terrain.shard({ seed, size, radius: isl.radius, wobble: isl.wobble, relief: isl.relief, plateau: isl.plateau, plateauHeight: isl.plateauHeight });
+  const ponds = carvePonds(terrain, isl.ponds);
   const nav = NavGrid.fromTerrain(terrain);
+  for (const p of ponds) blockWater(nav, terrain, p);
   const buildings = [...def.buildings, ...townBuildings(def)].map(deriveBuilding);
   for (const b of buildings) blockWalls(nav, b);
   for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.4);
@@ -281,7 +287,45 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     props.push({ kind: 'rock', x, z, yaw, scale });
   }
   for (const p of props) nav.blockCircle(p.x, p.z, propRadius(p));
-  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn });
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn, ponds });
+}
+
+/**
+ * Carve each pond's basin: the water surface sits just below the lowest ground on its
+ * rim, and the bed falls away as a smooth bowl, so the water never spills.
+ */
+function carvePonds(terrain: Terrain, ponds: { x: number; z: number; r: number; depth: number }[]): StaticWorld['ponds'] {
+  const res = terrain.size + 1;
+  const out: StaticWorld['ponds'] = [];
+  for (const p of ponds) {
+    let rim = Infinity;
+    for (let k = 0; k < 32; k++) {
+      // 32 rim samples, rotated by integer steps of a known cos/sin pair: exact everywhere.
+      const [s, c] = RIM[k]!;
+      rim = Math.min(rim, terrain.heightAt(p.x + c * p.r, p.z + s * p.r));
+    }
+    const level = rim - 0.25;
+    const R = p.r + 2;
+    for (let z = Math.max(0, Math.floor(p.z - R)); z <= Math.min(terrain.size, Math.ceil(p.z + R)); z++)
+      for (let x = Math.max(0, Math.floor(p.x - R)); x <= Math.min(terrain.size, Math.ceil(p.x + R)); x++) {
+        const d = detLen(x - p.x, z - p.z) / p.r;
+        const i = z * res + x;
+        if (d < 1) terrain.heights[i] = Math.min(terrain.heights[i]!, level - p.depth * (1 - d * d) - 0.15);
+        else if (d < R / p.r) terrain.heights[i] = Math.min(terrain.heights[i]!, lerpNum(level - 0.15, terrain.heights[i]!, (d - 1) / (R / p.r - 1)));
+      }
+    out.push({ x: p.x, z: p.z, r: p.r, level });
+  }
+  return out;
+}
+
+const lerpNum = (a: number, b: number, t: number): number => a + (b - a) * t;
+const RIM: [number, number][] = Array.from({ length: 32 }, (_, k) => detSinCos((k / 32) * Math.PI * 2));
+
+/** Water is not walkable: block the cells whose ground lies under a pond's surface. */
+function blockWater(nav: NavGrid, terrain: Terrain, p: StaticWorld['ponds'][number]): void {
+  for (let z = Math.floor(p.z - p.r - 1); z <= Math.ceil(p.z + p.r + 1); z++)
+    for (let x = Math.floor(p.x - p.r - 1); x <= Math.ceil(p.x + p.r + 1); x++)
+      if (terrain.heightAt(x + 0.5, z + 0.5) < p.level + 0.15) nav.blockCircle(x + 0.5, z + 0.5, 0.4);
 }
 
 /**
@@ -324,7 +368,7 @@ function buildAscii(def: RegionDef): StaticWorld {
     }
   }
   for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.3);
-  return finish({ region: def.id, def, terrain, nav, props, buildings: [], sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn });
+  return finish({ region: def.id, def, terrain, nav, props, buildings: [], sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn, ponds: [] });
 }
 
 function decodeHeights(b64: string, count: number): Float32Array {
@@ -354,6 +398,8 @@ function buildManifest(def: RegionDef, manifest: RegionManifest, worldSeed: numb
   const island = def.island ? islandShape({ seed: def.seed | 0, size: manifest.size, radius: def.island.radius, wobble: def.island.wobble }) : null;
   const terrain = new Terrain(manifest.size, def.water, decodeHeights(manifest.heights, res * res), island);
   const nav = NavGrid.fromTerrain(terrain);
+  const ponds = manifest.water.map((p) => ({ ...p }));
+  for (const p of ponds) blockWater(nav, terrain, p);
   const buildings = def.buildings.map(deriveBuilding);
   for (const b of buildings) blockWalls(nav, b);
   for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.4);
@@ -361,7 +407,7 @@ function buildManifest(def: RegionDef, manifest: RegionManifest, worldSeed: numb
   for (const p of manifest.props) if (p.radius) nav.blockCircle(p.x, p.z, p.radius);
   for (const r of manifest.navBlocks) nav.blockRect(r.x, r.z, r.hx, r.hz);
   const splat = manifest.splat ? decodeBytes(manifest.splat, res * res * 4) : undefined;
-  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, splat, spawn: def.spawn });
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, splat, spawn: def.spawn, ponds });
 }
 
 export function buildRegion(def: RegionDef, worldSeed: number, manifests: Record<string, RegionManifest> = {}): StaticWorld {

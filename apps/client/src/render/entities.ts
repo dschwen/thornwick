@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { cameraPosition, modelWorldMatrixInverse, positionLocal, vec4 } from 'three/tsl';
 import { cameraFar, cameraNear, positionView, viewZToPerspectiveDepth } from 'three/tsl';
 import type { StaticWorld } from '@world/shared';
 import { db } from '../content';
@@ -15,6 +16,20 @@ const BAR_BG = new THREE.MeshBasicMaterial({ color: 0x220a08, depthTest: false, 
 const BAR_FG = new THREE.MeshBasicMaterial({ color: 0xe0503a, depthTest: false });
 const BAR_ALLY = new THREE.MeshBasicMaterial({ color: 0x5ad06a, depthTest: false });
 const PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });
+/**
+ * Party members behind walls and roofs show as a flat silhouette (DESIGN.md §10.6): a
+ * second draw of the same skinned body that only passes where something is in front.
+ */
+const SILHOUETTE_MAT = (() => {
+  const m = new THREE.MeshBasicNodeMaterial({ color: 0x7ab8ff, transparent: true, opacity: 0.45, depthWrite: false, depthFunc: THREE.GreaterDepth });
+  // Pulled 0.6 m towards the camera: a limb hidden by its own body never counts as
+  // occluded, only a wall or roof well in front of the character does.
+  const camLocal = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
+  m.positionNode = positionLocal.add(camLocal.sub(positionLocal).normalize().mul(0.6));
+  return m;
+})();
+/** Distant characters animate at a reduced rate (DESIGN.md §10.5): every 2nd frame past 30 m, every 4th past 60 m. */
+const ANIM_LOD: [number, number][] = [[60, 4], [30, 2]];
 
 export interface View {
   id: number;
@@ -22,6 +37,8 @@ export interface View {
   obj: THREE.Group;
   proxy: THREE.Object3D;
   rig?: Rig;
+  /** Animation time not yet applied (reduced-rate animation for distant characters). */
+  animDt?: number;
   ring?: THREE.Mesh;
   hover?: THREE.Mesh;
   bar?: THREE.Group;
@@ -309,6 +326,14 @@ export class EntityViews {
       }
       obj.add(rig.root);
       view.rig = rig;
+      if (e.s.owner && rig.body) {
+        const sil = new THREE.SkinnedMesh(rig.body.geometry, SILHOUETTE_MAT);
+        sil.bind(rig.body.skeleton, rig.body.bindMatrix);
+        sil.name = 'silhouette';
+        sil.renderOrder = 6;
+        sil.frustumCulled = false;
+        rig.body.parent!.add(sil);
+      }
       proxy = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, rig.height, 8), PROXY_MAT);
       proxy.position.y = rig.height / 2;
       const ring = new THREE.Mesh(RING_GEO, SEL_MAT);
@@ -425,7 +450,10 @@ export class EntityViews {
    * skip animation (draw distance): they would be a few pixels, yet each costs bone
    * updates, culling and draws in every pass. Party members are always drawn.
    */
+  private frame = 0;
+
   update(dt: number, tick: number, camera: THREE.Camera, focus?: THREE.Vector3, radius = Infinity): void {
+    this.frame++;
     for (const v of this.views.values()) {
       const s = v.e.s;
       if (focus && !s.owner) {
@@ -449,7 +477,14 @@ export class EntityViews {
           v.actionSeq = s.actionSeq;
           if (!s.dead) playOnce(rig, s.action === 'cast' ? 'cast' : s.action === 'hit' ? 'hit' : 'attack');
         }
-        rig.mixer.update(dt);
+        // Reduced-rate animation far from the camera focus; time is banked, not lost.
+        v.animDt = (v.animDt ?? 0) + dt;
+        const d = focus ? Math.hypot((s.x ?? 0) - focus.x, (s.z ?? 0) - focus.z) : 0;
+        const every = ANIM_LOD.find(([r]) => d > r)?.[1] ?? 1;
+        if ((this.frame + v.id) % every === 0) {
+          rig.mixer.update(v.animDt);
+          v.animDt = 0;
+        }
         // Sleeping actors lie on their bed; dead ones keep the die pose.
         v.ring!.visible = this.selected.has(v.id);
         v.ring!.material = s.hostile ? HOSTILE_MAT : SEL_MAT;

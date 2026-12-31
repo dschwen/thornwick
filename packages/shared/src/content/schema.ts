@@ -254,6 +254,8 @@ export const IslandDef = z.object({
   /** Flattened plateau radius around the centre (a village or city sits here). */
   plateau: z.number().default(40),
   plateauHeight: z.number().default(2.5),
+  /** Ponds and pools (DESIGN.md §8.3): a basin carved into the island, water at its rim. Shards have no water table. */
+  ponds: z.array(z.object({ x: z.number(), z: z.number(), r: z.number().positive(), depth: z.number().positive().default(1.4) })).default([]),
   /** Tree density 0–1. */
   trees: z.number().default(1),
   /** Procedural streets and houses inside the plateau (cities). */
@@ -297,6 +299,8 @@ export const RegionManifest = z.object({
   props: z.array(z.object({ kind: z.string(), x: z.number(), z: z.number(), yaw: z.number(), scale: z.number(), radius: z.number().optional() })),
   navBlocks: z.array(z.object({ x: z.number(), z: z.number(), hx: z.number(), hz: z.number() })).default([]),
   models: z.array(z.object({ file: z.string(), x: z.number(), y: z.number(), z: z.number(), yaw: z.number(), scale: z.number() })).default([]),
+  /** Water bodies: surface level and extent; their basins are in `heights`. */
+  water: z.array(z.object({ x: z.number(), z: z.number(), r: z.number(), level: z.number() })).default([]),
   /** Optional painted ground: base64 RGBA bytes (path, sand, rock, snow), (size+1)² texels. */
   splat: z.string().optional(),
 });

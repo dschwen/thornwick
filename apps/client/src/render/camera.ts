@@ -66,6 +66,13 @@ export class TacticalCamera {
     this.targetYaw += delta;
   }
 
+  /** Dialogue close-up (DESIGN.md §10.1): ease in on a point, and back out when cleared. */
+  closeUp(point: { x: number; z: number } | null): void {
+    this.close = point;
+  }
+
+  private close: { x: number; z: number } | null = null;
+
   zoom(factor: number): void {
     this.targetDistance = clamp(this.targetDistance * factor, this.minDistance, this.maxDistance);
   }
@@ -78,10 +85,12 @@ export class TacticalCamera {
   update(dt: number, camera: THREE.PerspectiveCamera): void {
     const k = 1 - Math.exp(-dt * 10);
     this.yaw = lerp(this.yaw, this.targetYaw, k);
-    this.distance = lerp(this.distance, this.targetDistance, k);
-    this.tiltAmount = lerp(this.tiltAmount, this.targetTilt, k);
-    this.focus.x = lerp(this.focus.x, this.targetFocus.x, k);
-    this.focus.z = lerp(this.focus.z, this.targetFocus.z, k);
+    const c = this.close;
+    const kc = c ? 1 - Math.exp(-dt * 3) : k;
+    this.distance = lerp(this.distance, c ? Math.min(this.targetDistance, 9) : this.targetDistance, kc);
+    this.tiltAmount = lerp(this.tiltAmount, c ? 0 : this.targetTilt, k);
+    this.focus.x = lerp(this.focus.x, c ? c.x : this.targetFocus.x, kc);
+    this.focus.z = lerp(this.focus.z, c ? c.z : this.targetFocus.z, kc);
     const ground = Math.max(surfaceAt(this.world, this.focus.x, this.focus.z), this.world.terrain.waterLevel);
     this.focus.y = lerp(this.focus.y, ground, 1 - Math.exp(-dt * 4));
 

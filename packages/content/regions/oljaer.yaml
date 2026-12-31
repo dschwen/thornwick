@@ -8,7 +8,7 @@ shard: oljaer
 size: 256
 seed: 0
 water: -1000
-island: { radius: 110, wobble: 0.07, relief: 9, plateau: 46, plateauHeight: 2.5 }
+island: { radius: 110, wobble: 0.07, relief: 9, plateau: 46, plateauHeight: 2.5, ponds: [{ x: 162, z: 160, r: 7 }] }
 ambience: outdoor
 music: explore
 spawn: { x: 131, z: 134 }

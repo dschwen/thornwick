@@ -4,6 +4,7 @@ import { dot, float, mix, mrt, normalView, output, pass, renderOutput, screenUV,
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type { LightSpot } from '@world/shared';
 import type { Quality } from '../settings';
@@ -45,6 +46,10 @@ export const PROFILES: Record<Quality, QualityProfile> = {
  * Owns the renderer, scene, camera, global lighting, post-processing and the light
  * budget. WebGPU where available, WebGL2 otherwise (`?webgl` forces it).
  */
+const GRADE_NIGHT_GAIN = new THREE.Color(0.86, 0.94, 1.12);
+const GRADE_NIGHT_LIFT = new THREE.Color(0.006, 0.01, 0.022);
+const GRADE_GOLDEN_GAIN = new THREE.Color(1.08, 0.98, 0.86);
+
 export class Engine {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
@@ -67,6 +72,12 @@ export class Engine {
   private lightTimer = 0;
   private readonly vignette = uniform(0.35);
   private readonly saturation = uniform(1.08);
+  /** Colour grade (DESIGN.md §10.1): a lift/gain tint per region and time of day. */
+  /** Dialogue depth of field (high/ultra): focus distance and how much of it to blend in. */
+  private readonly focusDistance = uniform(10);
+  private readonly dofAmount = uniform(0);
+  private readonly gradeGain = uniform(new THREE.Color(1, 1, 1));
+  private readonly gradeLift = uniform(new THREE.Color(0, 0, 0));
 
   private constructor(readonly renderer: THREE.WebGPURenderer) {
     // Far enough for the shards across the sky (sky.ts keeps them inside it).
@@ -153,6 +164,11 @@ export class Engine {
         const tex = scenePass.getTextureNode('output');
         color = vec4(tex.rgb.mul(aoPass.getTextureNode().r), tex.a) as unknown as THREE.Node;
       }
+      if (this.profile.ao) {
+        // Dialogue close-ups soften what is not the speaker (DESIGN.md §10.1). High/ultra only.
+        const blurred = dof(color as never, scenePass.getViewZNode(), this.focusDistance, 6, 1.2);
+        color = mix(color as never, blurred as never, this.dofAmount) as unknown as THREE.Node;
+      }
       const glow = bloom(color as never, 0.28, 0.35, 0.82);
       const lit = (color as unknown as ReturnType<typeof vec4>).add(glow);
       // Tone map + sRGB first so grading and FXAA work on display values.
@@ -161,7 +177,7 @@ export class Engine {
       const graded = mix(vec3(lum), display.rgb, this.saturation);
       const d = screenUV.sub(0.5).length();
       const vig = float(1).sub(d.mul(d).mul(this.vignette));
-      const final = vec4(graded.mul(vig), float(1));
+      const final = vec4(graded.mul(this.gradeGain).add(this.gradeLift).mul(vig), float(1));
       const pipeline = new THREE.RenderPipeline(this.renderer);
       pipeline.outputColorTransform = false;
       pipeline.outputNode = fxaa(final);
@@ -170,6 +186,42 @@ export class Engine {
       console.warn('[engine] post-processing disabled', err);
       this.pipeline = null;
     }
+  }
+
+  /**
+   * Grade by place and hour: underground cool and desaturated; dawn and dusk warm; night
+   * moonlit blue with lifted shadows; full day neutral. Eased so changes never pop.
+   */
+  private grade(sun: THREE.Vector3 | null, dt: number): void {
+    const gain = this.tmpGain;
+    const lift = this.tmpLift;
+    let sat = 1.08;
+    if (!sun) {
+      gain.setRGB(0.92, 0.96, 1.05);
+      lift.setRGB(0.004, 0.006, 0.012);
+      sat = 0.82;
+    } else {
+      const e = sun.y;
+      const day = THREE.MathUtils.smoothstep(e, -0.12, 0.25);
+      const golden = Math.max(0, 1 - Math.abs(e - 0.04) / 0.18);
+      gain.setRGB(1, 1, 1).lerp(GRADE_NIGHT_GAIN, 1 - day).lerp(GRADE_GOLDEN_GAIN, golden * 0.8);
+      lift.setRGB(0, 0, 0).lerp(GRADE_NIGHT_LIFT, 1 - day);
+      sat = 1.08 - 0.25 * (1 - day) + 0.06 * golden;
+    }
+    const k = 1 - Math.exp(-dt * 2);
+    (this.gradeGain.value as THREE.Color).lerp(gain, k);
+    (this.gradeLift.value as THREE.Color).lerp(lift, k);
+    this.saturation.value = (this.saturation.value as number) + (sat - (this.saturation.value as number)) * k;
+  }
+
+  private readonly tmpGain = new THREE.Color();
+  private readonly tmpLift = new THREE.Color();
+
+  /** Focus the dialogue lens at this distance (metres), or relax it (null). */
+  setFocus(distance: number | null): void {
+    const target = distance === null ? 0 : 1;
+    this.dofAmount.value = (this.dofAmount.value as number) + (target - (this.dofAmount.value as number)) * 0.08;
+    if (distance !== null) this.focusDistance.value = distance;
   }
 
   resize(): void {
@@ -243,6 +295,7 @@ export class Engine {
    */
   setSky(sun: THREE.Vector3 | null, dt: number): void {
     this.dome.mesh.visible = !!sun;
+    this.grade(sun, dt);
     if (!sun) {
       this.daylight = 0;
       this.sun.intensity = 0.05;

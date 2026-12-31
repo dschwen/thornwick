@@ -8,7 +8,7 @@ shard: far_lantern
 size: 256
 seed: 41
 water: -1000
-island: { radius: 92, wobble: 0.04, relief: 7, plateau: 40, plateauHeight: 3, trees: 0.6 }
+island: { radius: 92, wobble: 0.04, relief: 7, plateau: 40, plateauHeight: 3, trees: 0.6, ponds: [{ x: 98, z: 152, r: 5 }] }
 ambience: outdoor
 music: explore
 spawn: { x: 128, z: 210 }

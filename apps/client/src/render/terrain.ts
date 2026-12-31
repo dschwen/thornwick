@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { attribute, color, float, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, time, uniform, vec2, vec3 } from 'three/tsl';
+import { attribute, color, float, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, smoothstep as smoothstepNode, time, uniform, vec2, vec3 } from 'three/tsl';
 import { edgeRadius, fbm2, groundWeights, hash2i, pathSegments, VOID_HEIGHT, type Segment, type StaticWorld } from '@world/shared';
 import { undersideGeometry } from './shardMesh';
 
@@ -68,8 +68,19 @@ export class TerrainView extends THREE.Group {
     super();
     this.name = 'terrain';
     const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 });
-    const detail = mx_noise_float(positionWorld.xz.mul(1.7)).mul(0.08).add(mx_noise_float(positionWorld.xz.mul(0.31)).mul(0.07)).add(1);
-    material.colorNode = attribute('color', 'vec3').mul(detail);
+    // Triplanar detail (DESIGN.md §10.3): noise projected along all three axes and blended
+    // by the normal, so cliffs and shard rims get texture instead of top-down smears.
+    const w = normalWorld.abs().pow(vec3(4)).toVar();
+    const wn = w.div(w.x.add(w.y).add(w.z));
+    const p = positionWorld;
+    const tri = (k: number) =>
+      mx_noise_float(p.yz.mul(k)).mul(wn.x).add(mx_noise_float(p.xz.mul(k)).mul(wn.y)).add(mx_noise_float(p.xy.mul(k)).mul(wn.z));
+    const detail = tri(1.7).mul(0.08).add(tri(0.31).mul(0.07)).add(1);
+    // Steep faces turn to banded rock: strata follow height, broken up by noise.
+    const steep = float(1).sub(smoothstepNode(0.5, 0.78, normalWorld.y));
+    const strata = sin(p.y.mul(2.3).add(tri(0.4).mul(3))).mul(0.08).add(0.92);
+    const rock = color(0x7d7264).mul(strata).mul(detail);
+    material.colorNode = mix(attribute('color', 'vec3').mul(detail), rock, steep.mul(0.75));
     const segs = pathSegments(world);
     let size = NODE_GRID;
     while (size < world.terrain.size) size *= 2;
@@ -88,6 +99,7 @@ export class TerrainView extends THREE.Group {
     this.root = build(0, 0, size);
     this.update(new THREE.Vector3(world.terrain.size / 2, 0, world.terrain.size / 2));
     if (!this.fullDetail && world.terrain.waterLevel > -100) this.add(buildWater(world));
+    for (const p of world.ponds ?? []) this.add(buildPond(p));
     if (world.terrain.island) this.add(buildUnderside(world));
   }
 
@@ -230,6 +242,33 @@ function nodeGeometry(world: StaticWorld, x0: number, z0: number, size: number, 
   geo.setIndex(idx);
   geo.computeBoundingSphere();
   return geo;
+}
+
+/**
+ * An authored pond (DESIGN.md §10.3): the same scrolling-noise water, deeper towards the
+ * middle, with animated shore foam where it meets the bank.
+ */
+function buildPond(p: { x: number; z: number; r: number; level: number }): THREE.Mesh {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.08, metalness: 0.05, transparent: true });
+  const uv = positionWorld.xz;
+  const t = time.mul(0.25);
+  const n1 = mx_noise_float(uv.mul(0.5).add(vec2(t, t.mul(0.7))));
+  const n2 = mx_noise_float(uv.mul(1.3).sub(vec2(t.mul(0.6), t)));
+  mat.normalNode = vec3(n1.mul(0.2), 1, n2.mul(0.2)).normalize();
+  // 0 at the centre, 1 at the shore.
+  const d = uv.sub(vec2(p.x, p.z)).length().div(p.r);
+  const deep = mix(color(0x3d7e95), color(0x163a50), float(1).sub(d).clamp(0, 1));
+  const foamEdge = d.add(mx_noise_float(uv.mul(2.2).add(vec2(t.mul(1.5), 0))).mul(0.06));
+  const foam = smoothstepNode(0.8, 0.97, foamEdge).mul(mx_noise_float(uv.mul(6).add(vec2(0, t.mul(2)))).mul(0.5).add(0.6)).clamp(0, 1);
+  mat.colorNode = mix(deep.add(n1.mul(0.04)), color(0xe8f2f0), foam);
+  mat.opacityNode = mix(float(0.86), float(0.95), foam);
+  mat.roughnessNode = mix(float(0.08), float(0.6), foam);
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(p.r + 0.6, 48), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(p.x, p.level, p.z);
+  mesh.receiveShadow = true;
+  mesh.name = 'pond';
+  return mesh;
 }
 
 /** Animated water: two scrolling noise fields perturb the normal; depth tints the colour. */
