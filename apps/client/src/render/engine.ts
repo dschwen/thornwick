@@ -43,8 +43,17 @@ export const PROFILES: Record<Quality, QualityProfile> = {
   ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, treeLodDistance: 160 },
 };
 
+/** The saved quality setting, read without importing the settings store (no cycle). */
+function settingsQuality(): string | null {
+  try {
+    return (JSON.parse(localStorage.getItem('settings') ?? '{}') as { quality?: string }).quality ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Local-light budget per tier with clustered shading (DESIGN.md §10.2: ≤ 64 visible). */
-const CLUSTERED_LIGHTS: Record<Quality, number> = { low: 8, medium: 24, high: 48, ultra: 64 };
+const CLUSTERED_LIGHTS: Record<Quality, number> = { low: 8 /* only with ?clustered=1 */, medium: 24, high: 48, ultra: 64 };
 
 /**
  * Owns the renderer, scene, camera, global lighting, post-processing and the light
@@ -114,8 +123,13 @@ export class Engine {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     await renderer.init();
     // Many local lights (DESIGN.md §10.2): Forward+ clustered shading, so each fragment
-    // evaluates only the lights whose range reaches its cluster. `?clustered=0` opts out.
-    const clustered = new URLSearchParams(location.search).get('clustered') !== '0';
+    // evaluates only the lights whose range reaches its cluster. Low quality keeps plain
+    // forward lights: with three of them the cluster pass and its heavier shaders cost
+    // more than they save (on CPU rasterizers they stall start-up for many seconds).
+    // `?clustered=0|1` overrides.
+    const params = new URLSearchParams(location.search);
+    const startQuality = params.get('quality') ?? settingsQuality();
+    const clustered = params.get('clustered') === '1' || (params.get('clustered') !== '0' && startQuality !== 'low');
     if (clustered) {
       try {
         renderer.lighting = new ClusteredLighting(128, 32, 24, 32);

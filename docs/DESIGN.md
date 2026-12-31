@@ -535,8 +535,10 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   via TSL. Budget: ≤ 64 visible local lights, ≤ 4 shadow-casting point lights (nearest to
   party). Lanterns already light at dusk in M1. The renderer uses `ClusteredLighting`
   (Forward+, 32 px tiles × 24 depth slices; it works on the WebGL2 backend too), and the
-  nearest lights are lit from a pool of 8 / 24 / 48 / 64 by tier (`?clustered=0` falls
-  back to the plain pool of 3–16).
+  nearest lights are lit from a pool of 24 / 48 / 64 at medium / high / ultra. A game
+  that starts at low quality keeps plain forward lights (a pool of 3): at that count
+  the cluster pass costs more than it saves, and on CPU rasterizers its shaders stall
+  start-up. `?clustered=0|1` overrides either way.
 - Interiors: light probes, so interiors are not flat. *Built at runtime, not in
   Blender* (`render/probe.ts`): one `LightProbeGrid` of 3×2×3 L2 SH probes moves to the
   building the party leader is in and is baked there, capturing hearth and lamp light,

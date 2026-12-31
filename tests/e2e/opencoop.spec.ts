@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { startNewGame, URL } from './helpers';
 
+// These tests open their own contexts, which Playwright does not close: left open, their
+// game pages keep rendering on the CPU through every later test.
+test.afterEach(async ({ browser }) => {
+  for (const c of browser.contexts()) await c.close();
+});
+
 test('single-player opens to co-op: the same party continues online, a friend joins', async ({ browser }) => {
   // Two browsers each build the world from seed: on hosted CI's shared CPUs that alone
   // takes minutes, so this test gets more than the default budget.

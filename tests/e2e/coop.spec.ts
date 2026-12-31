@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { joinOnline } from './helpers';
 
+// These tests open their own contexts, which Playwright does not close: left open, their
+// game pages keep rendering on the CPU through every later test.
+test.afterEach(async ({ browser }) => {
+  for (const c of browser.contexts()) await c.close();
+});
+
 test('co-op: two players share a world and vote to pause', async ({ browser }) => {
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
