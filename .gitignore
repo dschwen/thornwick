@@ -7,3 +7,4 @@ dist/
 .data/
 assets/models/
 apps/client/public/basis/
+__pycache__/
