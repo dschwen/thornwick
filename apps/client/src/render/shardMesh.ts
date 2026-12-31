@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash2i, type ShardProxy } from '@world/shared';
 
 /**
- * Shard geometry (DESIGN.md §10.5): the rocky underside every island hangs
+ * Shard geometry (DESIGN.md §10.8): the rocky underside every island hangs
  * from, and the one-draw proxy used for shards seen across the sky. Both are
  * built from an outline (edge radius at evenly spaced angles, angle = atan2(z, x)).
  */

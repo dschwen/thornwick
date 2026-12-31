@@ -1,4 +1,4 @@
-# Skyship ferries (DESIGN.md §8.5): pay the fare, the crossing takes `hours` of
+# Skyship ferries (DESIGN.md §8.7): pay the fare, the crossing takes `hours` of
 # game time. `from` is where the party boards (everyone within 40 m sails),
 # `to` where it steps ashore.
 - id: oljaer_aumen

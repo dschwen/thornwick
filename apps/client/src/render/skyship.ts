@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
- * A skyship ferry (DESIGN.md §8.5): an oak sailing hull with a drake's wings
+ * A skyship ferry (DESIGN.md §8.7): an oak sailing hull with a drake's wings
  * grafted at the beam. Bow points along +Z; the keel sits at y = 0. The wings
  * beat slowly at the mooring and hard in flight (`flap`).
  */

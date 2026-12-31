@@ -670,7 +670,7 @@ export class Game {
     return v ? (v.flight.inDestination ? v.to : v.from) : this.world.region;
   }
 
-  /** Sun, sky and the other shards from the cosmos at game time `minutes` (DESIGN.md §8.5). */
+  /** Sun, sky and the other shards from the cosmos at game time `minutes` (DESIGN.md §8.7). */
   private updateSky(minutes: number, dt: number): void {
     const cosmos = db.cosmos;
     const region = this.frameRegion;

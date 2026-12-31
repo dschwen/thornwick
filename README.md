@@ -2,9 +2,13 @@
 
 A browser-based engine for third-person, party-based fantasy RPGs: Ultima VII's living,
 interactive world meets Baldur's Gate's tactical party control, rendered with WebGPU and
-built for online co-op from the start. It ships with **Thornwick**, a small original
-vertical slice: a village with seven scheduled NPCs, ten quests, a forest with wolves and
-bandits, and a barrow crypt.
+built for online co-op from the start. It ships with **Thornwick: A tale of the
+shattered sky**. A century after the world splintered, floating shards orbit a small sun,
+each turning through its own day and night. The game starts on the village shard of
+Oljaer: seven scheduled NPCs, a dozen quests, a forest with wolves and bandits, and a
+barrow crypt. Other shards hang in the sky, drawn at their true orbital positions, and a
+dragon-winged skyship ferries the party to the city shard of Aumen, on the trail of
+whoever is draining the shards' crystals.
 
 **Read the design document first:** [docs/DESIGN.md](docs/DESIGN.md)
 
@@ -67,7 +71,7 @@ server.
 
 Blender: install `tools/blender/world_export.py` as an add-on. It imports and exports
 region manifests (heightfield, painted ground splat, props, nav blocks, set-piece models).
-`npm run export-region -- valley` bakes the procedural valley into a manifest to start from.
+`npm run export-region -- oljaer` bakes the procedural Oljaer shard into a manifest to start from.
 
 Assets come from headless Blender in Docker:
 

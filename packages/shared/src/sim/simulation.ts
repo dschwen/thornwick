@@ -119,7 +119,7 @@ export class Simulation {
     return this.hourIn(this.db.bundle.startRegion);
   }
 
-  /** Whole local solar hour on the shard a region lies on (DESIGN.md §8.5). */
+  /** Whole local solar hour on the shard a region lies on (DESIGN.md §8.7). */
   hourIn(region: string): number {
     return Math.floor(this.db.cosmos.hourIn(region, this.minutes)) % 24;
   }

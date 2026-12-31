@@ -3,7 +3,7 @@ import { RegionDef as RegionSchema } from '../content/schema';
 import { edgeRadius } from './terrain';
 import { buildRegion, type StaticWorld } from './worldgen';
 
-/** Angles and rings of a baked proxy (DESIGN.md §10.5). */
+/** Angles and rings of a baked proxy (DESIGN.md §10.8). */
 export const PROXY_ANGLES = 48;
 export const PROXY_RINGS = 6;
 

@@ -57,7 +57,7 @@
     - { id: 30 }
     - { id: 100, complete: true, reward: { xp: 150 } }
 - id: q_shadow
-  # The main thread (DESIGN.md §12.5): someone is draining the shards' crystals,
+  # The main thread (DESIGN.md §12.4): someone is draining the shards' crystals,
   # always a step ahead. Each shard: find its crystal, then the witnesses.
   stages:
     - { id: 20, objective: { type: flag, flag: trail_oljaer }, next: 30 }

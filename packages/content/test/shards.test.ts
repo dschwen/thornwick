@@ -8,7 +8,7 @@ const db = new ContentDB(bundle);
 const cosmos = db.cosmos;
 const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-describe('cosmos (DESIGN.md §8.5)', () => {
+describe('cosmos (DESIGN.md §8.7)', () => {
   it('solves Kepler’s equation', () => {
     for (const e of [0, 0.02, 0.3]) for (const M of [0.1, 1, 2.5, 5]) {
       const E = eccentricAnomaly(M, e);

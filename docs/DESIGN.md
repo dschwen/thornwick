@@ -9,7 +9,7 @@
 |---|---|
 | Status | Living document. Milestones M1–M8 implemented as a vertical slice (see §21, §23) |
 | Last updated | 2026-12-31 |
-| Scope | General-purpose engine + a reference fantasy setting used to drive it |
+| Scope | Engine for a shattered-world fantasy RPG: shards orbiting a small sun (§8.7), and the story set on them (§12.4) |
 
 ---
 
@@ -63,9 +63,11 @@ doesn't serve one of them, it waits.
 
 ## 2. Scope & non-goals
 
-**In scope**: the engine (simulation, networking, rendering, tools, pipeline) and a
-*reference setting*: an original low-fantasy valley with a village, wilderness and
-a dungeon, used to drive and validate every system. All names, art and lore are original.
+**In scope**: the engine (simulation, networking, rendering, tools, pipeline) and the
+game it is built for: an original **shattered world** of floating shards orbiting a small
+sun (§8.7), starting on the village shard of Oljaer, with its story (§12.4). The first
+shards (Oljaer with its forest, bandit camp, wolf den and barrow crypt; the city shard of
+Aumen) drive and validate every system. All names, art and lore are original.
 
 **Non-goals (for now)**
 - MMO scale. The target is ≤ 6 players per world instance (§7.8 describes the path beyond).
@@ -391,6 +393,64 @@ with a radial context menu for alternatives (look, take, talk, use with…).
   stair/ladder/door **portals**. Positions gain a `level` field.
 - Dungeons are separate regions reached through portals (no seamless caves at first).
 
+### 8.7 The shattered world: cosmos, shards & ferries
+
+The world broke a century ago. What is left are **shards**, islands of rock and soil from
+a few metres to a whole city across, each in its own orbit around a **small central sun**
+(radius 160 m, at the focus of every orbit) inside one shared blue sky. There is no
+planet underneath: beyond a shard's edge is sky, above and below.
+
+**Orbits** (`packages/shared/src/world/cosmos.ts`, data in `content/data/cosmos.yaml`):
+
+- Inertial frame: Y up, the mean orbital plane is XZ, sun at the origin. Each shard has
+  Kepler elements `a, e, i, node, peri, m0` (degrees). Positions come from Kepler's
+  equation (Newton iterations on the eccentric anomaly); the sun's μ is set by its
+  reference orbit (`sun.orbit` 6000 m, `sun.year` 24 days), so the third law holds for
+  every shard.
+- Neighbouring shards are **co-orbital**: the same `a` (so the same period, no secular
+  drift) and the same perihelion longitude (`peri = −node`), differing in `e`, `i` and
+  `m0`. Relative to each other they trace small closed loops once a year. The sky
+  therefore repeats every 24 days, and a test checks that no two inhabited shards come
+  within 98 m of each other over a whole year.
+- Far shards (Far Lantern, Emberwild, the Glass Spire) sit on other orbits and are
+  specks of light, but are simulated the same way.
+
+**Spin, day and night.** Day and night happen because each shard **turns away from the
+sun**. Each shard spins about an axis lying near its local horizontal plane, set by
+`spin.latitude` (L_local = (0, sin λ, −cos λ)) and tilted against its orbit normal by
+`spin.obliquity`. The sidereal rate is w = 2π(1/P_solar + 1/T_orbit), so `spin.day`
+is the *solar* day. Oljaer has a 24 h day; other shards do not.
+`localTime(shard, t)` gives the hour from the sun's direction in the shard's frame
+(12 − atan2(s·W, s·N)·12/π), and `spin.phase` sets the hour at t = 0.
+
+**Simulation time is per shard.** The world clock (`sim.minutes`) is global. Schedules,
+timed placements, shops and Ink's `hour()` use **the local solar hour of the region the
+actor is in** (`sim.hourIn(region)`). Aumen's market can be closed while it is morning
+on Oljaer.
+
+**Islands.** Overworld regions on a shard use the `shard` generator: an outline
+(256 samples of a wobbled radius), relief, a flattened plateau for the settlement, and
+`VOID_HEIGHT` (−60 m) outside the outline. The nav grid blocks everything within 1.5 m
+of the edge, so parties cannot walk off. A shard has no water table
+(waterLevel −1000). Island terrain ignores the per-world seed, so baked proxies
+(§10.8) always match.
+
+**Ferries.** Skyships, sailboats with dragon wings, are the only way between shards.
+Routes (`content/data/routes.yaml`) name two docks, a fare and the crossing time.
+Ink's `sail(route)` external takes the fare from the party, moves it to the
+destination dock, advances the world clock by the crossing time and sends a `voyage`
+event. The client plays the voyage (§10.8). Authority stays with the host: a voyage is
+an ordinary region change.
+
+**Crystals.** Every shard holds a **heart-stone**, a crystal set by the wizards after
+the splintering to hold it on its orbit, sized to the shard
+(`crystal_small` … `crystal_large`). Some are hidden (Oljaer's is behind the Warden's
+hall in the barrow), some are public (Aumen's is the monument in the city plaza). The
+orbits are starting to fail. The rubble of three small shards that collided
+(`kind: debris`) now drifts near Oljaer; it is the only exception to the no-collision
+test. *Next:* orbital decay as a slow, seeded perturbation of drained shards' elements
+(a growing `e`), visible as a shard drifting out of its place over days.
+
 ## 9. Navigation & movement
 
 ### 9.1 Why a grid
@@ -501,6 +561,39 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
 density, view distance, pixel ratio, and animation LOD. Auto-detected from a 3-second
 benchmark at first launch.
 
+### 10.8 Sky, shard proxies & voyages
+
+- **Sky dome** (`render/sky.ts`): a TSL gradient from zenith to horizon, continuing
+  into a deeper *abyss* below the horizon, since there is sky under the shard too. It
+  draws the sun's disc and halo in the direction the cosmos gives in the current
+  shard's frame, and stars at night. When the sun is below the local horizon it can
+  be seen *beneath the island's edge*. Camera far plane: 5000 m.
+- **Proxies.** Every other shard is drawn **at its true position and orientation** in
+  the viewer shard's frame (`Cosmos.sky(viewer, t)` → relative position, rotation, sun
+  direction). The content build bakes each proxy (`world/proxy.ts`): outline
+  (48 angles), 6 rings of heights, houses and tree clumps. The client merges each proxy
+  into **one vertex-coloured mesh** (top, rim, rocky underside) and lights it with a
+  TSL lambert using *that shard's own* sun direction, so a shard in its night is dark
+  in your day. Distance haze is min(0.85, 1 − e^(−d/9000)). Proxies beyond 3800 m are
+  pulled in and scaled to keep their angular size inside the far plane. One draw per
+  shard.
+- **Island rims.** Terrain vertices outside the outline snap onto the rim at every LOD
+  (heights sampled just inside), and a rocky underside hangs beneath. The tactical
+  camera keeps its focus over the island and can tilt up (middle-drag) to look out at
+  the sky and the other shards.
+- **Voyage transition** (`render/voyage.ts`, `game.ts`): over 16 s the chase camera
+  eases out of the tactical view and follows the ship along a curve in the *origin*
+  shard's frame, switches exactly into the *destination* frame at the midpoint (the
+  path is continuous in inertial space), and lands at the destination dock, easing
+  into the new tactical view. The clock time-lapses across the crossing.
+  - The origin scene is dropped once it is out of view (t > 0.18).
+  - The destination region is built **one step per frame** during the flight (regions
+    are built lazily and checked against the welcome's `regionHashes`).
+  - The scene swaps at t ≥ 0.7. If the destination is not ready, the flight holds at
+    t = 0.8.
+- **Skyship** (`render/skyship.ts`): one merged hull, sail and dragon-prow geometry,
+  plus two wing pivots that beat in flight and fold at the mooring.
+
 ## 11. Gameplay systems
 
 ### 11.1 Party & control
@@ -587,6 +680,47 @@ All player-facing text goes through string keys (`npc.edda.greeting`) with
   replicable and save-safe.
 - **Modding:** later, scripts load from user packs inside a sandboxed worker (QuickJS-WASM)
   with the same API. The API is designed for that from the start.
+
+### 12.4 Setting & story
+
+**Backstory.** A century ago a magical catastrophe, *the splintering*, broke the world
+into shards. Every wizard alive worked together to sink a crystal into each shard,
+fixing the shards on stable orbits around the small sun. That has held ever since.
+
+**Inciting situation.** Lately the orbits have begun to fail, and several small,
+uninhabited shards have collided. Something is wrong with the stabilization. The
+player's party wakes on **Oljaer**, a small village shard, and first has to find a way
+off it: Captain Maelis's skyship *Wyrmwind*, for a 150-gold fare (`q_passage`).
+
+**The main thread (`q_shadow`, "The Thief of Light").** Someone is draining the
+shards' crystals and is always **one step ahead**. On every shard the player reaches,
+the culprit has *just* been there. Each shard's quests revolve around the drained
+crystal, **clues** and **witnesses**, and each witness adds a little to who the thief
+is and why. The rule for writing them:
+
+1. The crystal is found drained (`crystal_<shard>_seen`), which teaches the
+   `stranger` keyword.
+2. Two or three locals each saw one thing: an appearance, a habit, a purchase, a slip
+   of the tongue (`w_<npc>` flags). Nobody has the whole picture.
+3. One witness gives the next destination (`trail_<shard>`), usually someone at the
+   docks.
+
+| Shard | Crystal | Witnesses | Learned |
+|---|---|---|---|
+| Oljaer | Hidden behind the Warden's hall in the barrow; drained, which is why the Warden woke | Tam (a small hooded figure off the barrow hill at dawn, a violet light in her hands); Rook (a young girl in a hood, paying in Aumen silver, coughing, curious about the Warden's stone); Maelis (flew her to Aumen; "tell no one I came home") | She is young, from Aumen, and ill or close to someone who is |
+| Aumen | The plaza monument, four times a man's height; dark for four nights | The monument guard (saw her drain it with her hands); Saffa (sold her every remedy for the wasting sickness, paid in raw crystal); Odric (the ledger: "S. Vey", to Far Lantern) | Her name, her purpose (a cure), the next shard |
+| Far Lantern … | (to come) | | |
+
+**The reveal (later chapters).** The thief is a **young sorceress**, Sefa Vey. She is
+draining the crystals to gather enough power to save her **dying father**, who has the
+wasting sickness that no ordinary remedy touches. She is not cruel: she is desperate,
+and she believes the shards can spare it. The player learns her motive before her
+face. Witnesses, then her trail through her home city, then her father.
+
+**The final quest line.** Find an **alternative cure** that will not doom the world.
+The player can track her down and stop her, but the satisfying ending has them work
+with her: rediscover what the wizards knew, find the ingredient or ritual that heals
+without crystal power, and put back what was taken before the orbits fail for good.
 
 ## 13. Blender asset pipeline
 
@@ -772,8 +906,8 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | Budget | Target | Measured (CI, SwiftShader WebGL2, village, low preset) |
 |---|---|---|
 | Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) | needs reference hardware (CPU rasterizer: ~2–6 fps) |
-| Draw calls | < 500 | 192–229 ✅ (asserted; static parts of buildings, lanterns and usables merged into one vertex-coloured mesh each) |
-| Triangles | < 1.5 M visible | ~0.56 M ✅ |
+| Draw calls | < 500 | 215–248 ✅ (with sky dome and ~16 shard proxies at one draw each) (asserted; static parts of buildings, lanterns and usables merged into one vertex-coloured mesh each) |
+| Triangles | < 1.5 M visible | ~1.0 M on Oljaer (≈ 0.5 M main pass + 0.5 M shadow pass, mostly the near trees) ✅ |
 | Main-thread JS per frame | < 4 ms | frame callback median 3.1 ms (medium) / 3.3 ms (high), p95 4.1–4.7 ms with a null GL backend: game logic 0.4 ms, the rest three.js submission. Helped by merged meshes, frozen matrices on static scenery, an entity draw distance and HUD signals written only on change. Confirm on reference hardware |
 | Sim tick (worker or server) | < 5 ms at 200 active actors | 0.3–0.7 ms at 202 entities, 4 players ✅ (asserted) |
 | Initial download | < 15 MB to first playable frame; rest streamed | production client measured by `tools/pipeline/budget.ts` ✅ (asserted in the image build) |
@@ -792,7 +926,9 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | **M5** | **Combat** | Hearth & Steel rules, RTwP, abilities/spells with AoE decals, party AI presets, auto-pause, co-op pause voting, token identities, world lobby | ✅ |
 | **M6** | **Pipeline & editor** | Blender region add-on (heightfield, props, nav blocks, models; import + export), gltf-transform/meshopt pipeline with LODs, in-engine editor with write-back to YAML | ✅ |
 | **M7** | **Presentation** | CSM (ultra), pooled point lights, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, weather (clear/overcast/rain/storm/fog with lightning, rain streaks, wind, rain and thunder audio), procedural audio and music, quality tiers with auto-benchmark | ✅ |
-| **M8** | **Vertical slice** | Thornwick Vale (village, forest, bandit camp, wolf den, hermit) + barrow crypt; 10 quests, 7 NPCs with schedules, EN + partial DE | ✅ |
+| **M8** | **Vertical slice** | Oljaer village shard (village, forest, bandit camp, wolf den, hermit) + barrow crypt; 10 quests, 7 NPCs with schedules, EN + partial DE | ✅ |
+| **M9** | **Shattered world** | Cosmos (Kepler orbits, per-shard spin and local solar time), island terrain and nav, baked shard proxies, sky dome, skyship ferries with a streamed voyage transition, the city shard of Aumen, shard crystals and the first two legs of the main quest | ✅ |
+| **M10** | **The trail** | Far Lantern and further shards, more ferry routes, orbital decay of drained shards, the sorceress reveal, and the alternative-cure finale | planned |
 
 ## 22. Risks & open questions
 
@@ -842,3 +978,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Impostors pick the nearest atlas view, no blending | One texture fetch per atlas; the quad uses the cell's exact bake basis, so the image never shears |
 | 2026-12-31 | Splat maps are per-vertex and visual-only | Matches the 1 m terrain mesh, needs no texture fetch, and keeps painting out of the world hash |
 | 2026-12-31 | Weather as a pure function of seed + clock | Every host and client agrees with zero bandwidth; it affects gameplay (rain: −1…−3 ranged to-hit, fog: shorter sight), so it must be deterministic |
+| 2026-12-31 | Co-orbital neighbouring shards (same `a`, same perihelion longitude) | Equal periods mean no secular drift: neighbours stay in view, never collide, and the sky repeats every year |
+| 2026-12-31 | Per-shard local solar time from the cosmos, one global clock | Schedules follow each shard's own day while saves and networking keep a single time value |
+| 2026-12-31 | Baked proxies, one draw per shard, lit by the shard's own sun | Distant shards are cheap, and their day and night match the cosmos rather than the viewer's |
+| 2026-12-31 | Voyage swaps scenes at a frame switch in mid-flight | The path is continuous in inertial space; the destination streams in while it is still a speck |

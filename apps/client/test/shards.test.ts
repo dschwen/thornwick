@@ -12,7 +12,7 @@ const finite = (g: THREE.BufferGeometry): boolean => {
   return true;
 };
 
-describe('shard rendering (DESIGN.md §10.5)', () => {
+describe('shard rendering (DESIGN.md §10.8)', () => {
   it('builds a finite, compact proxy for every shard', () => {
     for (const s of bundle.cosmos.shards) {
       const g = proxyGeometry(bundle.proxies[s.id]!, s.kind, s.seed);

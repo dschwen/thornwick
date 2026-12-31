@@ -1,5 +1,5 @@
 # Oljaer — the starting shard: a small island adrift around the sun with one
-# village on it. Terrain is procedural (generator: shard, DESIGN.md §8.5);
+# village on it. Terrain is procedural (generator: shard, DESIGN.md §8.7);
 # buildings, sites and placements are authored here (or exported by the editor).
 id: oljaer
 kind: overworld

@@ -5,7 +5,7 @@ import { stopMoving } from './movement';
 import { settleSchedules } from './schedule';
 
 /**
- * Skyship ferries between shards (DESIGN.md §8.5): the player's party pays the
+ * Skyship ferries between shards (DESIGN.md §8.7): the player's party pays the
  * fare, the crossing takes `route.hours` of game time, and the party steps off
  * at the destination dock. The client flies the camera across the sky while it
  * loads the destination shard.

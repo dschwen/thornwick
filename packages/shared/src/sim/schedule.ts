@@ -55,7 +55,7 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
       if (s.anchor) {
         if (active.has(t.region)) requestMove(sim, e, s.anchor);
         else {
-          // Dormant region: nobody is watching, so just be there (DESIGN.md §8.5).
+          // Dormant region: nobody is watching, so just be there (DESIGN.md §8.7).
           t.x = s.anchor.x;
           t.z = s.anchor.z;
           actor.activity = entry.activity;

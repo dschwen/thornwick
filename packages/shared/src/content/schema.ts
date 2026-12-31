@@ -302,12 +302,12 @@ export const RegionManifest = z.object({
 });
 export type RegionManifest = z.infer<typeof RegionManifest>;
 
-/** One shard of the shattered world (DESIGN.md §8.5). Angles in degrees, distances in metres. */
+/** One shard of the shattered world (DESIGN.md §8.7). Angles in degrees, distances in metres. */
 export const ShardDef = z.object({
   id,
   /** Visitable region on the shard; scenery-only shards have none. */
   region: z.string().optional(),
-  /** debris: rubble from shards that collided (the orbits are failing, DESIGN.md §12.5). */
+  /** debris: rubble from shards that collided (the orbits are failing, DESIGN.md §12.4). */
   kind: z.enum(['village', 'city', 'wild', 'barren', 'debris']),
   /** Mean radius; taken from the region's island when it has one. */
   radius: z.number().positive().optional(),

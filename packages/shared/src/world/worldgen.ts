@@ -218,7 +218,7 @@ export function townBuildings(def: RegionDef): BuildingDef[] {
   return out;
 }
 
-/** A floating island (generator 'shard'): see Terrain.shard and DESIGN.md §8.5. */
+/** A floating island (generator 'shard'): see Terrain.shard and DESIGN.md §8.7. */
 function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
   const isl = def.island;
   if (!isl) throw new Error(`Region ${def.id}: generator 'shard' needs an island`);

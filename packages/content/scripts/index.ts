@@ -96,7 +96,7 @@ const shrine: ScriptFn = (ctx, { player }) => {
 };
 
 /**
- * A shard's heart-stone (DESIGN.md §12.5): every one the player reaches has just
+ * A shard's heart-stone (DESIGN.md §12.4): every one the player reaches has just
  * been drained. Examining it starts or advances the hunt for whoever did it.
  */
 const crystal =

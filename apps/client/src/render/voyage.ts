@@ -3,7 +3,7 @@ import type { Cosmos, RouteDef, V3 } from '@world/shared';
 import { makeSkyship, type Skyship } from './skyship';
 
 /**
- * The crossing between shards (DESIGN.md §10.5). The ship leaves the origin
+ * The crossing between shards (DESIGN.md §10.8). The ship leaves the origin
  * dock on a curve drawn in the origin shard's frame, and at the midpoint the
  * whole scene switches exactly into the destination shard's frame (cosmos
  * transfer), so the sky stays continuous while the shard underfoot changes.

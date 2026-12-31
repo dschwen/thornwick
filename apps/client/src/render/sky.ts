@@ -4,7 +4,7 @@ import type { ContentBundle, Cosmos, M3, V3 } from '@world/shared';
 import { proxyGeometry } from './shardMesh';
 
 /**
- * The open sky of the shattered world (DESIGN.md §10.5): a dome that is blue
+ * The open sky of the shattered world (DESIGN.md §10.8): a dome that is blue
  * above and below the horizon (there is atmosphere all round), the small sun
  * where the cosmos puts it, stars at night, and every other shard as a one-draw
  * proxy at its true direction, orientation and lighting.

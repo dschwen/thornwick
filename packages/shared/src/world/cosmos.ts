@@ -1,7 +1,7 @@
 import type { CosmosDef, RegionDef, ShardDef } from '../content/schema';
 
 /**
- * The shattered world (DESIGN.md §8.5): shards orbit a small central sun on
+ * The shattered world (DESIGN.md §8.7): shards orbit a small central sun on
  * Kepler orbits and tumble about an axis that lies near their own horizontal
  * plane, so a shard's top face turns towards the sun (day) and away from it
  * (night). Everything here is a pure function of the game clock (minutes), so
