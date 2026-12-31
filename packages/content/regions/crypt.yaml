@@ -38,7 +38,7 @@ lights:
   - { x: 13, z: 28, y: 1.8, color: 0x9a7aff, always: true }
   - { x: 52, z: 28, y: 1.8, color: 0x7ab8ff, always: true }
 placements:
-  - { id: crypt_exit, type: usable, usable: portal, def: stairs, x: 3, z: 38, portal: { region: valley, x: 150.5, z: 41.5 }, blocks: true }
+  - { id: crypt_exit, type: usable, usable: portal, def: stairs, x: 3, z: 38, portal: { region: oljaer, x: 150.5, z: 41.5 }, blocks: true }
   - { id: crypt_shrine, type: usable, usable: lever, def: shrine, x: 9, z: 23, script: shrine, blocks: true }
   - { id: crypt_lever, type: usable, usable: lever, def: lever, x: 57, z: 3, script: crypt_lever, blocks: true }
   - { id: crypt_gate, type: usable, usable: door, def: gate, x: 41, z: 13, radius: 1.2, locked: true }

@@ -1,9 +1,9 @@
-// Edda, miller of Thornwick. Knots named topic_<keyword> answer keywords.
+// Edda, miller of Oljaer. Knots named topic_<keyword> answer keywords.
 === greet ===
 { flag("met_edda"):
     Edda wipes flour from her hands. "Back again? The millstone doesn't turn itself."
 - else:
-    A broad woman white to the elbows with flour looks up. "Strangers! In [[thornwick]], of all places. I'm Edda."
+    A broad woman white to the elbows with flour looks up. "Strangers! In [[oljaer]], of all places. I'm Edda."
     ~ setFlag("met_edda", true)
 }
 -> END
@@ -13,10 +13,10 @@
 -> END
 
 === topic_job ===
-"I'm the miller. That stone in the yard grinds every grain of [[wheat]] in the vale into [[flour]]. Or it would, if I had any wheat."
+"I'm the miller. That stone in the yard grinds every grain of [[wheat]] on the shard into [[flour]]. Or it would, if I had any wheat."
 -> END
 
-=== topic_thornwick ===
+=== topic_oljaer ===
 "Six houses, a chapel, a tavern and more opinions than people. Rook at the tavern hears everything, if you want gossip."
 -> END
 

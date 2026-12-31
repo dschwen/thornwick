@@ -29,7 +29,13 @@ function inHours(hour: number, [from, to]: [number, number]): boolean {
 
 /** Runs every 10 ticks: daily routines, ambient barks, time-gated placements. */
 export function scheduleSystem(sim: Simulation, active: Set<string>): void {
-  const hour = sim.hour;
+  // Every shard keeps its own solar time: a schedule follows the local hour.
+  const hours = new Map<string, number>();
+  const hourIn = (region: string): number => {
+    let h = hours.get(region);
+    if (h === undefined) hours.set(region, (h = sim.hourIn(region)));
+    return h;
+  };
   for (const e of sim.world.query('schedule', 'actor', 'transform')) {
     const s = sim.world.get(e, 'schedule')!;
     const actor = sim.world.get(e, 'actor')!;
@@ -37,6 +43,7 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
     if (actor.dead || actor.talkingTo) continue;
     const intent = sim.world.get(e, 'intent');
     if (intent?.type === 'attack') continue;
+    const hour = hourIn(t.region);
     let idx = s.entries.length - 1;
     for (let i = 0; i < s.entries.length; i++) if (s.entries[i]!.hour <= hour) idx = i;
     const entry = s.entries[idx]!;
@@ -86,8 +93,9 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
 
   // Time-gated placements (e.g. night-blooming flowers) appear and vanish.
   for (const [e, a] of sim.world.store('authored')) {
-    if (!a.hours || !sim.world.has(e, 'transform')) continue;
-    const visible = inHours(hour, a.hours);
+    const tr = sim.world.get(e, 'transform');
+    if (!a.hours || !tr) continue;
+    const visible = inHours(hourIn(tr.region), a.hours);
     const hidden = sim.world.has(e, 'hidden');
     if (visible && hidden) {
       sim.world.remove(e, 'hidden');

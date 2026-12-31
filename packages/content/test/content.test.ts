@@ -56,23 +56,28 @@ describe('content bundle', () => {
 
   it('resolves and reaches every schedule place', () => {
     const problems: string[] = [];
-    const valley = sim.region('valley');
-    for (const c of bundle.creatures) {
-      for (const s of c.schedule) {
-        const pos = resolvePlace(sim, 'valley', s.place);
-        if (!pos) {
-          problems.push(`${c.id}: unknown place ${s.place}`);
-          continue;
+    // Each creature's schedule resolves in the region it is placed in, reachable from the spawn.
+    for (const r of bundle.regions) {
+      const world = sim.region(r.id);
+      const start = world.nav.nearestWalkable(world.spawn.x, world.spawn.z, 3)!;
+      for (const p of r.placements.filter((x) => x.type === 'creature')) {
+        const c = bundle.creatures.find((x) => x.id === p.def)!;
+        for (const s of c.schedule) {
+          const pos = resolvePlace(sim, r.id, s.place);
+          if (!pos) {
+            problems.push(`${r.id}/${p.id}: unknown place ${s.place}`);
+            continue;
+          }
+          const goal = world.nav.nearestWalkable(pos.x, pos.z, 2);
+          if (!goal || !world.nav.findPath(start, goal)) problems.push(`${r.id}/${p.id}: cannot reach ${s.place}`);
         }
-        const goal = valley.nav.nearestWalkable(pos.x, pos.z, 2);
-        if (!goal || !valley.nav.findPath(valley.spawn, goal)) problems.push(`${c.id}: cannot reach ${s.place}`);
       }
     }
     expect(problems).toEqual([]);
   });
 
   it('can walk into every building through its door', () => {
-    const valley = sim.region('valley');
+    const valley = sim.region('oljaer');
     for (const b of valley.buildings) {
       const path = valley.nav.findPath(valley.spawn, b.inside);
       expect(path, b.id).not.toBeNull();

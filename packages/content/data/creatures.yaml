@@ -1,4 +1,4 @@
-# Villagers of Thornwick ---------------------------------------------------------
+# Villagers of Oljaer ------------------------------------------------------------
 - id: edda
   kind: npc
   model: human
@@ -218,3 +218,77 @@
   xp: 300
   loot: warden
   aggroRadius: 12
+
+# --- The skyship ferry and the city shard of Aumen ---
+- id: maelis
+  kind: npc
+  model: human
+  color: 0x3a6a9a
+  faction: villager
+  level: 4
+  attrs: { might: 11, finesse: 14, vigor: 12, intellect: 12, spirit: 11, presence: 14 }
+  hp: 22
+  speed: 2.2
+  dialogue: maelis
+  schedule:
+    - { hour: 0, place: dock, activity: work, roam: 2 }
+  barks:
+    work: [bark.maelis.work1, bark.maelis.work2]
+- id: odric
+  kind: npc
+  model: human
+  color: 0x6a4a8a
+  faction: villager
+  level: 3
+  attrs: { might: 10, finesse: 11, vigor: 11, intellect: 14, spirit: 10, presence: 13 }
+  hp: 18
+  speed: 2.0
+  dialogue: odric
+  schedule:
+    - { hour: 0, place: dock, activity: work, roam: 2 }
+  barks:
+    work: [bark.odric.work1, bark.odric.work2]
+- id: saffa
+  kind: npc
+  model: human
+  color: 0xc8892a
+  faction: villager
+  level: 2
+  attrs: { might: 9, finesse: 12, vigor: 10, intellect: 13, spirit: 11, presence: 15 }
+  hp: 14
+  speed: 2.1
+  dialogue: saffa
+  shop: aumen_market
+  schedule:
+    - { hour: 0, place: market, activity: work, roam: 2 }
+  barks:
+    work: [bark.saffa.work1, bark.saffa.work2]
+- id: aumen_citizen
+  kind: npc
+  model: human
+  color: 0x8a7a5a
+  faction: villager
+  level: 1
+  attrs: { might: 10, finesse: 10, vigor: 10, intellect: 10, spirit: 10, presence: 10 }
+  hp: 10
+  speed: 2.0
+  schedule:
+    - { hour: 0, place: plaza, activity: socialize, roam: 18 }
+    - { hour: 8, place: market, activity: socialize, roam: 14 }
+    - { hour: 15, place: plaza, activity: socialize, roam: 22 }
+  barks:
+    socialize: [bark.aumen.social1, bark.aumen.social2, bark.aumen.social3]
+- id: aumen_guard
+  kind: npc
+  model: human
+  color: 0x5a6a7a
+  faction: villager
+  level: 5
+  attrs: { might: 15, finesse: 12, vigor: 14, intellect: 9, spirit: 10, presence: 11 }
+  hp: 34
+  speed: 2.3
+  gear: [{ item: long_sword, equip: true }, { item: wooden_shield, equip: true }, { item: chainmail, equip: true }]
+  schedule:
+    - { hour: 0, place: plaza, activity: work, roam: 30 }
+  barks:
+    work: [bark.aumen.guard1]

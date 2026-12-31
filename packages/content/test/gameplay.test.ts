@@ -32,7 +32,7 @@ describe('dialogue and quests', () => {
     const c = join(host, 'a');
     const greet = talkTo(host, c, 'npc_edda');
     expect(greet.lines.join(' ')).toContain('Edda');
-    expect(greet.topics).toContain('thornwick');
+    expect(greet.topics).toContain('oljaer');
     const wheat = say(host, c, 'job');
     expect(wheat.topics).toContain('wheat');
     say(host, c, 'wheat');
@@ -59,7 +59,7 @@ describe('dialogue and quests', () => {
     talkTo(host, c, 'npc_tam');
     const r = say(host, c, 'dragons');
     expect(r.lines.join(' ')).toContain("Couldn't tell you");
-    dev(c, { op: 'teleport', region: 'valley', x: 131, z: 134 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 131, z: 134 });
     run(host, 1.2);
     expect(host.sim.player(c.playerId)!.dialogue).toBeNull();
   });
@@ -82,7 +82,7 @@ describe('world interaction', () => {
     const host = makeHost();
     const c = join(host, 'a');
     dev(c, { op: 'give', item: 'rope', qty: 1 });
-    dev(c, { op: 'teleport', region: 'valley', x: 131, z: 131 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 131, z: 131 });
     run(host, 0.1);
     const party = host.sim.partyOf(c.playerId);
     const rope = [...host.sim.world.store('item')].find(([e, it]) => it.def === 'rope' && party.some((p) => host.sim.world.get(e, 'contained')?.parent === p))![0];
@@ -96,11 +96,11 @@ describe('world interaction', () => {
   it('auto-opens a closed door when walking into a building', () => {
     const host = makeHost();
     const c = join(host, 'a');
-    const valley = host.sim.region('valley');
+    const valley = host.sim.region('oljaer');
     const tavern = valley.buildings.find((b) => b.id === 'tavern')!;
     const door = authored(host.sim, 'tavern.door');
     expect(host.sim.world.get(door, 'usable')!.open).toBe(false);
-    dev(c, { op: 'teleport', region: 'valley', x: tavern.outside.x, z: tavern.outside.z - 3 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: tavern.outside.x, z: tavern.outside.z - 3 });
     run(host, 0.1);
     const a = leader(host, c);
     c.cmd({ t: 'move', ids: [a], x: tavern.inside.x, z: tavern.inside.z });
@@ -115,7 +115,7 @@ describe('world interaction', () => {
     const party = sim.partyOf(c.playerId);
     // Crafting: wheat → flour at the millstone.
     dev(c, { op: 'give', item: 'wheat', qty: 2 });
-    dev(c, { op: 'teleport', region: 'valley', x: 121.5, z: 118.5 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 121.5, z: 118.5 });
     run(host, 0.1);
     c.cmd({ t: 'use', id: party[0]!, target: authored(sim, 'millstone') });
     expect(until(host, () => !!c.last('craft'), 10)).toBe(true);
@@ -143,7 +143,7 @@ describe('world interaction', () => {
   it('rests in a bed when no enemies are near', () => {
     const host = makeHost();
     const c = join(host, 'a');
-    dev(c, { op: 'teleport', region: 'valley', x: 127.5, z: 152.5 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 127.5, z: 152.5 });
     run(host, 0.1);
     const before = host.sim.minutes;
     c.cmd({ t: 'rest', at: authored(host.sim, 'guest_bed') });
@@ -154,7 +154,7 @@ describe('world interaction', () => {
     const host = makeHost();
     const c = join(host, 'a');
     dev(c, { op: 'give', item: 'barrow_key', qty: 1 });
-    dev(c, { op: 'teleport', region: 'valley', x: 150.5, z: 41.5 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 150.5, z: 41.5 });
     run(host, 0.2);
     const a = leader(host, c);
     c.cmd({ t: 'use', id: a, target: authored(host.sim, 'barrow_entrance') });
@@ -171,7 +171,7 @@ describe('combat', () => {
     const host = makeHost();
     const c = join(host, 'a');
     c.cmd({ t: 'options', autoPause: false });
-    dev(c, { op: 'teleport', region: 'valley', x: 160, z: 100 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 160, z: 100 });
     run(host, 0.1);
     dev(c, { op: 'spawn', kind: 'creature', def: 'wolf', x: 166, z: 100 });
     run(host, 0.1);
@@ -183,7 +183,7 @@ describe('combat', () => {
   it('auto-pauses when enemies come into view (solo)', () => {
     const host = makeHost();
     const c = join(host, 'a');
-    dev(c, { op: 'teleport', region: 'valley', x: 160, z: 100 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 160, z: 100 });
     run(host, 0.1);
     dev(c, { op: 'spawn', kind: 'creature', def: 'bandit', x: 168, z: 100 });
     expect(until(host, () => host.sim.paused, 10)).toBe(true);
@@ -194,13 +194,13 @@ describe('combat', () => {
     const host = makeHost();
     const c = join(host, 'a');
     c.cmd({ t: 'options', autoPause: false });
-    dev(c, { op: 'teleport', region: 'valley', x: 160, z: 100 });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 160, z: 100 });
     run(host, 0.1);
     dev(c, { op: 'spawn', kind: 'creature', def: 'skeleton', x: 170, z: 100 });
     run(host, 0.1);
     const sim = host.sim;
     const selka = sim.partyOf(c.playerId).find((e) => sim.world.get(e, 'stats')!.cls === 'mage')!;
-    const skel = [...sim.world.store('actor')].find(([e, a]) => a.def === 'skeleton' && sim.posOf(e)!.region === 'valley')![0];
+    const skel = [...sim.world.store('actor')].find(([e, a]) => a.def === 'skeleton' && sim.posOf(e)!.region === 'oljaer')![0];
     const mp = sim.world.get(selka, 'stats')!.mp;
     c.cmd({ t: 'cast', id: selka, ability: 'firebolt', target: skel });
     expect(until(host, () => sim.world.get(selka, 'stats')!.mp < mp, 10)).toBe(true);

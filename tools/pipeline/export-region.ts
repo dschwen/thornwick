@@ -1,7 +1,7 @@
 /**
  * Bake a procedural region into a Blender-ready manifest (DESIGN.md §13.3).
  *
- *   npm run export-region -- valley [--seed 1337] [--out path] [--no-splat]
+ *   npm run export-region -- oljaer [--seed 1337] [--out path] [--no-splat]
  *
  * The output (default packages/content/regions/<id>.manifest.json) can be imported
  * into Blender with tools/blender/world_export.py ("Import Region Manifest"), edited,
@@ -14,7 +14,7 @@ import { bakeManifest, buildRegion } from '@world/shared';
 import { buildBundle, CONTENT_ROOT } from '../../packages/content/src/build';
 
 const args = process.argv.slice(2);
-const id = args.find((a) => !a.startsWith('--')) ?? 'valley';
+const id = args.find((a) => !a.startsWith('--')) ?? 'oljaer';
 const opt = (k: string): string | undefined => {
   const i = args.indexOf(`--${k}`);
   return i >= 0 ? args[i + 1] : undefined;
@@ -26,8 +26,8 @@ if (!def) {
   console.error(`No region '${id}'. Known: ${bundle.regions.map((r) => r.id).join(', ')}`);
   process.exit(1);
 }
-if (def.generator !== 'valley') {
-  console.error(`Region '${id}' uses generator '${def.generator}'; only procedural valleys can be baked.`);
+if (def.generator !== 'valley' && def.generator !== 'shard') {
+  console.error(`Region '${id}' uses generator '${def.generator}'; only procedural valleys and shards can be baked.`);
   process.exit(1);
 }
 const world = buildRegion(def, seed, bundle.manifests);

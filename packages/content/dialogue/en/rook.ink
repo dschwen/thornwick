@@ -2,7 +2,7 @@
 { flag("met_rook"):
     "Welcome back to the Wandering Lantern! Ale's cold, gossip's warm."
 - else:
-    A lean man polishing a mug grins at you. "Travellers! Welcome to the Wandering Lantern, finest — and only — inn in [[thornwick]]. Name's Rook."
+    A lean man polishing a mug grins at you. "Travellers! Welcome to the Wandering Lantern, finest — and only — inn in [[oljaer]]. Name's Rook."
     ~ setFlag("met_rook", true)
 }
 -> END
@@ -24,8 +24,8 @@
 "The guest bed by the hearth is yours whenever you need it. Lie down and the night passes."
 -> END
 
-=== topic_thornwick ===
-"Quiet village. Too quiet lately — the [[bandits]] on the north-west road, wolves in the north woods, and those [[lights]] over the old barrow."
+=== topic_oljaer ===
+"Quiet village. Too quiet lately — the [[bandits]] on the north-west road, wolves in the north woods, and those [[lights]] over the old barrow. And if it's all too small for you, there's the [[ferry]]."
 -> END
 
 === topic_feast ===
@@ -63,7 +63,7 @@
 === topic_bandits ===
 {
 - quest("q_ledger") == 0:
-    "Bandits camp north-west of the village, past the old oaks. They robbed my cart last week — took my [[ledger]] with every debt in the valley written in it!"
+    "Bandits camp north-west of the village, past the old oaks. They robbed my cart last week — took my [[ledger]] with every debt on the shard written in it!"
     ~ setQuest("q_ledger", 10)
 - else:
     "North-west of the village, by the campfire smoke. Careful — they have a bowman."
@@ -73,7 +73,7 @@
 === topic_ledger ===
 {
 - quest("q_ledger") == 100:
-    "My ledger, safe at last. Half the valley owes me ale money."
+    "My ledger, safe at last. Half the shard owes me ale money."
 - has("ledger", 1):
     "My ledger! You found it!"
     ~ take("ledger", 1)
@@ -98,4 +98,11 @@
 
 === topic_unknown ===
 "Can't help you with that, friend. More ale?"
+-> END
+
+=== topic_ferry ===
+"Captain Maelis moors the Wyrmwind at the sky-pier, down the south road to the edge. Only way off Oljaer, unless you've wings. She charges a hundred and fifty crowns, mind — more than most here see in a season."
+{ quest("q_passage") == 0:
+    ~ setQuest("q_passage", 10)
+}
 -> END

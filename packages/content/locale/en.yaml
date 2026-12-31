@@ -3,7 +3,7 @@ ui:
   help_hint: "Press H for help, Esc for the menu and options."
   miss: miss
   title: Thornwick
-  subtitle: A tale of the Vale
+  subtitle: A tale of the shattered sky
   new_game: New Game
   continue: Continue
   load: Load
@@ -181,8 +181,9 @@ class:
   priest: Priest
   mage: Mage
 region:
-  valley: Thornwick Vale
+  oljaer: Oljaer
   crypt: The Sunken Barrow
+  aumen: Aumen
 usable:
   door: Door
   gate: Iron gate
@@ -256,7 +257,7 @@ item:
   long_sword: long sword
   long_sword.desc: Balanced steel, a knight's weapon.
   steel_sword: Brannoc's steel sword
-  steel_sword.desc: The finest blade in the vale.
+  steel_sword.desc: The finest blade on the shard.
   rusty_sword: rusty sword
   rusty_sword.desc: More rust than sword.
   war_axe: war axe
@@ -322,21 +323,26 @@ item:
   smith_hammer: Brannoc's hammer
   smith_hammer.desc: A smith's hammer, its haft worn smooth.
   ledger: Rook's ledger
-  ledger.desc: Every debt in the valley, in red ink.
+  ledger.desc: Every debt on the shard, in red ink.
   barrow_key: barrow key
   barrow_key.desc: Green-bronze, heavy and very old.
   old_key: old key
   old_key.desc: Found at the bottom of the well.
   warden_crown: Warden's circlet
   warden_crown.desc: A tarnished circlet of office.
-  village_chronicle: Chronicle of Thornwick
+  village_chronicle: Chronicle of Oljaer
   village_chronicle.desc: A thin, well-thumbed book.
-  village_chronicle.text: "«In the year the river froze, the Warden of the Vale was laid beneath the north hill with his key and his oath. Should the lights ever burn over his barrow, the oath has woken, and he will guard against the living as once he guarded them.»"
+  village_chronicle.text: "«In the year the river froze, the Warden of the Shard was laid beneath the north hill with his key and his oath. Should the lights ever burn over his barrow, the oath has woken, and he will guard against the living as once he guarded them.»"
   hermit_journal: Wennick's notes
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
   edda: Edda the Miller
+  maelis: Captain Maelis
+  odric: Odric the Dockmaster
+  saffa: Saffa the Trader
+  aumen_citizen: Citizen of Aumen
+  aumen_guard: Aumen Guard
   brannoc: Brannoc the Smith
   ysolde: Ysolde the Weaver
   tam: Tam the Farmer
@@ -350,6 +356,11 @@ creature:
   skeleton_archer: skeleton archer
   hollow_warden: the Hollow Warden
 quest:
+  q_passage: A Way Off Oljaer
+  q_passage.10: Captain Maelis flies a skyship from the sky-pier on Oljaer's southern edge. I should ask her about passage.
+  q_passage.20: Passage to Aumen costs 150 crowns for the party. I need to earn the fare.
+  q_passage.30: I have the fare. Captain Maelis will sail when I tell her to.
+  q_passage.100: The Wyrmwind carried us across the sky to the city shard of Aumen.
   q_mill: Wheat for the Mill
   q_mill.10: Edda the miller needs four wheat sheaves from Tam's storm-flattened field, west of the chapel.
   q_mill.20: I have the wheat. I should bring it to Edda at the mill yard.
@@ -390,13 +401,32 @@ quest:
   q_barrow.20: Wennick gave me the barrow key. The entrance is on the north hill.
   q_barrow.30: I have entered the barrow. Somewhere within lies the Hollow Warden. A lever in the east hall opens his gate.
   q_barrow.40: The Hollow Warden is destroyed. I should tell Mother Agathe.
-  q_barrow.100: The barrow is quiet again. Thornwick is safe.
+  q_barrow.100: The barrow is quiet again. Oljaer is safe.
 sign:
   tavern: "THE WANDERING LANTERN — Food · Drink · Beds"
-  village: "THORNWICK. Travellers welcome. Ask at the Wandering Lantern."
+  pier: "SKY-PIER. Ferry to Aumen — ask for Captain Maelis. Do not lean on the rail."
+  wyrmwind: "The Wyrmwind: an oak skyship with a drake's wings folded along her flanks. She hangs over the void, breathing slowly."
+  kestrel: "The Kestrel: a lean skyship with grey drake wings, moored for the crossing to Oljaer."
+  aumen_docks: "AUMEN SKY-DOCKS. Passage to Oljaer: see the dockmaster."
+  aumen: "AUMEN. Market at the plaza. All visitors register at the docks."
+  village: "OLJAER. Travellers welcome. Ask at the Wandering Lantern."
 dlg:
   unknown: "\"I don't know anything about that.\""
 bark:
+  maelis:
+    work1: Easy, girl. Easy.
+    work2: Wind's fair for Aumen.
+  odric:
+    work1: Three crates of wheat, one goat… where's the goat?
+    work2: Arrivals, departures, arrivals…
+  saffa:
+    work1: Potions! Fresh from the far shards!
+    work2: Best prices in the drift!
+  aumen:
+    social1: Did you see the Lantern shard rise last night?
+    social2: The Kestrel's late again.
+    social3: Prices at the market, honestly…
+    guard1: Keep moving.
   edda:
     work1: The stone won't turn itself…
     work2: Where's that wheat when you need it?
@@ -419,7 +449,12 @@ bark:
     idle1: The crows are restless.
     idle2: Hmph.
 msg:
-  intro: "You and your companions arrive in Thornwick, a quiet village in the vale. Talk to the villagers — ask about their job and the local news."
+  intro: "You and your companions wake in Oljaer, a quiet village on a small shard adrift around the sun. There must be a way off this rock. Talk to the villagers — ask about their job and the local news."
+  voyage: "The Wyrmwind's wings beat, and the shard falls away beneath you. {hours} hours across the drift."
+  sail_no_fare: You cannot pay the fare.
+  sail_not_here: Your party must be at the docks to sail.
+  sail_no_route: No ship sails there.
+  sail_in_combat: No captain casts off in the middle of a fight.
   slain: "{name} is slain."
   learned: "New topic: {keyword}"
   no_path: "{name} can't find a way there."
@@ -468,7 +503,7 @@ msg:
   well_glint: Something glints far down in the dark water. A rope might reach it.
   bell_fixed: You tie the new rope to the bell frame.
   bell_broken: The bell rope has snapped. A new rope is needed.
-  bell_rings: The chapel bell rings out across the valley.
+  bell_rings: The chapel bell rings out across the shard.
   lever: With a grinding of old iron, a gate opens somewhere.
   shrine_spent: The shrine's light has faded.
   shrine: Warm light washes over you. Your wounds close.

@@ -1,7 +1,7 @@
 import type { ScriptFn } from '@world/shared';
 
 /**
- * Content scripts for the Thornwick reference setting (DESIGN.md §12.3).
+ * Content scripts for the Oljaer reference setting (DESIGN.md §12.3).
  * Each handler receives the narrow ScriptContext API and returns `false` to fall
  * through to the engine's default behaviour for that interaction.
  */
@@ -40,7 +40,7 @@ const wellUse: ScriptFn = (ctx, { player, actor, item }) => {
   return true;
 };
 
-/** The chapel bell: broken rope until fixed, then it rings out over the valley. */
+/** The chapel bell: broken rope until fixed, then it rings out over the shard. */
 const bellUse: ScriptFn = (ctx, { player, item, target }) => {
   if (!player) return false;
   const def = item !== undefined ? ctx.itemDef(item) : null;

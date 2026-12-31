@@ -28,7 +28,10 @@ function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz:
 /** Dirt paths from every building door to the village well (or region centre). */
 export function pathSegments(world: StaticWorld): Segment[] {
   const hub = world.sites.find((s) => s.id === 'well') ?? { x: world.terrain.size / 2, z: world.terrain.size / 2 };
-  return world.buildings.map((b) => [b.outside.x, b.outside.z, hub.x, hub.z]);
+  const segs: Segment[] = world.buildings.map((b) => [b.outside.x, b.outside.z, hub.x, hub.z]);
+  // Docks and `road_*` sites get a road to the hub too.
+  for (const s of world.sites) if (s.id === 'dock' || s.id.startsWith('road_')) segs.push([s.x, s.z, hub.x, hub.z]);
+  return segs;
 }
 
 /** Procedural layer weights at a terrain vertex. */

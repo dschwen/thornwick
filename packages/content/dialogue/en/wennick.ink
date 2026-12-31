@@ -20,7 +20,7 @@
     "You have the key. The [[lever]] in the east hall opens the [[warden]]'s gate."
     -> END
 }
-"So Agathe sent you. Good. The barrow is the tomb of the [[warden]], who guarded this valley a thousand years ago. Something has woken him."
+"So Agathe sent you. Good. The barrow is the tomb of the [[warden]], who guarded this shard a thousand years ago. Something has woken him."
 Wennick fumbles in his coat and holds out a green-bronze key.
 * [Take the key]
     ~ give("barrow_key", 1)
@@ -35,7 +35,7 @@ Wennick fumbles in his coat and holds out a green-bronze key.
     -> END
 
 === topic_warden ===
-"He was the valley's guardian, and the guardian's curse is that he cannot stop guarding. Lay him to rest, and tell Agathe."
+"He was the shard's guardian, and the guardian's curse is that he cannot stop guarding. Lay him to rest, and tell Agathe."
 -> END
 
 === topic_lever ===

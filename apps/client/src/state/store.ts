@@ -45,7 +45,7 @@ export const ui = {
   combat: signal(false),
   players: signal(1),
   pauseVotes: signal(0),
-  region: signal('valley'),
+  region: signal('oljaer'),
 
   /** Bumped when replicated entities change (party, items, containers). */
   version: signal(0),

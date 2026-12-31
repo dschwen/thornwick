@@ -1,4 +1,5 @@
 import { Story } from 'inkjs';
+import { sail } from './voyage';
 import type { Entity } from '../ecs';
 import { check } from '../rules/rules';
 import { countItems, giveItem, goldOf, takeItems } from './items';
@@ -39,6 +40,7 @@ export const INK_EXTERNALS = [
   'name()',
   'script(id)',
   'kills(creature)',
+  'sail(route)',
 ] as const;
 
 const KEYWORD = /\[\[([a-z_]+)\]\]/g;
@@ -81,9 +83,14 @@ function bindExternals(sim: Simulation, s: DialogueSession): void {
     const shop = sim.world.get(s.npc, 'talker')?.shop;
     if (shop) openShop(sim, player, s.npc, shop);
   });
-  bind('hour', () => sim.hour);
+  bind('hour', () => sim.hourIn(sim.world.get(speaker, 'transform')?.region ?? sim.db.bundle.startRegion));
   bind('name', () => sim.world.get(speaker, 'actor')?.name ?? '');
   bind('script', (id: string) => sim.runScript(String(id), { player, actor: speaker, target: s.npc }));
+  bind('sail', (route: string) => {
+    const r = sail(sim, player, String(route));
+    if (r !== 'sailed') sim.message(player, `msg.sail_${r}`);
+    return r === 'sailed';
+  });
   bind('kills', (creature: string) => sim.kills[String(creature)] ?? 0);
 }
 

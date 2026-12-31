@@ -10,8 +10,10 @@ import type {
   QuestDef,
   RecipeDef,
   RegionDef,
+  RouteDef,
   ShopDef,
 } from './schema';
+import { Cosmos } from '../world/cosmos';
 
 const index = <T extends { id: string }>(list: T[]): Map<string, T> => new Map(list.map((x) => [x.id, x]));
 
@@ -28,6 +30,9 @@ export class ContentDB {
   readonly quests: Map<string, QuestDef>;
   readonly factions: Map<string, FactionDef>;
   readonly regions: Map<string, RegionDef>;
+  readonly routes: Map<string, RouteDef>;
+  /** Orbits, spin and local time of every shard (world/cosmos.ts). */
+  readonly cosmos: Cosmos;
 
   constructor(readonly bundle: ContentBundle) {
     this.items = index(bundle.items);
@@ -41,6 +46,8 @@ export class ContentDB {
     this.quests = index(bundle.quests);
     this.factions = index(bundle.factions);
     this.regions = index(bundle.regions);
+    this.routes = index(bundle.routes);
+    this.cosmos = new Cosmos(bundle.cosmos, bundle.regions);
   }
 
   get hash(): string {

@@ -28,3 +28,6 @@ export * from './net/host';
 export * from './world/hpa';
 export * from './world/weather';
 export * from './world/ground';
+export * from './world/cosmos';
+export * from './sim/voyage';
+export * from './world/proxy';

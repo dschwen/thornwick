@@ -67,6 +67,8 @@ export class NavGrid {
         const lo = Math.min(a, b, c, d);
         const hi = Math.max(a, b, c, d);
         if (lo < terrain.waterLevel + 0.15 || hi - lo > maxStep) grid.blocked[z * grid.width + x] = 1;
+        // Keep a step back from a shard's edge: nobody walks off into the sky.
+        else if (terrain.island && !terrain.onShard(x + 0.5, z + 0.5, 1.5)) grid.blocked[z * grid.width + x] = 1;
       }
     }
     return grid;

@@ -17,7 +17,7 @@ same mapping the glTF exporter uses, so a region spans X ∈ [0, size], Y ∈ [�
 
 Export writes <region>.manifest.json (packages/content/regions/) and the Models GLBs
 (assets/, optimized afterwards by `npm run pipeline`). Import loads a manifest — e.g.
-one baked by `npm run export-region -- valley` — back into the scene for editing.
+one baked by `npm run export-region -- oljaer` — back into the scene for editing.
 """
 
 bl_info = {
@@ -386,7 +386,7 @@ CLASSES = (THORNWICK_OT_setup, THORNWICK_OT_export, THORNWICK_OT_import, THORNWI
 
 def register():
     S = bpy.types.Scene
-    S.thornwick_region = StringProperty(name="Region id", default="valley")
+    S.thornwick_region = StringProperty(name="Region id", default="oljaer")
     S.thornwick_size = IntProperty(name="Size (m)", default=256, min=16, max=2048)
     S.thornwick_base_height = FloatProperty(name="Fallback height", default=0.0)
     S.thornwick_content_dir = StringProperty(name="Regions dir", subtype="DIR_PATH", default="//../packages/content/regions/")

@@ -274,6 +274,8 @@ export class GameHost {
         return ev.to === playerId;
       case 'rested':
         return ev.to === null || ev.to === playerId;
+      case 'voyage':
+        return ev.player === playerId;
       default:
         return regions.has(ev.region);
     }

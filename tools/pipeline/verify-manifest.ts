@@ -16,7 +16,7 @@ const fail = (m: string): never => {
   console.error(`[verify-manifest] FAIL: ${m}`);
   process.exit(1);
 };
-const def = buildBundle().regions.find((r) => r.id === 'valley')!;
+const def = buildBundle().regions.find((r) => r.id === 'oljaer')!;
 const mdef = { ...def, generator: 'manifest' as const, manifest: 'm' };
 const wo = buildRegion(mdef, 1337, { m: orig });
 const wb = buildRegion(mdef, 1337, { m: out });

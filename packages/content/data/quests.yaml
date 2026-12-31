@@ -1,4 +1,4 @@
-# Ten quests for the Thornwick vertical slice. Text: locale quest.<id> and quest.<id>.<stage>
+# Ten quests for the Oljaer vertical slice. Text: locale quest.<id> and quest.<id>.<stage>
 - id: q_mill
   stages:
     - { id: 10, objective: { type: have, item: wheat, qty: 4 }, next: 20 }
@@ -50,3 +50,9 @@
     - { id: 30, objective: { type: kill, creature: hollow_warden, count: 1 }, next: 40 }
     - { id: 40 }
     - { id: 100, complete: true, reward: { xp: 300, gold: 100 } }
+- id: q_passage
+  stages:
+    - { id: 10 }
+    - { id: 20, objective: { type: have, item: gold, qty: 150 }, next: 30 }
+    - { id: 30 }
+    - { id: 100, complete: true, reward: { xp: 150 } }

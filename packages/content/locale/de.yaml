@@ -3,7 +3,7 @@ ui:
   help_hint: "H für Hilfe, Esc für Menü und Optionen."
   miss: verfehlt
   title: Thornwick
-  subtitle: Eine Geschichte aus dem Tal
+  subtitle: Eine Geschichte vom zersplitterten Himmel
   new_game: Neues Spiel
   continue: Fortsetzen
   load: Laden
@@ -160,8 +160,9 @@ class:
   priest: Priester
   mage: Magierin
 region:
-  valley: Tal von Thornwick
+  oljaer: Oljaer
   crypt: Das versunkene Hügelgrab
+  aumen: Aumen
 item:
   gold: Goldkronen
   bread: Laib Brot
@@ -180,7 +181,12 @@ creature:
   skeleton: Skelett
   hollow_warden: der Hohle Wächter
 msg:
-  intro: "Du und deine Gefährten erreicht Thornwick, ein stilles Dorf im Tal. Sprich mit den Leuten über ihre Arbeit und die Neuigkeiten."
+  intro: "Du und deine Gefährten erwacht in Oljaer, einem stillen Dorf auf einem kleinen Splitter, der um die Sonne treibt. Es muss einen Weg von diesem Felsen geben. Sprich mit den Leuten über ihre Arbeit und die Neuigkeiten."
+  voyage: "Die Schwingen der Wyrmwind schlagen, und der Splitter fällt unter euch zurück. {hours} Stunden über die Drift."
+  sail_no_fare: Ihr könnt die Überfahrt nicht bezahlen.
+  sail_not_here: Deine Gruppe muss zum Segeln am Anleger sein.
+  sail_no_route: Dorthin fährt kein Schiff.
+  sail_in_combat: Mitten im Kampf legt kein Kapitän ab.
   slain: "{name} ist besiegt."
   learned: "Neues Thema: {keyword}"
   locked: Verschlossen.

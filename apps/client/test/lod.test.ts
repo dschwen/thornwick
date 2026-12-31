@@ -25,7 +25,7 @@ describe('octahedral impostor atlas', () => {
 
 describe('terrain quadtree', () => {
   const bundle = buildBundle();
-  const def = bundle.regions.find((d) => d.id === 'valley')!;
+  const def = bundle.regions.find((d) => d.id === 'oljaer')!;
   const world = buildRegion(def, 1337, bundle.manifests);
 
   const visible = (t: TerrainView): THREE.Mesh[] => t.children.filter((c): c is THREE.Mesh => c.name.startsWith('terrain_') && c.visible);

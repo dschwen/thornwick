@@ -243,10 +243,31 @@ export const BuildingDef = z.object({
 });
 export type BuildingDef = z.infer<typeof BuildingDef>;
 
+/** A floating island (generator 'shard'): outline, relief and an optional procedural town. */
+export const IslandDef = z.object({
+  /** Mean edge radius in metres (the outline wobbles around it). */
+  radius: z.number().positive(),
+  /** Outline wobble as a fraction of the radius. */
+  wobble: z.number().default(0.1),
+  /** Relief amplitude in metres. */
+  relief: z.number().default(14),
+  /** Flattened plateau radius around the centre (a village or city sits here). */
+  plateau: z.number().default(40),
+  plateauHeight: z.number().default(2.5),
+  /** Tree density 0–1. */
+  trees: z.number().default(1),
+  /** Procedural streets and houses inside the plateau (cities). */
+  town: z.object({ seed: z.number().int().default(0), radius: z.number(), lot: z.number().default(16), keep: z.array(z.object({ x: z.number(), z: z.number(), r: z.number() })).default([]) }).optional(),
+});
+export type IslandDef = z.infer<typeof IslandDef>;
+
 export const RegionDef = z.object({
   id,
   kind: z.enum(['overworld', 'dungeon']),
-  generator: z.enum(['valley', 'ascii', 'manifest']),
+  generator: z.enum(['valley', 'ascii', 'manifest', 'shard']),
+  /** Shard this region lies on (a dungeon names the shard above it). */
+  shard: z.string().optional(),
+  island: IslandDef.optional(),
   size: z.number().int().positive(),
   seed: z.number().int().default(0),
   water: z.number().default(0),
@@ -281,6 +302,77 @@ export const RegionManifest = z.object({
 });
 export type RegionManifest = z.infer<typeof RegionManifest>;
 
+/** One shard of the shattered world (DESIGN.md §8.5). Angles in degrees, distances in metres. */
+export const ShardDef = z.object({
+  id,
+  /** Visitable region on the shard; scenery-only shards have none. */
+  region: z.string().optional(),
+  kind: z.enum(['village', 'city', 'wild', 'barren']),
+  /** Mean radius; taken from the region's island when it has one. */
+  radius: z.number().positive().optional(),
+  /** Depth of the rocky underside below the surface (default 0.8 × radius). */
+  depth: z.number().positive().optional(),
+  seed: z.number().int().default(0),
+  orbit: z.object({
+    a: z.number().positive(),
+    e: z.number().min(0).max(0.5).default(0),
+    i: z.number().default(0),
+    node: z.number().default(0),
+    peri: z.number().default(0),
+    /** Mean anomaly at game time 0. */
+    m0: z.number().default(0),
+  }),
+  spin: z.object({
+    /** Local solar day in hours. */
+    day: z.number().positive().default(24),
+    /** How far the spin axis leans up out of the shard's horizontal plane (like a latitude: 0 = sun straight overhead at noon). */
+    latitude: z.number().min(-80).max(80).default(20),
+    /** Tilt of the spin axis against the orbit normal (seasons). */
+    obliquity: z.number().default(0),
+    /** Local hour at game time 0. */
+    phase: z.number().default(0),
+  }).default({ day: 24, latitude: 20, obliquity: 0, phase: 0 }),
+});
+export type ShardDef = z.infer<typeof ShardDef>;
+
+export const CosmosDef = z.object({
+  sun: z.object({
+    radius: z.number().positive(),
+    /** Reference orbit: a shard at `orbit` metres goes round once in `year` days (fixes the sun's mass). */
+    orbit: z.number().positive(),
+    year: z.number().positive(),
+  }),
+  shards: z.array(ShardDef),
+});
+export type CosmosDef = z.infer<typeof CosmosDef>;
+
+/** A skyship ferry between two docks (sim/voyage.ts). */
+export const RouteDef = z.object({
+  id,
+  from: z.object({ region: z.string(), x: z.number(), z: z.number() }),
+  to: z.object({ region: z.string(), x: z.number(), z: z.number() }),
+  fee: z.number().int().nonnegative(),
+  /** Game hours the crossing takes. */
+  hours: z.number().positive(),
+});
+export type RouteDef = z.infer<typeof RouteDef>;
+
+/** Low-detail stand-in for a distant shard, baked by the content build from the real region. */
+export const ShardProxy = z.object({
+  radius: z.number(),
+  depth: z.number(),
+  /** Outline radii at evenly spaced angles (angle = atan2(z, x)). */
+  outline: z.array(z.number()),
+  /** Surface heights on `rings`+1 rings (0 = centre … rings = the edge), outline.length samples each, ring-major. */
+  rings: z.number().int(),
+  heights: z.array(z.number()),
+  /** Houses: x, z, hx, hz, height, wall colour, roof colour (shard-centred coordinates). */
+  houses: z.array(z.tuple([z.number(), z.number(), z.number(), z.number(), z.number(), z.number(), z.number()])),
+  /** Tree clumps: x, z, size, kind (0 oak, 1 pine). */
+  trees: z.array(z.tuple([z.number(), z.number(), z.number(), z.number()])),
+});
+export type ShardProxy = z.infer<typeof ShardProxy>;
+
 export const ContentBundle = z.object({
   version: z.literal(1),
   hash: z.string(),
@@ -297,6 +389,10 @@ export const ContentBundle = z.object({
   factions: z.array(FactionDef),
   regions: z.array(RegionDef),
   manifests: z.record(z.string(), RegionManifest).default({}),
+  cosmos: CosmosDef,
+  routes: z.array(RouteDef).default([]),
+  /** shard id → baked proxy */
+  proxies: z.record(z.string(), ShardProxy).default({}),
   /** Compiled Ink stories by id, per locale: dialogue[locale][storyId] = ink JSON string. */
   dialogue: z.record(z.string(), z.record(z.string(), z.string())),
   /** storyId → keywords with a `topic_<keyword>` knot. */

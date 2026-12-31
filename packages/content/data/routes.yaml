@@ -1,0 +1,13 @@
+# Skyship ferries (DESIGN.md §8.5): pay the fare, the crossing takes `hours` of
+# game time. `from` is where the party boards (everyone within 40 m sails),
+# `to` where it steps ashore.
+- id: oljaer_aumen
+  from: { region: oljaer, x: 128, z: 234 }
+  to: { region: aumen, x: 224, z: 404 }
+  fee: 150
+  hours: 9
+- id: aumen_oljaer
+  from: { region: aumen, x: 224, z: 404 }
+  to: { region: oljaer, x: 128, z: 234 }
+  fee: 150
+  hours: 9

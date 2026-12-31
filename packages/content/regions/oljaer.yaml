@@ -1,11 +1,14 @@
-# Thornwick Vale — the starting region. Terrain is procedural (generator: valley);
+# Oljaer — the starting shard: a small island adrift around the sun with one
+# village on it. Terrain is procedural (generator: shard, DESIGN.md §8.5);
 # buildings, sites and placements are authored here (or exported by the editor).
-id: valley
+id: oljaer
 kind: overworld
-generator: valley
+generator: shard
+shard: oljaer
 size: 256
 seed: 0
-water: 0
+water: -1000
+island: { radius: 110, wobble: 0.07, relief: 9, plateau: 46, plateauHeight: 2.5 }
 ambience: outdoor
 music: explore
 spawn: { x: 131, z: 134 }
@@ -30,14 +33,21 @@ sites:
   - { id: hermit_camp, x: 200, z: 106 }
   - { id: wolf_den, x: 185, z: 78 }
   - { id: bandit_camp, x: 72, z: 76 }
+  - { id: dock, x: 128, z: 232 }
 lights:
   - { x: 130.5, z: 146.5 }
   - { x: 130.5, z: 125.5 }
   - { x: 112.5, z: 127.5 }
   - { x: 201.5, z: 107.5, y: 0.6, color: 0xff8a3a }
   - { x: 73.5, z: 77.5, y: 0.6, color: 0xff8a3a }
+  - { x: 125.5, z: 235.5 }
   - { x: 124, z: 153.5, y: 1.0, color: 0xff7a2a, always: true }
 placements:
+  # the sky-pier on the southern edge, where the Wyrmwind moors
+  - { id: sky_pier, type: usable, usable: misc, def: pier, x: 128, z: 236.5 }
+  - { id: wyrmwind, type: usable, usable: sign, def: skyship, x: 129.8, z: 237.6, text: sign.wyrmwind }
+  - { id: pier_sign, type: usable, usable: sign, def: sign, x: 131.5, z: 230.5, text: sign.pier, blocks: true }
+  - { id: maelis, type: creature, def: maelis, x: 127, z: 233 }
   # village fixtures
   - { id: well, type: usable, usable: well, def: well, x: 128, z: 128, radius: 1.4, script: well_use }
   - { id: millstone, type: usable, usable: station, station: millstone, def: millstone, x: 121.5, z: 116.5, radius: 0.9 }

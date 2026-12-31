@@ -1,0 +1,101 @@
+# The shattered world (DESIGN.md §8.5). A small sun hangs at the centre; the
+# shards of a broken world orbit it on Kepler orbits and tumble as they go —
+# day is a shard's top turned to the sun, night is the sun beneath its rock.
+#
+# Distances in metres, angles in degrees, `day` in hours, `year` in days.
+# The near shards share Oljaer's orbit size (a) and perihelion longitude
+# (node + peri): they were one world once. Equal periods mean no drift — each
+# traces a small closed loop around the others once a year, set by its slightly
+# different eccentricity and inclination, so the sky repeats every 24 days.
+sun:
+  radius: 160
+  # A shard 6 km out goes round once every 24 days (this fixes the sun's mass).
+  orbit: 6000
+  year: 24
+
+shards:
+  # The start: a small shard with one village on it.
+  - id: oljaer
+    region: oljaer
+    kind: village
+    seed: 11
+    orbit: { a: 6000, e: 0.02, i: 0, node: 0, peri: 0, m0: 0 }
+    spin: { day: 24, latitude: 24, obliquity: 4, phase: 0.05 }
+
+  # The city shard, 1.5 km ahead along the orbit.
+  - id: aumen
+    region: aumen
+    kind: city
+    seed: 23
+    orbit: { a: 6000, e: 0.028, i: 1.2, node: 40, peri: -40, m0: 14 }
+    spin: { day: 21, latitude: 32, obliquity: 9, phase: 5 }
+
+  # Uninhabited shards close by, moving with Oljaer.
+  - id: grey_teeth
+    kind: barren
+    radius: 16
+    seed: 31
+    orbit: { a: 6000, e: 0.022, i: 0.8, node: 110, peri: -110, m0: 3.0 }
+    spin: { day: 9, latitude: 50, phase: 2 }
+  - id: little_brother
+    kind: wild
+    radius: 42
+    seed: 32
+    orbit: { a: 6000, e: 0.017, i: -1.0, node: 80, peri: -80, m0: -4.2 }
+    spin: { day: 30, latitude: 15, phase: 8 }
+  - id: skerry
+    kind: barren
+    radius: 9
+    seed: 33
+    orbit: { a: 6000, e: 0.021, i: 1.5, node: 200, peri: -200, m0: -2.6 }
+    spin: { day: 5, latitude: 60, phase: 1 }
+  - id: thistlemoor
+    kind: wild
+    radius: 64
+    seed: 34
+    orbit: { a: 6000, e: 0.015, i: 1.8, node: 300, peri: -300, m0: 7.5 }
+    spin: { day: 26, latitude: 20, phase: 15 }
+  - id: cinderfall
+    kind: barren
+    radius: 28
+    seed: 35
+    orbit: { a: 6000, e: 0.02, i: -1.6, node: 20, peri: -20, m0: -7 }
+    spin: { day: 14, latitude: 38, phase: 20 }
+  - id: hollowmere
+    kind: wild
+    radius: 130
+    seed: 36
+    orbit: { a: 5400, e: 0.025, i: 2.4, node: 140, peri: -140, m0: -16 }
+    spin: { day: 34, latitude: 26, phase: 11 }
+  - id: the_anvil
+    kind: barren
+    radius: 22
+    seed: 37
+    orbit: { a: 6000, e: 0.026, i: -2.2, node: 250, peri: -250, m0: -12 }
+    spin: { day: 12, latitude: 45, phase: 4 }
+
+  # Far shards: specks of light across the sky.
+  - id: far_lantern
+    kind: village
+    radius: 90
+    seed: 41
+    orbit: { a: 7400, e: 0.03, i: 3, node: 60, peri: 40, m0: 30 }
+    spin: { day: 22, latitude: 18, phase: 9 }
+  - id: emberwild
+    kind: wild
+    radius: 170
+    seed: 42
+    orbit: { a: 4200, e: 0.04, i: -4, node: 170, peri: 90, m0: -55 }
+    spin: { day: 40, latitude: 30, phase: 3 }
+  - id: glass_spire
+    kind: barren
+    radius: 50
+    seed: 43
+    orbit: { a: 9300, e: 0.05, i: 6, node: 280, peri: 200, m0: 75 }
+    spin: { day: 16, latitude: 55, phase: 6 }
+  - id: the_drift
+    kind: wild
+    radius: 110
+    seed: 44
+    orbit: { a: 4800, e: 0.03, i: -2, node: 10, peri: 300, m0: 140 }
+    spin: { day: 28, latitude: 22, phase: 18 }

@@ -114,8 +114,14 @@ export class Simulation {
     this.touched.clear();
   }
 
+  /** Whole local hour where the players start (see hourIn for any other region). */
   get hour(): number {
-    return Math.floor(this.minutes / 60) % 24;
+    return this.hourIn(this.db.bundle.startRegion);
+  }
+
+  /** Whole local solar hour on the shard a region lies on (DESIGN.md §8.5). */
+  hourIn(region: string): number {
+    return Math.floor(this.db.cosmos.hourIn(region, this.minutes)) % 24;
   }
 
   /** Current weather in a region (pure function of seed + clock; dungeons have none). */

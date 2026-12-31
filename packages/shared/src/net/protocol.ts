@@ -77,7 +77,9 @@ export type GameEvent =
   | { k: 'msg'; to: string | null; text: LocText }
   | { k: 'level'; to: string; id: number; level: number }
   | { k: 'sighted'; to: string }
-  | { k: 'rested'; to: string | null };
+  | { k: 'rested'; to: string | null }
+  /** A party crossed the sky on a skyship ferry; `departed`/`arrived` are game minutes. */
+  | { k: 'voyage'; player: string; route: string; from: string; to: string; departed: number; arrived: number };
 
 export interface QuestStatus {
   id: string;

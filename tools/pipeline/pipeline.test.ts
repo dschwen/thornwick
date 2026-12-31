@@ -82,10 +82,10 @@ describe('asset pipeline', () => {
 
   it('a baked procedural region rebuilds identically through the manifest loader', () => {
     const bundle = buildBundle();
-    const def = bundle.regions.find((d) => d.id === 'valley')!;
+    const def = bundle.regions.find((d) => d.id === 'oljaer')!;
     const proc = buildRegion(def, 1337);
     const manifest = RegionManifest.parse(JSON.parse(JSON.stringify(bakeManifest(proc))));
-    const baked = buildRegion({ ...def, generator: 'manifest', manifest: 'valley.manifest.json' }, 1337, { 'valley.manifest.json': manifest });
+    const baked = buildRegion({ ...def, generator: 'manifest', manifest: 'oljaer.manifest.json' }, 1337, { 'oljaer.manifest.json': manifest });
     expect(baked.terrain.heights).toEqual(proc.terrain.heights);
     expect(baked.props.length).toBe(proc.props.length);
     expect(Buffer.from(baked.nav.blocked).equals(Buffer.from(proc.nav.blocked))).toBe(true);
@@ -94,7 +94,7 @@ describe('asset pipeline', () => {
 
   it('a baked splat map reproduces the procedural ground layers, and painting overrides them', () => {
     const bundle = buildBundle();
-    const def = bundle.regions.find((d) => d.id === 'valley')!;
+    const def = bundle.regions.find((d) => d.id === 'oljaer')!;
     const proc = buildRegion(def, 1337);
     expect(proc.splat).toBeUndefined();
     const manifest = RegionManifest.parse(JSON.parse(JSON.stringify(bakeManifest(proc, { splat: true }))));

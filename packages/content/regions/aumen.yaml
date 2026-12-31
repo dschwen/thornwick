@@ -1,0 +1,54 @@
+# Aumen — the city shard: one great walled market town filling a big island.
+# Streets and houses are procedural (island.town); the docks, market and the
+# people in them are authored here.
+id: aumen
+kind: overworld
+generator: shard
+shard: aumen
+size: 448
+seed: 23
+water: -1000
+ambience: outdoor
+music: explore
+island: { radius: 190, wobble: 0.06, relief: 7, plateau: 160, plateauHeight: 4, trees: 0.35, town: { seed: 5, radius: 120, lot: 19, keep: [{ x: 224, z: 224, r: 24 }] } }
+spawn: { x: 224, z: 398 }
+sites:
+  - { id: well, x: 224, z: 224 }
+  - { id: plaza, x: 224, z: 230 }
+  - { id: market, x: 236, z: 214 }
+  - { id: dock, x: 224, z: 402 }
+  - { id: road_north, x: 224, z: 70 }
+  - { id: road_east, x: 380, z: 224 }
+  - { id: road_west, x: 68, z: 224 }
+lights:
+  - { x: 216.5, z: 216.5 }
+  - { x: 231.5, z: 231.5 }
+  - { x: 216.5, z: 231.5 }
+  - { x: 231.5, z: 216.5 }
+  - { x: 221.5, z: 405.5 }
+  - { x: 226.5, z: 300.5 }
+  - { x: 226.5, z: 350.5 }
+placements:
+  # the sky-docks on the southern edge
+  - { id: sky_pier, type: usable, usable: misc, def: pier, x: 224, z: 406.5 }
+  - { id: kestrel, type: usable, usable: sign, def: skyship, x: 225.8, z: 407.6, text: sign.kestrel }
+  - { id: dock_sign, type: usable, usable: sign, def: sign, x: 227.5, z: 398.5, text: sign.aumen_docks, blocks: true }
+  - { id: odric, type: creature, def: odric, x: 223, z: 401 }
+  - { id: dock_crate1, type: usable, usable: misc, def: crate, x: 219.5, z: 398.5, blocks: true }
+  - { id: dock_crate2, type: usable, usable: misc, def: crate, x: 219.5, z: 397, blocks: true }
+  - { id: dock_barrel, type: usable, usable: misc, def: barrel, x: 229.5, z: 401.5, blocks: true }
+  # the market plaza
+  - { id: plaza_well, type: usable, usable: well, def: well, x: 224, z: 224, radius: 1.4 }
+  - { id: city_sign, type: usable, usable: sign, def: sign, x: 228.5, z: 240.5, text: sign.aumen, blocks: true }
+  - { id: stall1, type: usable, usable: misc, def: table, x: 236, z: 210.5, blocks: true }
+  - { id: stall2, type: usable, usable: misc, def: table, x: 240, z: 210.5, blocks: true }
+  - { id: stall_barrel, type: usable, usable: misc, def: barrel, x: 243, z: 211, blocks: true }
+  - { id: saffa, type: creature, def: saffa, x: 237, z: 213 }
+  - { id: citizen1, type: creature, def: aumen_citizen, x: 220, z: 232 }
+  - { id: citizen2, type: creature, def: aumen_citizen, x: 230, z: 228 }
+  - { id: citizen3, type: creature, def: aumen_citizen, x: 214, z: 220 }
+  - { id: citizen4, type: creature, def: aumen_citizen, x: 233, z: 220 }
+  - { id: citizen5, type: creature, def: aumen_citizen, x: 224, z: 250 }
+  - { id: citizen6, type: creature, def: aumen_citizen, x: 224, z: 300 }
+  - { id: guard1, type: creature, def: aumen_guard, x: 222, z: 236 }
+  - { id: guard2, type: creature, def: aumen_guard, x: 226, z: 380 }

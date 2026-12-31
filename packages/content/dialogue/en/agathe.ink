@@ -18,7 +18,7 @@
 === topic_bell ===
 {
 - quest("q_bell") == 0:
-    "The bell rope frayed and snapped at midsummer. If you could bring a new [[rope]] and fix it to the bell in the yard, the whole valley would hear us again."
+    "The bell rope frayed and snapped at midsummer. If you could bring a new [[rope]] and fix it to the bell in the yard, the whole shard would hear us again."
     ~ setQuest("q_bell", 10)
 - quest("q_bell") == 100:
     "Listen — you can hear it from the mill. Thank you."
@@ -55,7 +55,7 @@
 === topic_warden ===
 {
 - quest("q_barrow") == 40:
-    Agathe closes her eyes. "The Hollow Warden, laid to rest at last. The lights are gone. Thornwick owes you more than it can pay — but take this."
+    Agathe closes her eyes. "The Hollow Warden, laid to rest at last. The lights are gone. Oljaer owes you more than it can pay — but take this."
     ~ setQuest("q_barrow", 100)
 - quest("q_barrow") == 100:
     "The barrow is quiet. You did that."

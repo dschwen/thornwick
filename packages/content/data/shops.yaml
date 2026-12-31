@@ -5,3 +5,7 @@
   openActivity: work
   buyMul: 1.3
   stock: [{ item: long_sword, qty: 2 }, { item: war_axe, qty: 1 }, { item: short_bow, qty: 2 }, { item: long_bow, qty: 1 }, { item: chainmail, qty: 1 }, { item: leather_armor, qty: 2 }, { item: wooden_shield, qty: 2 }, { item: iron_helm, qty: 2 }, { item: boots, qty: 3 }, { item: mace, qty: 1 }]
+- id: aumen_market
+  openActivity: work
+  buyMul: 1.15
+  stock: [{ item: healing_potion, qty: 8 }, { item: mana_potion, qty: 6 }, { item: bread, qty: 10 }, { item: apple, qty: 10 }, { item: rope, qty: 4 }, { item: backpack, qty: 3 }, { item: long_bow, qty: 2 }, { item: chainmail, qty: 2 }, { item: iron_helm, qty: 2 }, { item: boots, qty: 3 }]

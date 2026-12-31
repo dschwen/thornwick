@@ -2,7 +2,7 @@ import type { BuildingDef, RegionDef, RegionManifest } from '../content/schema';
 import { Hasher, mulberry32, type Vec2 } from '../math';
 import { bakeSplat, decodeBytes, encodeBytes } from './ground';
 import { NavGrid } from './navgrid';
-import { Terrain } from './terrain';
+import { islandShape, Terrain } from './terrain';
 
 export type PropKind = 'oak' | 'pine' | 'rock' | 'wall' | 'pillar' | 'rubble' | 'model' | (string & {});
 
@@ -175,6 +175,103 @@ function buildValley(def: RegionDef, worldSeed: number): StaticWorld {
   return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn });
 }
 
+const TOWN_WALLS = [0xe2d3b5, 0xd9c9a6, 0xe8dcc0, 0xcfbf9f, 0xb8a890, 0xe8e4dc, 0xc9b89a];
+const TOWN_ROOFS = [0x8b4a2b, 0x5a4a3a, 0x7a3a22, 0x5a5f6a, 0x6a3a2a, 0x9a5a32];
+
+/**
+ * Procedural town for a city shard: a grid of lots inside `town.radius`, one
+ * house per lot with its door facing the town centre, leaving the `keep`
+ * circles (plazas, docks) and authored buildings clear.
+ */
+export function townBuildings(def: RegionDef): BuildingDef[] {
+  const town = def.island?.town;
+  if (!town) return [];
+  const rng = mulberry32((town.seed ^ 0x70e7) >>> 0);
+  const C = def.size / 2;
+  const lot = town.lot;
+  const n = Math.ceil(town.radius / lot);
+  const out: BuildingDef[] = [];
+  const clashes = (x: number, z: number, hx: number, hz: number): boolean =>
+    def.buildings.some((b) => Math.abs(b.x - x) < b.hx + hx + 3 && Math.abs(b.z - z) < b.hz + hz + 3) ||
+    town.keep.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + Math.max(hx, hz)) ||
+    def.placements.some((p) => Math.abs(p.x - x) < hx + 1.5 && Math.abs(p.z - z) < hz + 1.5);
+  for (let gz = -n; gz <= n; gz++) {
+    for (let gx = -n; gx <= n; gx++) {
+      const roll = rng();
+      const x = C + gx * lot;
+      const z = C + gz * lot;
+      // Two cross avenues through the centre stay open.
+      if (gx === 0 || gz === 0 || Math.hypot(x - C, z - C) > town.radius || roll < 0.22) continue;
+      const room = (lot - 6) / 2;
+      const hx = Math.round((2.5 + rng() * (room - 2.5)) * 2) / 2;
+      const hz = Math.round((2.5 + rng() * (room - 2.5)) * 2) / 2;
+      const height = [2.8, 3.6, 4.4][Math.floor(rng() * 3)]!;
+      const wall = TOWN_WALLS[Math.floor(rng() * TOWN_WALLS.length)]!;
+      const roof = TOWN_ROOFS[Math.floor(rng() * TOWN_ROOFS.length)]!;
+      if (clashes(x, z, hx, hz)) continue;
+      const dx = C - x;
+      const dz = C - z;
+      const door: BuildingDef['door'] = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : dz > 0 ? 's' : 'n';
+      out.push({ id: `town_${gx + n}_${gz + n}`, x, z, hx, hz, door, height, roof, wall, locked: roll > 0.8 });
+    }
+  }
+  return out;
+}
+
+/** A floating island (generator 'shard'): see Terrain.shard and DESIGN.md §8.5. */
+function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
+  const isl = def.island;
+  if (!isl) throw new Error(`Region ${def.id}: generator 'shard' needs an island`);
+  if (2 * isl.radius * (1 + isl.wobble * 1.3) + 8 > def.size) throw new Error(`Region ${def.id}: island radius ${isl.radius} does not fit size ${def.size}`);
+  // Shards are authored places: their shape ignores the per-world seed, so the
+  // proxies baked into the content bundle match what you land on.
+  void worldSeed;
+  const seed = def.seed | 0;
+  const size = def.size;
+  const C = size / 2;
+  const terrain = Terrain.shard({ seed, size, radius: isl.radius, wobble: isl.wobble, relief: isl.relief, plateau: isl.plateau, plateauHeight: isl.plateauHeight });
+  const nav = NavGrid.fromTerrain(terrain);
+  const buildings = [...def.buildings, ...townBuildings(def)].map(deriveBuilding);
+  for (const b of buildings) blockWalls(nav, b);
+  for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.4);
+
+  const rng = mulberry32(seed ^ 0x5eed);
+  const props: PropInstance[] = [];
+  const nearBuilding = (x: number, z: number, margin: number): boolean =>
+    buildings.some((b) => Math.abs(x - b.x) < b.hx + margin && Math.abs(z - b.z) < b.hz + margin);
+  const nearSite = (x: number, z: number, r: number): boolean =>
+    def.sites.some((s) => (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z) < r * r) ||
+    def.placements.some((p) => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 2.5 * 2.5);
+  const clear = isl.town ? isl.town.radius + 6 : isl.plateau;
+  const area = Math.PI * isl.radius * isl.radius;
+  const attempts = Math.round((area / 16000) * 1300 * isl.trees);
+  for (let i = 0; i < attempts; i++) {
+    const x = 4 + rng() * (size - 8);
+    const z = 4 + rng() * (size - 8);
+    const yaw = rng() * Math.PI * 2;
+    const scale = 0.75 + rng() * 0.6;
+    const d = Math.hypot(x - C, z - C);
+    const clump = rng();
+    if (d < clear || !terrain.onShard(x, z, 4) || nearBuilding(x, z, 3) || nearSite(x, z, 4)) continue;
+    if (!nav.walkable(x, z)) continue;
+    if (clump > 0.35 + 0.65 * Math.min(1, (d - clear) / 50)) continue;
+    props.push({ kind: terrain.heightAt(x, z) > 9 ? 'pine' : 'oak', x, z, yaw, scale });
+  }
+  const rocks = Math.round((area / 16000) * 110);
+  for (let i = 0; i < rocks; i++) {
+    const x = 4 + rng() * (size - 8);
+    const z = 4 + rng() * (size - 8);
+    const yaw = rng() * Math.PI * 2;
+    const scale = 0.5 + rng() * 1.4;
+    // Rocks gather towards the broken rim.
+    if (Math.hypot(x - C, z - C) < clear - 6 || !terrain.onShard(x, z, 2) || nearSite(x, z, 3) || nearBuilding(x, z, 2)) continue;
+    if (terrain.edgeDistance(x, z) > 30 && rng() < 0.6) continue;
+    props.push({ kind: 'rock', x, z, yaw, scale });
+  }
+  for (const p of props) nav.blockCircle(p.x, p.z, propRadius(p));
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn });
+}
+
 /**
  * Hand-drawn ASCII dungeon (an Ultima-style tile map): '#' wall, '.' floor,
  * 'P' pillar, 'r' rubble, ' ' solid rock. Each character is `cell` metres.
@@ -238,9 +335,12 @@ export function encodeHeights(heights: Float32Array): string {
 }
 
 /** Region authored in Blender and exported as a manifest (DESIGN.md §13). */
-function buildManifest(def: RegionDef, manifest: RegionManifest): StaticWorld {
+function buildManifest(def: RegionDef, manifest: RegionManifest, worldSeed: number): StaticWorld {
   const res = manifest.size + 1;
-  const terrain = new Terrain(manifest.size, def.water, decodeHeights(manifest.heights, res * res));
+  // A shard edited in Blender keeps its outline (nav keeps clear of the edge).
+  void worldSeed;
+  const island = def.island ? islandShape({ seed: def.seed | 0, size: manifest.size, radius: def.island.radius, wobble: def.island.wobble }) : null;
+  const terrain = new Terrain(manifest.size, def.water, decodeHeights(manifest.heights, res * res), island);
   const nav = NavGrid.fromTerrain(terrain);
   const buildings = def.buildings.map(deriveBuilding);
   for (const b of buildings) blockWalls(nav, b);
@@ -258,10 +358,12 @@ export function buildRegion(def: RegionDef, worldSeed: number, manifests: Record
       return buildValley(def, worldSeed);
     case 'ascii':
       return buildAscii(def);
+    case 'shard':
+      return buildShard(def, worldSeed);
     case 'manifest': {
       const m = def.manifest ? manifests[def.manifest] : undefined;
       if (!m) throw new Error(`Region ${def.id}: manifest '${def.manifest}' not in bundle`);
-      return buildManifest(def, m);
+      return buildManifest(def, m, worldSeed);
     }
   }
 }

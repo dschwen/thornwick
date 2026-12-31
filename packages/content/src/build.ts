@@ -3,11 +3,11 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Compiler } from 'inkjs/full';
 import { parse } from 'yaml';
-import { ContentBundle, Hasher, INK_EXTERNALS, RegionManifest, type ContentBundle as Bundle } from '@world/shared';
+import { bakeProxies, ContentBundle, CosmosDef, Hasher, INK_EXTERNALS, RegionDef, RegionManifest, type ContentBundle as Bundle } from '@world/shared';
 
 export const CONTENT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const DATA_FILES = ['items', 'effects', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions'] as const;
+const DATA_FILES = ['items', 'effects', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions', 'routes'] as const;
 
 function readYaml(file: string): unknown {
   return parse(readFileSync(file, 'utf8'));
@@ -91,6 +91,22 @@ function validateRefs(b: Bundle): string[] {
     }
   }
   if (!regionIds.has(b.startRegion)) errors.push(`startRegion '${b.startRegion}' missing`);
+  // Shards, their regions and the ferries between them.
+  const shardIds = new Set(b.cosmos.shards.map((s) => s.id));
+  for (const s of b.cosmos.shards) {
+    const r = s.region ? b.regions.find((x) => x.id === s.region) : undefined;
+    if (s.region && !r) errors.push(`shard ${s.id}: unknown region '${s.region}'`);
+    if (r && (r.generator !== 'shard' || !r.island)) errors.push(`shard ${s.id}: region ${r.id} must use generator 'shard' with an island`);
+    if (!s.region && !s.radius) errors.push(`shard ${s.id}: scenery shards need a radius`);
+  }
+  for (const r of b.regions) {
+    if (r.shard && !shardIds.has(r.shard)) errors.push(`region ${r.id}: unknown shard '${r.shard}'`);
+    if (r.kind === 'overworld' && !r.shard) errors.push(`region ${r.id}: overworld regions must name their shard`);
+  }
+  for (const route of b.routes) {
+    for (const end of [route.from, route.to]) if (!regionIds.has(end.region)) errors.push(`route ${route.id}: unknown region '${end.region}'`);
+  }
+  if (!b.locale.en?.['region.' + b.startRegion]) errors.push(`locale en: missing region.${b.startRegion}`);
   // Every item and creature needs an English name.
   const en = b.locale.en ?? {};
   for (const i of b.items) if (!en[`item.${i.id}`]) errors.push(`locale en: missing item.${i.id}`);
@@ -133,7 +149,20 @@ export function buildBundle(root = CONTENT_ROOT): Bundle {
     if (f.endsWith('.yaml')) locale[f.slice(0, -5)] = flatten(readYaml(join(root, 'locale', f)));
   }
 
-  const draft = { version: 1, hash: '', ...data, regions, manifests, dialogue, topics, locale, startRegion: 'valley' };
+  // Shards take their radius from their island; proxies are baked from the real regions.
+  const cosmos = CosmosDef.parse(readYaml(join(root, 'data', 'cosmos.yaml')));
+  const regionDefs = regions.map((r) => RegionDef.parse(r));
+  for (const s of cosmos.shards) {
+    const r = regionDefs.find((x) => x.id === s.region);
+    if (r?.island) s.radius = r.island.radius;
+  }
+  let proxies = {};
+  try {
+    proxies = bakeProxies(cosmos.shards, regionDefs);
+  } catch (err) {
+    throw new Error(`Shard proxies: ${(err as Error).message}`);
+  }
+  const draft = { version: 1, hash: '', ...data, regions, manifests, cosmos, proxies, dialogue, topics, locale, startRegion: 'oljaer' };
   const parsed = ContentBundle.safeParse(draft);
   if (!parsed.success) {
     const lines = parsed.error.issues.slice(0, 30).map((i) => `  ${i.path.join('.')}: ${i.message}`);
