@@ -207,8 +207,14 @@ state. Two narrower guarantees are required:
 1. **Static world generation is bit-exact** across engines (V8, SpiderMonkey,
    JavaScriptCore). Generation code may only use integer ops, `+ - * /`, `Math.sqrt`,
    `Math.floor`, `Math.imul`. Not `sin/cos/exp/pow`, which are not guaranteed
-   correctly-rounded. Authored data (village layout) is literal numbers. Enforced by a
-   test today (same seed ⇒ identical arrays) and by a cross-browser golden hash in CI (M2).
+   correctly-rounded, and not `Math.hypot`. Authored data (village layout) is literal numbers.
+   Angles on islands use `detSinCos` / `detAtan2` / `detLen` (`math.ts`): polynomials of
+   exactly rounded operations. **Enforced** in three ways:
+   - same seed ⇒ identical arrays (unit test);
+   - pinned golden region hashes (`determinism.test.ts`);
+   - `crossengine.spec.ts` in CI, where Chromium, Firefox and WebKit each rebuild every
+     region (`hashcheck.html`, no GPU needed) and must match the Node server's hashes
+     (`GET /api/worlds/:id/hashes`).
 2. **Sim is reproducible on one engine** given a seed and a command log. That enables
    replays, bug repro and server-side regression tests. All randomness comes from seeded
    `mulberry32` streams owned by the simulation, never `Math.random()`.

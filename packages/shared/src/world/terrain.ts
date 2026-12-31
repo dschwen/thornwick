@@ -1,4 +1,4 @@
-import { clamp, fbm2, lerp, smoothstep } from '../math';
+import { clamp, detAtan2, detLen, detSinCos, fbm2, lerp, smoothstep } from '../math';
 
 export interface TerrainConfig {
   seed: number;
@@ -109,7 +109,7 @@ export class Terrain {
   /** Distance from (x, z) to the shard edge, positive inside (Infinity when not an island). */
   edgeDistance(x: number, z: number): number {
     if (!this.island) return Infinity;
-    return edgeRadius(this.island, x, z) - Math.hypot(x - this.island.cx, z - this.island.cz);
+    return edgeRadius(this.island, x, z) - detLen(x - this.island.cx, z - this.island.cz);
   }
 
   /** Height at an integer vertex, clamped to the map. */
@@ -154,7 +154,8 @@ export function islandShape(cfg: Pick<ShardConfig, 'seed' | 'size' | 'radius' | 
   const outline = new Float32Array(OUTLINE_SAMPLES);
   for (let i = 0; i < OUTLINE_SAMPLES; i++) {
     const a = (i / OUTLINE_SAMPLES) * Math.PI * 2;
-    const n = fbm2(Math.cos(a) * 1.7 + 11, Math.sin(a) * 1.7 + 5, cfg.seed + 909, 4) - 0.5;
+    const [sa, ca] = detSinCos(a);
+    const n = fbm2(ca * 1.7 + 11, sa * 1.7 + 5, cfg.seed + 909, 4) - 0.5;
     outline[i] = cfg.radius * (1 + cfg.wobble * 2.4 * n);
   }
   return { cx: cfg.size / 2, cz: cfg.size / 2, outline };
@@ -162,7 +163,7 @@ export function islandShape(cfg: Pick<ShardConfig, 'seed' | 'size' | 'radius' | 
 
 /** Outline radius in the direction of (x, z), interpolated between samples. */
 export function edgeRadius(island: IslandShape, x: number, z: number): number {
-  const a = Math.atan2(z - island.cz, x - island.cx);
+  const a = detAtan2(z - island.cz, x - island.cx);
   const f = (((a / (Math.PI * 2)) % 1) + 1) % 1 * OUTLINE_SAMPLES;
   const i = Math.floor(f);
   const t = f - i;

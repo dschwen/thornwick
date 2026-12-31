@@ -141,6 +141,13 @@ export class WorldManager {
     this.loaded.delete(id);
   }
 
+  /** The world's seed and per-region static hashes, as `welcome` sends them (DESIGN.md §6.3). */
+  regionHashes(id: string): { seed: number; hashes: Record<string, string> } | null {
+    const h = this.host(id);
+    if (!h) return null;
+    return { seed: h.sim.seed, hashes: Object.fromEntries([...h.sim.regions].map(([r, w]) => [r, w.hash])) };
+  }
+
   /** Remove a world and its save (dev servers only: tests clean up after themselves). */
   remove(id: string): boolean {
     if (!this.store.get(id)) return false;

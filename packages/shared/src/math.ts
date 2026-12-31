@@ -140,3 +140,53 @@ export class Hasher {
     return (this.h >>> 0).toString(16).padStart(8, '0');
   }
 }
+
+// ---------------------------------------------------------------- bit-exact trig (DESIGN.md §6.3)
+// Static world generation may only use + − × ÷, floor and sqrt, which IEEE 754 rounds
+// exactly on every engine. Math.sin/cos/atan2/hypot are implementation-approximated, so
+// generation code uses these instead: plain polynomials, identical on V8, SpiderMonkey
+// and JavaScriptCore. Accuracy ~1e-13 (sin/cos) and ~1e-8 rad (atan2): plenty for shapes.
+
+const TWO_PI = 2 * Math.PI;
+
+/** sin and cos of `a` (radians), bit-exact across engines. */
+export function detSinCos(a: number): [number, number] {
+  // Reduce to [−π, π), take a quarter angle (|q| ≤ π/4) and double twice.
+  const r = a - TWO_PI * Math.floor(a / TWO_PI + 0.5);
+  const q = r / 4;
+  const q2 = q * q;
+  let s = q * (1 - (q2 / 6) * (1 - (q2 / 20) * (1 - (q2 / 42) * (1 - (q2 / 72) * (1 - (q2 / 110) * (1 - q2 / 156))))));
+  let c = 1 - (q2 / 2) * (1 - (q2 / 12) * (1 - (q2 / 30) * (1 - (q2 / 56) * (1 - (q2 / 90) * (1 - q2 / 132)))));
+  for (let k = 0; k < 2; k++) {
+    const s2 = 2 * s * c;
+    c = c * c - s * s;
+    s = s2;
+  }
+  return [s, c];
+}
+
+/** atan(t) for |t| ≤ tan(π/8): odd series to t^17. */
+function atanSmall(t: number): number {
+  const t2 = t * t;
+  let p = 1 / 17;
+  for (let k = 15; k >= 1; k -= 2) p = 1 / k - t2 * p;
+  return t * p;
+}
+
+/** atan2(y, x), bit-exact across engines (range −π … π). */
+export function detAtan2(y: number, x: number): number {
+  const ax = x < 0 ? -x : x;
+  const ay = y < 0 ? -y : y;
+  if (ax === 0 && ay === 0) return 0;
+  const t = ay <= ax ? ay / ax : ax / ay; // 0 … 1
+  // atan(t) = π/4 + atan((t − 1)/(t + 1)) brings t > tan(π/8) into range.
+  let a = t > 0.41421356237309503 ? Math.PI / 4 + atanSmall((t - 1) / (t + 1)) : atanSmall(t);
+  if (ay > ax) a = Math.PI / 2 - a;
+  if (x < 0) a = Math.PI - a;
+  return y < 0 ? -a : a;
+}
+
+/** √(dx² + dz²) with correctly rounded ops only (unlike Math.hypot). */
+export function detLen(dx: number, dz: number): number {
+  return Math.sqrt(dx * dx + dz * dz);
+}

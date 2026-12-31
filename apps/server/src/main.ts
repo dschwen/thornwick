@@ -79,6 +79,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       return json(res, 400, { error: (err as Error).message });
     }
   }
+  const hashes = /^\/api\/worlds\/([a-z0-9-]+)\/hashes$/.exec(url.pathname);
+  if (hashes && req.method === 'GET') {
+    const r = worlds.regionHashes(hashes[1]!);
+    return r ? json(res, 200, r) : json(res, 404, { error: 'not found' });
+  }
   const del = /^\/api\/worlds\/([a-z0-9-]+)$/.exec(url.pathname);
   if (del && req.method === 'DELETE') {
     if (!DEV) return json(res, 403, { error: 'Deleting worlds needs DEV_MODE=1' });

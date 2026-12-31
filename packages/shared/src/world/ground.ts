@@ -1,4 +1,4 @@
-import { smoothstep } from '../math';
+import { detLen, smoothstep } from '../math';
 import type { StaticWorld } from './worldgen';
 
 /**
@@ -22,7 +22,7 @@ function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz:
   const dz = bz - az;
   const l2 = dx * dx + dz * dz || 1;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
-  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+  return detLen(px - (ax + dx * t), pz - (az + dz * t));
 }
 
 /** Dirt paths from every building door to the village well (or region centre). */
@@ -42,7 +42,7 @@ export function proceduralWeights(world: StaticWorld, x: number, z: number, segs
   let path = 0;
   for (const s of segs) path = Math.max(path, 1 - smoothstep(0.8, 2.0, segDist(x, z, s[0], s[1], s[2], s[3])));
   const hub = world.sites.find((s) => s.id === 'well');
-  if (hub) path = Math.max(path, 1 - smoothstep(4, 8, Math.hypot(x - hub.x, z - hub.z)));
+  if (hub) path = Math.max(path, 1 - smoothstep(4, 8, detLen(x - hub.x, z - hub.z)));
   return {
     path,
     sand: 1 - smoothstep(terrain.waterLevel + 0.2, terrain.waterLevel + 1.4, h),

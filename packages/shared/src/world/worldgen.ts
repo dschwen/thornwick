@@ -1,5 +1,5 @@
 import type { BuildingDef, RegionDef, RegionManifest } from '../content/schema';
-import { Hasher, mulberry32, type Vec2 } from '../math';
+import { detLen, Hasher, mulberry32, type Vec2 } from '../math';
 import { bakeSplat, decodeBytes, encodeBytes } from './ground';
 import { NavGrid } from './navgrid';
 import { islandShape, Terrain } from './terrain';
@@ -193,7 +193,7 @@ export function townBuildings(def: RegionDef): BuildingDef[] {
   const out: BuildingDef[] = [];
   const clashes = (x: number, z: number, hx: number, hz: number): boolean =>
     def.buildings.some((b) => Math.abs(b.x - x) < b.hx + hx + 3 && Math.abs(b.z - z) < b.hz + hz + 3) ||
-    town.keep.some((k) => Math.hypot(k.x - x, k.z - z) < k.r + Math.max(hx, hz)) ||
+    town.keep.some((k) => detLen(k.x - x, k.z - z) < k.r + Math.max(hx, hz)) ||
     def.placements.some((p) => Math.abs(p.x - x) < hx + 1.5 && Math.abs(p.z - z) < hz + 1.5);
   for (let gz = -n; gz <= n; gz++) {
     for (let gx = -n; gx <= n; gx++) {
@@ -201,7 +201,7 @@ export function townBuildings(def: RegionDef): BuildingDef[] {
       const x = C + gx * lot;
       const z = C + gz * lot;
       // Two cross avenues through the centre stay open.
-      if (gx === 0 || gz === 0 || Math.hypot(x - C, z - C) > town.radius || roll < 0.22) continue;
+      if (gx === 0 || gz === 0 || detLen(x - C, z - C) > town.radius || roll < 0.22) continue;
       const room = (lot - 6) / 2;
       const hx = Math.round((2.5 + rng() * (room - 2.5)) * 2) / 2;
       const hz = Math.round((2.5 + rng() * (room - 2.5)) * 2) / 2;
@@ -248,12 +248,12 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
   const roads = def.sites.filter((s) => s.id === 'dock' || s.id.startsWith('road_')).map((s) => [s.x, s.z, hub.x, hub.z] as const);
   const onRoad = (x: number, z: number, w: number): boolean =>
     // …and a clearing round the dock itself.
-    roads.some(([ax, az]) => Math.hypot(x - ax, z - az) < w * 3.5) ||
+    roads.some(([ax, az]) => detLen(x - ax, z - az) < w * 3.5) ||
     roads.some(([ax, az, bx, bz]) => {
       const dx = bx - ax;
       const dz = bz - az;
       const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-      return Math.hypot(x - ax - dx * t, z - az - dz * t) < w;
+      return detLen(x - ax - dx * t, z - az - dz * t) < w;
     });
   const area = Math.PI * isl.radius * isl.radius;
   const attempts = Math.round((area / 16000) * 1300 * isl.trees);
@@ -262,7 +262,7 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     const z = 4 + rng() * (size - 8);
     const yaw = rng() * Math.PI * 2;
     const scale = 0.75 + rng() * 0.6;
-    const d = Math.hypot(x - C, z - C);
+    const d = detLen(x - C, z - C);
     const clump = rng();
     if (d < clear || !terrain.onShard(x, z, 4) || nearBuilding(x, z, 3) || nearSite(x, z, 4) || onRoad(x, z, 3.5)) continue;
     if (!nav.walkable(x, z)) continue;
@@ -276,7 +276,7 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     const yaw = rng() * Math.PI * 2;
     const scale = 0.5 + rng() * 1.4;
     // Rocks gather towards the broken rim.
-    if (Math.hypot(x - C, z - C) < clear - 6 || !terrain.onShard(x, z, 2) || nearSite(x, z, 3) || nearBuilding(x, z, 2) || onRoad(x, z, 2.5)) continue;
+    if (detLen(x - C, z - C) < clear - 6 || !terrain.onShard(x, z, 2) || nearSite(x, z, 3) || nearBuilding(x, z, 2) || onRoad(x, z, 2.5)) continue;
     if (terrain.edgeDistance(x, z) > 30 && rng() < 0.6) continue;
     props.push({ kind: 'rock', x, z, yaw, scale });
   }
