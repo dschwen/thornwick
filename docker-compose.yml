@@ -81,6 +81,7 @@ services:
     network_mode: host
     environment:
       BASE_URL: http://localhost:${CLIENT_PORT:-5173}
+      PERF_MAX_FRAME_MS: ${PERF_MAX_FRAME_MS:-1000}
     command: npx playwright test -c tests/e2e/playwright.config.ts
     depends_on:
       - client

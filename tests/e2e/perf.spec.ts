@@ -40,7 +40,8 @@ test('renders the village within the draw-call budget', async ({ page }) => {
   );
   expect(stats.drawCalls).toBeGreaterThan(0);
   expect(stats.drawCalls).toBeLessThan(500);
-  expect(stats.median).toBeLessThan(1000);
+  // Regression tripwire for CPU rasterization; hosted CI runners are ~2× slower.
+  expect(stats.median).toBeLessThan(Number(process.env.PERF_MAX_FRAME_MS ?? 1000));
 });
 
 test('co-op network traffic stays within the per-client budget', async ({ page }) => {
