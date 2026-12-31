@@ -58,6 +58,16 @@ services:
       - "${SERVER_PORT:-8787}:8080"
     restart: unless-stopped
 
+  # Headless Blender: procedural asset generation and add-on tests (tools/blender).
+  blender:
+    profiles: ["tools"]
+    build:
+      context: tools/blender
+    volumes:
+      - .:/app
+    environment:
+      HOME: /tmp
+
   # Playwright end-to-end tests against the dev stack (headless Chromium, WebGL2 fallback).
   e2e:
     profiles: ["e2e"]

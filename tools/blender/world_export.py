@@ -43,6 +43,8 @@ from mathutils.bvhtree import BVHTree
 
 MANIFEST_VERSION = 1
 COLLECTIONS = ("Terrain", "Props", "NavBlocks", "Models")
+EPS = 1e-4
+RAY_NUDGES = ((0, 0), (-EPS, 0), (EPS, 0), (0, -EPS), (0, EPS), (-EPS, -EPS), (-EPS, EPS), (EPS, -EPS), (EPS, EPS))
 
 
 # --------------------------------------------------------------------------- helpers
@@ -113,8 +115,13 @@ def export_manifest(context, path, assets_dir, size, base_height):
             if bvh is None:
                 heights.append(base_height)
                 continue
-            # Game (x, z) → Blender (x, −z); cast straight down.
-            hit, _n, _i, _d = bvh.ray_cast(Vector((x, -z, top)), Vector((0, 0, -1)))
+            # Game (x, z) → Blender (x, −z); cast straight down. Samples on the outer
+            # boundary can slip past the mesh edge, so retry nudged inwards.
+            hit = None
+            for ox, oy in RAY_NUDGES:
+                hit, _n, _i, _d = bvh.ray_cast(Vector((x + ox, -z + oy, top)), Vector((0, 0, -1)))
+                if hit is not None:
+                    break
             if hit is None:
                 misses += 1
                 heights.append(base_height)

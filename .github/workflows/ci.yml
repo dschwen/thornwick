@@ -63,9 +63,16 @@ jobs:
         if: always()
         run: docker compose down -v
 
-  blender-addon:
-    name: Blender add-on syntax
+  blender:
+    name: Blender add-on round trip + asset build (headless Blender)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m py_compile tools/blender/world_export.py
+      - run: python3 -m py_compile tools/blender/*.py
+      - name: Images and deps
+        run: |
+          docker compose --profile tools build blender
+          docker compose build server
+          docker compose run --rm --no-deps server npm ci --no-audit --no-fund
+      - name: Region add-on import → edit → export → verify
+        run: tools/blender/test_addon.sh
