@@ -222,6 +222,12 @@ export class Audio {
         this.hiss(this.sfx, t, 3.5, 0.9, 'lowpass', 900, 60);
         this.tone(this.sfx, 'sine', 55, 30, t + 0.05, 3, 0.5);
         break;
+      case 'impact':
+        // A shard striking a shard: a long roar with a sub-bass thud under it.
+        this.hiss(this.sfx, t, 6, 1, 'lowpass', 500, 40);
+        this.tone(this.sfx, 'sine', 42, 18, t, 5, 0.8);
+        this.tone(this.sfx, 'triangle', 80, 30, t + 0.1, 2.5, 0.35);
+        break;
       case 'alert':
         this.tone(this.sfx, 'triangle', 660, 440, t, 0.25, 0.3);
         this.tone(this.sfx, 'triangle', 660, 440, t + 0.18, 0.25, 0.3);

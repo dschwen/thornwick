@@ -1,3 +1,4 @@
+import { regionStates } from '../sim/story';
 import type { ContentDB } from '../content/db';
 import type { Entity } from '../ecs';
 import { applyCommand } from '../sim/apply';
@@ -184,6 +185,7 @@ export class GameHost {
       tickRate: TICK_RATE,
       contentHash: this.sim.db.hash,
       regionHashes,
+      regionStates: regionStates(this.sim.flags),
       dev: !!this.opts.dev,
       world: this.opts.world ?? 'default',
     });

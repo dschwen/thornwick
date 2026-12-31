@@ -1,3 +1,4 @@
+import { rebuildRegionStates } from './story';
 import { COMPONENT_NAMES, type Components } from '../components';
 import type { Entity } from '../ecs';
 import { rebuildDynamicNav } from './spawn';
@@ -133,6 +134,7 @@ export function loadSave(sim: Simulation, raw: Record<string, unknown>): void {
   sim.rng.state = s.rng;
   sim.flags = clone(s.flags);
   sim.cosmos.syncFlags(sim.flags);
+  rebuildRegionStates(sim);
   sim.quests = new Map(clone(s.quests));
   sim.kills = clone(s.kills);
   sim.shopStock = clone(s.shopStock);

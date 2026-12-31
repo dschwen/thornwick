@@ -49,7 +49,7 @@ export class ContentDB {
     this.factions = index(bundle.factions);
     this.regions = index(bundle.regions);
     this.routes = index(bundle.routes);
-    this.cosmos = new Cosmos(bundle.cosmos, bundle.regions);
+    this.cosmos = new Cosmos(bundle.cosmos, bundle.regions, bundle.events);
   }
 
   get hash(): string {

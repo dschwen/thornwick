@@ -1,0 +1,37 @@
+# Story events (DESIGN.md §12.5): world changes driven by story progress, not the clock.
+# Each fires once when its `when` first holds and stamps the flag event_<id> with the game
+# minute; its actions follow `delay` minutes later. Orbits are computed from that flag on
+# every machine, so they replicate and save like any other flag.
+
+# Backstory: the drained shards were already slipping when the game begins.
+- id: drift_oljaer
+  when: { start: true }
+  delay: -7200
+  actions: [{ orbit: oljaer, drift: 0.012 }]
+- id: drift_aumen
+  when: { start: true }
+  delay: -5760
+  actions: [{ orbit: aumen, drift: 0.003 }]
+- id: drift_far_lantern
+  when: { start: true }
+  delay: -57600
+  actions: [{ orbit: far_lantern, drift: 0.01 }]
+
+# Sefa has drawn the last of Aumen's heart-stone. The Anvil, a dead rock bound by the
+# same old ward, loses its hold and falls into the city over eight hours.
+- id: anvil_loosed
+  when: { quest: q_shadow, stage: 80 }
+  delay: 30
+  actions:
+    - { orbit: the_anvil, collide: aumen, hours: 8 }
+    - { message: msg.anvil_loosed }
+- id: aumen_struck
+  when: { flag: event_anvil_loosed }
+  # 30 + 8 h: the moment of impact.
+  delay: 510
+  actions:
+    - { cutscene: anvil_falls }
+    - { region: aumen, state: ruin }
+    - { orbit: aumen, drift: 0.008, days: 20 }
+    - { flag: aumen_ruined, value: true }
+    - { message: msg.aumen_struck }

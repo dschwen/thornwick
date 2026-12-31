@@ -100,7 +100,9 @@ export type PlayerMsg =
   /** A portable character file of the player's party (DESIGN.md §17). */
   | { t: 'partyFile'; data: string }
   | { t: 'export'; region: string; data: string }
-  | { t: 'opened'; container: number };
+  | { t: 'opened'; container: number }
+  /** Every player watches a cutscene (DESIGN.md §12.5); `at` is the game minute it began. */
+  | { t: 'cutscene'; id: string; at: number };
 
 export type ClientMsg =
   | { t: 'hello'; protocol: number; name: string; token?: string; locale?: string; binary?: boolean }
@@ -135,6 +137,8 @@ export type ServerMsg =
       tickRate: number;
       contentHash: string;
       regionHashes: Record<string, string>;
+      /** Regions in another state (region id → state), so clients build the same terrain. */
+      regionStates?: Record<string, string>;
       dev: boolean;
       world: string;
     }

@@ -1,0 +1,40 @@
+# The Founders' Temple in the belly of the Aumen shard: where the wizards bound the
+# shard a century ago, and wrote down what they did (generator: ascii).
+id: aumen_temple
+kind: dungeon
+generator: ascii
+shard: aumen
+size: 48
+cell: 2
+ambience: crypt
+music: explore
+spawn: { x: 24, z: 13 }
+map:
+  - "########################"
+  - "##########....##########"
+  - "#########......#########"
+  - "########........########"
+  - "#####..............#####"
+  - "####...P...PP...P...####"
+  - "###..................###"
+  - "###..................###"
+  - "###...P..........P...###"
+  - "###..................###"
+  - "###..................###"
+  - "####...P...PP...P...####"
+  - "#####..............#####"
+  - "########........########"
+  - "#########......#########"
+  - "##########....##########"
+  - "########################"
+lights:
+  - { x: 23, z: 3, y: 2.6, color: 0x9fd4ff, always: true }
+  - { x: 13, z: 11, y: 2.6, color: 0xb8a8ff, always: true }
+  - { x: 13, z: 19, y: 2.6, color: 0x9fd4ff, always: true }
+  - { x: 23, z: 19, y: 2.6, color: 0xb8a8ff, always: true }
+  - { x: 33, z: 19, y: 2.6, color: 0x9fd4ff, always: true }
+  - { x: 23, z: 27, y: 2.6, color: 0xb8a8ff, always: true }
+placements:
+  - { id: temple_exit, type: usable, usable: portal, def: stairs, x: 24, z: 9.5, portal: { region: aumen_deeps, x: 33, z: 34 }, blocks: true }
+  - { id: founders_tablet, type: usable, usable: lever, def: shrine, x: 24, z: 20, script: founders_tablet, blocks: true }
+  - { id: temple_chest, type: usable, usable: chest, def: chest, x: 24, z: 28, contents: [{ item: gold, qty: 150 }, { item: mana_potion, qty: 3 }] }

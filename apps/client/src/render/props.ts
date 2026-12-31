@@ -68,6 +68,12 @@ export interface BuildingVisual {
  * Static scenery of a region: trees (instanced, chunked, two LODs), rocks, hollow
  * buildings with dither-faded roofs, dungeon walls, lantern posts and torches.
  */
+/** 0..1 hash of two numbers (stable, for broken-wall heights). */
+function hash01(a: number, b: number): number {
+  const h = Math.imul(Math.floor(a * 97) ^ Math.imul(Math.floor(b * 89), 0x27d4eb2d), 0x9e3779b1) >>> 0;
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+
 export class Props {
   readonly group = new THREE.Group();
   readonly buildings: BuildingVisual[] = [];
@@ -243,6 +249,22 @@ export class Props {
     const addWall = (ax: number, az: number, bx: number, bz: number): void => {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.05) return;
+      if (b.ruined) {
+        // A shell: the wall broken into metre-wide stubs of hashed height.
+        const n = Math.max(1, Math.round(len));
+        for (let k = 0; k < n; k++) {
+          const t0 = k / n;
+          const t1 = (k + 1) / n;
+          const hgt = H * (0.15 + 0.75 * hash01(b.x * 7.1 + ax * 3.3 + k * 1.7, b.z * 5.3 + az * 2.9 + k));
+          const w = new THREE.Mesh(new THREE.BoxGeometry(len / n + 0.02, hgt, T), wallMat);
+          w.position.set(ax + (bx - ax) * (t0 + t1) / 2, ground + hgt / 2 - 0.2, az + (bz - az) * (t0 + t1) / 2);
+          w.rotation.y = -Math.atan2(bz - az, bx - ax);
+          w.castShadow = true;
+          w.receiveShadow = true;
+          g.add(w);
+        }
+        return;
+      }
       const w = new THREE.Mesh(new THREE.BoxGeometry(len, H, T), wallMat);
       w.position.set((ax + bx) / 2, ground + H / 2 - 0.2, (az + bz) / 2);
       w.rotation.y = -Math.atan2(bz - az, bx - ax);
@@ -273,6 +295,7 @@ export class Props {
         addWall(ax, lo, ax, c - doorW / 2);
         addWall(ax, c + doorW / 2, ax, hi);
       }
+      if (b.ruined) continue;
       // Lintel above the door.
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(horizontal ? doorW + 0.2 : T + 0.05, 0.5, horizontal ? T + 0.05 : doorW + 0.2), trimMat);
       lintel.position.set(horizontal ? c : ax, ground + H - 0.45, horizontal ? az : c);
@@ -280,8 +303,9 @@ export class Props {
     }
     // Corner posts.
     for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, H + 0.1, 0.4), trimMat);
-      post.position.set(px, ground + H / 2 - 0.15, pz);
+      const ph = b.ruined ? H * (0.3 + 0.6 * hash01(px, pz)) : H + 0.1;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, ph, 0.4), trimMat);
+      post.position.set(px, ground + ph / 2 - 0.2, pz);
       post.castShadow = true;
       g.add(post);
     }
@@ -290,6 +314,12 @@ export class Props {
     floor.receiveShadow = true;
     g.add(floor);
 
+    if (b.ruined) {
+      floorMat.color.multiplyScalar(0.55);
+      mergeStatic(g);
+      this.group.add(g);
+      return;
+    }
     // Hip roof with a dither fade so you can see inside.
     const fade = uniform(1);
     const roofMat = new THREE.MeshStandardNodeMaterial({ color: b.roof, roughness: 0.85, flatShading: true, side: THREE.DoubleSide });

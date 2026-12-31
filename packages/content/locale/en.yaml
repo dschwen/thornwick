@@ -1,5 +1,6 @@
 ui:
   open_coop: Open to co-op
+  skip: Skip
   export_party: Export party
   import_party: New game with a party file…
   party_invalid: That is not a party file.
@@ -188,6 +189,8 @@ class:
 region:
   oljaer: Oljaer
   crypt: The Sunken Barrow
+  aumen_deeps: The Deeps under Aumen
+  aumen_temple: "The Founders' Temple"
   aumen: Aumen
   far_lantern: Far Lantern
 usable:
@@ -355,6 +358,9 @@ item:
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
+  tovin: Tovin the Archivist
+  refugee: Refugee
+  deep_crawler: Deep Crawler
   brisk: Brisk the Sellsword
   hesk: Captain Hesk
   pell: Pell
@@ -391,6 +397,12 @@ quest:
   q_shadow.80: I found Sefa at her father's bedside. She drains the crystals because their light holds back his wasting — for a day. She will not stop while he is dying.
   q_shadow.90: Ithren says crystal-light only feeds the wasting. There is another cure, if we can make it.
   q_shadow.100: Corvin is healed, and Sefa is returning the stolen light to the crystals. The shards will settle back into their paths.
+  q_ruin: The Bound Rock
+  q_ruin.10: "Tovin, the archivist of ruined Aumen, says the Anvil's impact opened tunnels at the bottom of the crater, older than the city. Go down and find out what they are."
+  q_ruin.20: "Under the crater: the Deeps, wizard-cut tunnels. Somewhere below them there must be more."
+  q_ruin.30: "A stair from the Deeps leads down to a temple in the belly of the shard."
+  q_ruin.40: "The founders' tablet: every heart-stone is bound to every other, and what is drawn from one is drawn from all. Tell Tovin."
+  q_ruin.100: "Tovin wrote the founders' words into his ledger. Whoever drains the crystals is pulling down the whole sky."
   q_cure: A Cure Without Light
   q_cure.10: "Corvin's own recipe: starglass dew from the Lantern's lens (between ten at night and four in the morning, Far Lantern time), a root of heartsease (the Aumen market), and the Warden's ash from his urn in the barrow of Oljaer. Bring all three to Sefa."
   q_cure.100: Sefa brewed her father's cure. He will live, and the world will too.
@@ -442,6 +454,7 @@ quest:
   q_barrow.40: The Hollow Warden is destroyed. I should tell Mother Agathe.
   q_barrow.100: The barrow is quiet again. Oljaer is safe.
 sign:
+  aumen_ruin: "AUMEN DOCKS — Refugees: ask Tovin by the fire. Do not go into the crater."
   gannet: "The Gannet: a lean, green-winged skyship, built for the long run to Far Lantern."
   far_lantern: "FAR LANTERN. The tower is closed after dark. Passage to Aumen: ask Pell."
   tavern: "THE WANDERING LANTERN — Food · Drink · Beds"
@@ -454,6 +467,12 @@ sign:
 dlg:
   unknown: "\"I don't know anything about that.\""
 bark:
+  tovin:
+    idle1: Hadrin, Mabbet, Old Coll… no. Not Old Coll.
+  refugee:
+    idle1: The whole east quarter. Just gone.
+    idle2: There were lights down in the hole last night.
+    idle3: Is the sky going to fall again?
   brisk:
     idle1: Quiet sky. I hate a quiet sky.
   hesk:
@@ -517,6 +536,11 @@ talent:
   scholar: Scholar
   scholar.desc: +2 lore.
 msg:
+  anvil_loosed: "Far out on the long orbit something shifts. Ithren looks up from his instruments and goes very still."
+  aumen_struck: "Aumen has been struck. The Anvil fell on the city."
+  deeps_enter: "Cut steps lead down into the shard's rock, worn smooth a century ago and never since."
+  temple_enter: "The tunnel opens into a vaulted hall, lit from within the stone itself."
+  founders_tablet: "The tablet reads: «We, the Concord, have bound the broken land. Each heart-stone holds its rock, and every stone holds every other. We gave our own power to make the binding, and are made ordinary by it. Know this: what is drawn from one stone is drawn from all, and the sky will answer.»"
   joined: "{creature} joins the party."
   party_full: "The party is full (six at most)."
   talent: "{name} gains a talent: {talent}."
@@ -609,3 +633,10 @@ weather:
   rain: Rain
   storm: Thunderstorm
   fog: Fog
+cut:
+  anvil:
+    "1": "On the long orbit, the Anvil — a dead rock held by the same old ward as Aumen — slips its hold."
+    "2": "It falls for hours, slowly, then not slowly at all."
+    "3": "Aumen."
+    "4": "The light that held the city's sky is gone. Far away, on Far Lantern, Sefa Vey sits by her father and does not look up."
+

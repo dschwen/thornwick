@@ -35,7 +35,7 @@ describe('cosmos (DESIGN.md §8.7)', () => {
 
   it('moves every shard on a closed Kepler orbit with Kepler’s third law', () => {
     // Shards whose crystal is drained are left out: their orbits slip on purpose (tested below).
-    for (const id of [...cosmos.shards.keys()].filter((s) => !cosmos.shards.get(s)!.orbit.decay)) {
+    for (const id of [...cosmos.shards.keys()].filter((s) => !cosmos.scripted(s))) {
       const T = cosmos.period(id);
       const a = cosmos.shards.get(id)!.orbit.a;
       expect(T * T / (a * a * a)).toBeCloseTo((4 * Math.PI * Math.PI) / cosmos.mu, 6);

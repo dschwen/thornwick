@@ -71,7 +71,33 @@ interface ProxyView {
   mesh: THREE.Mesh;
   sun: { value: THREE.Vector3 };
   haze: { value: number };
+  /** The shard's base proxy, and the one for the state its region is in now. */
+  base: THREE.BufferGeometry;
+  state?: string;
+  /** Pieces of a shard that shattered in an impact, and the dust it threw up. */
+  fragments?: THREE.Mesh[];
+  dust?: THREE.Mesh[];
 }
+
+/** Dust puffs of an impact cloud: offset (in cloud radii) and size. */
+const DUST_PUFFS: [number, number, number, number][] = [
+  [0, 0, 0, 0.75],
+  [0.45, 0.15, 0.1, 0.55],
+  [-0.4, 0.1, -0.2, 0.6],
+  [0.1, -0.35, 0.4, 0.5],
+  [-0.15, 0.4, -0.45, 0.45],
+  [0.3, -0.2, -0.5, 0.5],
+  [-0.5, -0.25, 0.35, 0.45],
+];
+
+/** Fragments a shattered shard breaks into, and how far they drift from the impact. */
+const FRAGMENTS = 9;
+const FRAGMENT_DIRS: THREE.Vector3[] = Array.from({ length: FRAGMENTS }, (_, k) => {
+  const a = k * 2.399963;
+  const y = 1 - (2 * (k + 0.5)) / FRAGMENTS;
+  const r = Math.sqrt(1 - y * y);
+  return new THREE.Vector3(Math.cos(a) * r, y * 0.6, Math.sin(a) * r);
+});
 
 /** All the other shards, positioned each frame from the cosmos. */
 export class ShardSky {
@@ -92,12 +118,44 @@ export class ShardSky {
       // Lambert lit by this shard's own sun direction, faded into the sky with distance.
       const lit = max(dot(normalize(normalWorld), sun), 0).mul(1.6).add(0.16);
       mat.colorNode = mix(attribute('color', 'vec3').mul(lit), this.hazeColor, haze);
-      const mesh = new THREE.Mesh(proxyGeometry(proxy, s.kind, s.seed), mat);
+      const geo = proxyGeometry(proxy, s.kind, s.seed);
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.name = `shard:${s.id}`;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
-      this.views.set(s.id, { id: s.id, mesh, sun, haze });
+      this.views.set(s.id, { id: s.id, mesh, sun, haze, base: geo });
     }
+    this.bundle = bundle;
+  }
+
+  private readonly bundle: ContentBundle;
+  /** Region states by region id (flags `region_<id>`), for the proxies of changed shards. */
+  states: Record<string, string> = {};
+  private readonly tm = new THREE.Matrix4();
+  private readonly tq = new THREE.Quaternion();
+  private readonly tv = new THREE.Vector3();
+
+  /** Swap a shard's proxy for its region's current state (a ruined city, say). */
+  private applyState(view: ProxyView, minutes: number): void {
+    const def = this.cosmos.shards.get(view.id);
+    let state = def?.region ? this.states[def.region] : undefined;
+    // Before the impact that changed it, the sky still shows it whole (cutscene time-lapse).
+    if (state)
+      for (const id of this.impactors(view.id)) {
+        const im = this.cosmos.impactOf(id, minutes);
+        if (!im || im.u < 1) state = undefined;
+      }
+    if (state === view.state) return;
+    view.state = state;
+    const proxy = state ? this.bundle.proxies[`${view.id}@${state}`] : undefined;
+    view.mesh.geometry = proxy && def ? proxyGeometry(proxy, def.kind, def.seed) : view.base;
+  }
+
+  /** Shards that story events drive into `target`. */
+  private impactors(target: string): string[] {
+    const out: string[] = [];
+    for (const ev of this.bundle.events) for (const a of ev.actions) if ('collide' in a && a.collide === target) out.push(a.orbit);
+    return out;
   }
 
   /**
@@ -111,7 +169,11 @@ export class ShardSky {
     for (const s of sky) {
       const view = this.views.get(s.id);
       if (!view) continue;
-      view.mesh.visible = !hidden.has(s.id);
+      this.applyState(view, minutes);
+      const im = this.cosmos.impactOf(s.id, minutes);
+      const shattered = !!im && im.u >= 1;
+      view.mesh.visible = !hidden.has(s.id) && !shattered;
+      this.showFragments(view, shattered && !hidden.has(s.id) ? minutes - im!.at : null, s.pos, s.rot, s.sun, centre, camera);
       if (!view.mesh.visible) continue;
       this.place(view, s.pos, s.rot, s.sun, centre, camera);
     }
@@ -121,6 +183,80 @@ export class ShardSky {
       const sun = this.cosmos.sunFrom(viewer, minutes).dir;
       this.place(self, [0, 0, 0], [1, 0, 0, 0, 1, 0, 0, 0, 1], sun, centre, camera);
     }
+  }
+
+  /**
+   * A shattered shard: its pieces burst from the point of impact, slow, and hang there
+   * tumbling, a debris cloud on the struck shard's flank. `since` is minutes since impact.
+   */
+  private showFragments(view: ProxyView, since: number | null, pos: V3, rot: M3, sun: V3, centre: THREE.Vector3, camera: THREE.Camera): void {
+    if (since === null) {
+      for (const f of view.fragments ?? []) f.visible = false;
+      for (const d of view.dust ?? []) d.visible = false;
+      return;
+    }
+    if (!view.dust) {
+      // Overlapping translucent puffs read as a cloud where one sphere reads as a ball.
+      const mat = new THREE.MeshBasicMaterial({ color: 0xc2b49a, transparent: true, depthWrite: false, fog: false });
+      const geo = new THREE.IcosahedronGeometry(1, 2);
+      view.dust = DUST_PUFFS.map((_, k) => {
+        const d = new THREE.Mesh(geo, mat);
+        d.name = `dust:${view.id}:${k}`;
+        d.matrixAutoUpdate = false;
+        d.renderOrder = 2;
+        this.group.add(d);
+        return d;
+      });
+    }
+    if (!view.fragments) {
+      view.fragments = FRAGMENT_DIRS.map((_, k) => {
+        const f = new THREE.Mesh(view.base, view.mesh.material);
+        f.name = `fragment:${view.id}:${k}`;
+        f.matrixAutoUpdate = false;
+        this.group.add(f);
+        return f;
+      });
+    }
+    const r = this.cosmos.sizeOf(view.id);
+    // Out fast, then easing to a stop over about three hours.
+    const spread = r * (0.6 + 2.4 * (1 - Math.exp(-Math.max(0, since) / 60)));
+    // A dust cloud: blooms in the first minutes, thins out over half a day.
+    const t = Math.max(0, since);
+    const cloud = r * (1.2 + 3.5 * (1 - Math.exp(-t / 25)));
+    (view.dust[0]!.material as THREE.MeshBasicMaterial).opacity = 0.22 * Math.exp(-t / 160) * Math.min(1, t / 2 + 0.3);
+    view.dust.forEach((d, k) => {
+      const [ox, oy, oz, sz] = DUST_PUFFS[k]!;
+      d.visible = t < 720;
+      const c = cloud * sz;
+      this.placeMesh(d, [pos[0] + ox * cloud, pos[1] + oy * cloud, pos[2] + oz * cloud], [c, 0, 0, 0, c * 0.85, 0, 0, 0, c], centre, camera);
+    });
+    view.fragments.forEach((f, k) => {
+      f.visible = true;
+      const d = FRAGMENT_DIRS[k]!;
+      const off = this.tv.set(d.x * spread, d.y * spread, d.z * spread);
+      const p: V3 = [pos[0] + off.x, pos[1] + off.y, pos[2] + off.z];
+      // Each piece tumbles about its own axis.
+      this.tq.setFromAxisAngle(d, since * 0.004 * (1 + k * 0.3));
+      this.tm.makeRotationFromQuaternion(this.tq);
+      const e = this.tm.elements;
+      const s = 0.3 + 0.2 * ((k * 37) % 5) / 4;
+      // rot · tumble, scaled
+      const m: M3 = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 3; j++) m[i * 3 + j] = s * (rot[i * 3] * e[j * 4]! + rot[i * 3 + 1] * e[j * 4 + 1]! + rot[i * 3 + 2] * e[j * 4 + 2]!);
+      this.placeMesh(f, p, m, centre, camera);
+    });
+    view.sun.value.set(sun[0], sun[1], sun[2]);
+  }
+
+  private placeMesh(mesh: THREE.Mesh, pos: V3, rot: M3, centre: THREE.Vector3, camera: THREE.Camera): void {
+    const p = this.v.set(centre.x + pos[0], centre.y + pos[1], centre.z + pos[2]);
+    const d = p.distanceTo(camera.position);
+    const k = d > MAX_PROXY_DIST ? MAX_PROXY_DIST / d : 1;
+    if (k < 1) p.sub(camera.position).multiplyScalar(k).add(camera.position);
+    this.m.set(rot[0] * k, rot[1] * k, rot[2] * k, p.x, rot[3] * k, rot[4] * k, rot[5] * k, p.y, rot[6] * k, rot[7] * k, rot[8] * k, p.z, 0, 0, 0, 1);
+    mesh.matrix.copy(this.m);
+    mesh.matrixWorldNeedsUpdate = true;
   }
 
   private place(view: ProxyView, pos: V3, rot: M3, sun: V3, centre: THREE.Vector3, camera: THREE.Camera): void {

@@ -117,6 +117,37 @@ const crystal =
     return true;
   };
 
+/** Down into the Deeps under ruined Aumen (falls through to the portal). */
+const enterDeeps: ScriptFn = (ctx, { player }) => {
+  if (player && !ctx.flag('visited_deeps')) {
+    ctx.setFlag('visited_deeps', true);
+    ctx.message(player, 'msg.deeps_enter');
+  }
+  return false;
+};
+
+/** The stair down to the Founders' Temple (falls through to the portal). */
+const enterTemple: ScriptFn = (ctx, { player }) => {
+  if (player && !ctx.flag('temple_found')) {
+    ctx.setFlag('temple_found', true);
+    ctx.message(player, 'msg.temple_enter');
+  }
+  return false;
+};
+
+/** The founders' tablet: what the wizards did, and what it costs to undo. */
+const foundersTablet: ScriptFn = (ctx, { player, target }) => {
+  if (!player) return false;
+  ctx.message(player, 'msg.founders_tablet');
+  if (!ctx.flag('founders_read')) {
+    ctx.setFlag('founders_read', true);
+    ctx.learn(player, 'founders');
+    const pos = target !== undefined ? ctx.position(target) : null;
+    if (pos) ctx.fx(pos.region, 'heal', pos.x, pos.z, 2);
+  }
+  return true;
+};
+
 /** The Lantern's lens: starglass dew forms on it only in Far Lantern's dead of night. */
 const lensUse: ScriptFn = (ctx, { player, actor, target }) => {
   if (!player || actor === undefined) return false;
@@ -187,6 +218,9 @@ export const handlers: Record<string, ScriptFn> = {
   well_use: wellUse,
   bell_use: bellUse,
   barrow_door: barrowDoor,
+  enter_deeps: enterDeeps,
+  enter_temple: enterTemple,
+  founders_tablet: foundersTablet,
   crypt_lever: cryptLever,
   shrine,
 };

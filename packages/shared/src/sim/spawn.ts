@@ -223,6 +223,13 @@ export function rebuildDynamicNav(sim: Simulation): void {
     r.nav.dyn.fill(0);
     r.nav.door.fill(0);
   }
+  // Door cells too: doors restored from a save may never have been spawned here.
+  sim.doorCells.clear();
+  for (const [e, u] of sim.world.store('usable')) {
+    const t = sim.world.get(e, 'transform');
+    if (!t || u.kind !== 'door') continue;
+    for (const c of doorFootprint(t.x, t.z, u.radius)) sim.doorCells.set(doorKey(t.region, c.x, c.z), e);
+  }
   for (const [e, u] of sim.world.store('usable')) {
     const t = sim.world.get(e, 'transform');
     if (!t) continue;
@@ -298,6 +305,7 @@ export function doorAtCell(sim: Simulation, region: string, x: number, z: number
 export function spawnRegionContent(sim: Simulation, region: string): void {
   const r = sim.region(region);
   for (const b of r.buildings) {
+    if (b.ruined) continue; // shells have no door
     const yaw = b.door === 'n' || b.door === 's' ? 0 : Math.PI / 2;
     spawnUsable(sim, { id: `${b.id}.door`, type: 'usable', def: 'door', usable: 'door', x: b.doorCell.x, z: b.doorCell.z, yaw, qty: 1, locked: b.locked, keyId: b.keyId }, region);
   }

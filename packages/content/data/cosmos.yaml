@@ -19,7 +19,7 @@ shards:
     region: oljaer
     kind: village
     seed: 11
-    orbit: { a: 6000, e: 0.02, i: 0, node: 0, peri: 0, m0: 0, decay: { since: -5, e: 0.012 } }
+    orbit: { a: 6000, e: 0.02, i: 0, node: 0, peri: 0, m0: 0 }
     spin: { day: 24, latitude: 24, obliquity: 4, phase: 0.05 }
 
   # The city shard, 1.5 km ahead along the orbit.
@@ -27,7 +27,7 @@ shards:
     region: aumen
     kind: city
     seed: 23
-    orbit: { a: 6000, e: 0.028, i: 1.2, node: 40, peri: -40, m0: 14, decay: { since: -4, e: 0.003 } }
+    orbit: { a: 6000, e: 0.028, i: 1.2, node: 40, peri: -40, m0: 14 }
     spin: { day: 21, latitude: 32, obliquity: 9, phase: 5 }
 
   # Uninhabited shards close by, moving with Oljaer.
@@ -69,7 +69,7 @@ shards:
     spin: { day: 34, latitude: 26, phase: 11 }
   - id: the_anvil
     kind: barren
-    radius: 22
+    radius: 30
     seed: 37
     orbit: { a: 6000, e: 0.026, i: -2.2, node: 250, peri: -250, m0: -12 }
     spin: { day: 12, latitude: 45, phase: 4 }
@@ -101,7 +101,7 @@ shards:
     region: far_lantern
     kind: village
     seed: 41
-    orbit: { a: 7400, e: 0.03, i: 3, node: 60, peri: 40, m0: 30, decay: { since: -40, e: 0.01 } }
+    orbit: { a: 7400, e: 0.03, i: 3, node: 60, peri: 40, m0: 30 }
     spin: { day: 22, latitude: 18, phase: 9 }
   - id: emberwild
     kind: wild

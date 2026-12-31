@@ -1,0 +1,61 @@
+# Aumen after the Anvil fell (story event aumen_struck, DESIGN.md §12.5). It takes over the
+# region `aumen` while the flag region_aumen is "ruin". The rock struck the eastern
+# quarter: a crater where the houses stood, broken shells all round it, and at the
+# bottom of the crater the impact has cracked open old tunnels that nobody in the
+# city knew were there.
+id: aumen_ruin
+replaces: aumen
+state: ruin
+kind: overworld
+generator: shard
+shard: aumen
+size: 448
+seed: 23
+water: -1000
+ambience: outdoor
+music: tension
+island:
+  radius: 190
+  wobble: 0.06
+  relief: 7
+  plateau: 160
+  plateauHeight: 4
+  trees: 0.25
+  town: { seed: 5, radius: 120, lot: 19, keep: [{ x: 224, z: 224, r: 24 }] }
+  craters: [{ x: 292, z: 176, r: 34, depth: 7 }]
+  ruin: 0.6
+spawn: { x: 224, z: 398 }
+sites:
+  - { id: well, x: 224, z: 224 }
+  - { id: plaza, x: 224, z: 230 }
+  - { id: dock, x: 224, z: 402 }
+  - { id: crater, x: 292, z: 176 }
+  - { id: camp, x: 222, z: 380 }
+  # Saffa keeps her stall going at the camp.
+  - { id: market, x: 228, z: 382 }
+  - { id: road_north, x: 224, z: 70 }
+  - { id: road_east, x: 380, z: 224 }
+  - { id: road_west, x: 68, z: 224 }
+lights:
+  - { x: 221.5, z: 405.5 }
+  - { x: 219, z: 381, y: 0.6, color: 0xff8a3a, always: true }
+  - { x: 292, z: 176, y: -4, color: 0x8f7aff, always: true }
+  - { x: 226.5, z: 300.5 }
+placements:
+  # The docks held: the refugees' camp is here.
+  - { id: ruin_pier, type: usable, usable: misc, def: pier, x: 224, z: 406.5 }
+  - { id: ruin_kestrel, type: usable, usable: sign, def: skyship, x: 225.8, z: 407.6, text: sign.kestrel }
+  - { id: ruin_odric, type: creature, def: odric, x: 223, z: 401 }
+  - { id: ruin_hesk, type: creature, def: hesk, x: 228, z: 403 }
+  - { id: tovin, type: creature, def: tovin, x: 219, z: 383 }
+  - { id: ruin_saffa, type: creature, def: saffa, x: 228, z: 382 }
+  - { id: ruin_refugee1, type: creature, def: refugee, x: 216, z: 379 }
+  - { id: ruin_refugee2, type: creature, def: refugee, x: 225, z: 377 }
+  - { id: ruin_refugee3, type: creature, def: refugee, x: 213, z: 385 }
+  - { id: ruin_bedroll, type: usable, usable: bed, def: bed, x: 214, z: 377 }
+  - { id: ruin_crate, type: usable, usable: misc, def: crate, x: 219.5, z: 398.5, blocks: true }
+  - { id: ruin_sign, type: usable, usable: sign, def: sign, x: 227.5, z: 398.5, text: sign.aumen_ruin, blocks: true }
+  # The heart-stone still stands in the plaza, cracked and dark.
+  - { id: ruin_crystal, type: usable, usable: lever, def: crystal_large, x: 224, z: 224, script: crystal_aumen, blocks: true, radius: 3.2 }
+  # At the bottom of the crater: the way down.
+  - { id: deeps_mouth, type: usable, usable: portal, def: stairs, x: 292, z: 176, script: enter_deeps, portal: { region: aumen_deeps, x: 6, z: 5 }, blocks: true }

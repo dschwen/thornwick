@@ -1,0 +1,58 @@
+# The Deeps under Aumen: wizard-cut tunnels in the shard's rock, a century sealed, cracked
+# open by the Anvil's fall (generator: ascii, 2 m per character).
+id: aumen_deeps
+kind: dungeon
+generator: ascii
+shard: aumen
+size: 64
+cell: 2
+ambience: crypt
+music: tension
+spawn: { x: 6, z: 5 }
+map:
+  - "################################"
+  - "#....#.........r.....#.........#"
+  - "#....#...............#....r....#"
+  - "#....#####.#######...#.........#"
+  - "#..............#.....#####.#####"
+  - "##.#######.....#.........#.#   #"
+  - " #.#     #.....###.#####.#.#   #"
+  - " #.#     #.......#.#   #...#   #"
+  - " #.#######.......#.#   #####   #"
+  - " #...r.....P...P.#.#############"
+  - " #########.......#.............#"
+  - "         #.......#.....r.......#"
+  - " #########.......###########.###"
+  - " #.......................r#....#"
+  - " #.P..P..#................#....#"
+  - " #.......#######.##########....#"
+  - " #########     #.#        #....#"
+  - "               #.#        ######"
+  - "               #.#              "
+  - "               ###              "
+lights:
+  - { x: 3, z: 3, y: 1.8, color: 0xffa860, always: true }
+  - { x: 13, z: 3, y: 1.8, color: 0x8f7aff, always: true }
+  - { x: 23, z: 3, y: 1.8, color: 0xff9a50, always: true }
+  - { x: 33, z: 3, y: 1.8, color: 0xffa860, always: true }
+  - { x: 53, z: 3, y: 1.8, color: 0x8f7aff, always: true }
+  - { x: 23, z: 11, y: 1.8, color: 0xff9a50, always: true }
+  - { x: 33, z: 11, y: 1.8, color: 0xffa860, always: true }
+  - { x: 43, z: 11, y: 1.8, color: 0x8f7aff, always: true }
+  - { x: 53, z: 11, y: 1.8, color: 0xff9a50, always: true }
+  - { x: 13, z: 19, y: 1.8, color: 0xffa860, always: true }
+  - { x: 33, z: 19, y: 1.8, color: 0x8f7aff, always: true }
+  - { x: 13, z: 27, y: 1.8, color: 0xff9a50, always: true }
+  - { x: 23, z: 27, y: 1.8, color: 0xffa860, always: true }
+  - { x: 33, z: 27, y: 1.8, color: 0x8f7aff, always: true }
+  - { x: 43, z: 27, y: 1.8, color: 0xff9a50, always: true }
+  - { x: 33, z: 35, y: 1.8, color: 0xffa860, always: true }
+placements:
+  - { id: deeps_exit, type: usable, usable: portal, def: stairs, x: 4, z: 3, portal: { region: aumen, x: 292, z: 179 }, blocks: true }
+  - { id: temple_stair, type: usable, usable: portal, def: stairs, x: 33, z: 36, script: enter_temple, portal: { region: aumen_temple, x: 24, z: 13 }, blocks: true }
+  - { id: deeps_chest, type: usable, usable: chest, def: chest, x: 60, z: 31, contents: [{ item: mana_potion, qty: 2 }, { item: gold, qty: 80 }, { item: healing_potion, qty: 2 }] }
+  - { id: crawler1, type: creature, def: deep_crawler, x: 30, z: 4 }
+  - { id: crawler2, type: creature, def: deep_crawler, x: 26, z: 20 }
+  - { id: crawler3, type: creature, def: deep_crawler, x: 50, z: 21 }
+  - { id: crawler4, type: creature, def: deep_crawler, x: 10, z: 28 }
+  - { id: crawler5, type: creature, def: deep_crawler, x: 56, z: 4 }

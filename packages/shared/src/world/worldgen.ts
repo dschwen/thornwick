@@ -226,10 +226,48 @@ export function townBuildings(def: RegionDef): BuildingDef[] {
       const dx = C - x;
       const dz = C - z;
       const door: BuildingDef['door'] = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'e' : 'w') : dz > 0 ? 's' : 'n';
+      // After an impact: nothing stands in a crater, and many houses are shells. The roll is
+      // a hash of the lot, not the town's random stream, so the intact town is unchanged and
+      // the survivors stand where they stood.
+      const ruinRoll = (Math.imul((gx + 1000) * 73856093 ^ (gz + 1000) * 19349663, 0x9e3779b1) >>> 0) / 4294967296;
+      const isl = def.island!;
+      if (isl.craters.some((c) => detLen(c.x - x, c.z - z) < c.r * 1.25 + Math.max(hx, hz))) continue;
+      if (isl.ruin > 0 && ruinRoll < isl.ruin) {
+        out.push({ id: `town_${gx + n}_${gz + n}`, x, z, hx, hz, door, height, roof, wall: darken(wall), ruined: true });
+        continue;
+      }
       out.push({ id: `town_${gx + n}_${gz + n}`, x, z, hx, hz, door, height, roof, wall, locked: roll > 0.8 });
     }
   }
   return out;
+}
+
+/** Soot-darkened wall colour of a ruined house. */
+function darken(c: number): number {
+  const r = (c >> 16) & 255;
+  const g = (c >> 8) & 255;
+  const b = c & 255;
+  return (Math.floor(r * 0.62) << 16) | (Math.floor(g * 0.6) << 8) | Math.floor(b * 0.58);
+}
+
+/**
+ * Carve impact craters: a smooth bowl, then a thrown-up rim that falls back to the
+ * old ground over half a radius.
+ */
+function carveCraters(terrain: Terrain, craters: { x: number; z: number; r: number; depth: number }[]): void {
+  const res = terrain.size + 1;
+  for (const c of craters) {
+    const R = c.r * 1.5;
+    for (let z = Math.max(0, Math.floor(c.z - R)); z <= Math.min(terrain.size, Math.ceil(c.z + R)); z++)
+      for (let x = Math.max(0, Math.floor(c.x - R)); x <= Math.min(terrain.size, Math.ceil(c.x + R)); x++) {
+        const d = detLen(x - c.x, z - c.z) / c.r;
+        if (d >= 1.5) continue;
+        const i = z * res + x;
+        const rim = 1.6 * Math.max(0, 1 - Math.abs(d - 1) / 0.5);
+        const bowl = d < 1 ? -c.depth * (1 - d * d) : 0;
+        terrain.heights[i] = terrain.heights[i]! + bowl + rim;
+      }
+  }
 }
 
 /** A floating island (generator 'shard'): see Terrain.shard and DESIGN.md §8.7. */
@@ -244,6 +282,7 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
   const size = def.size;
   const C = size / 2;
   const terrain = Terrain.shard({ seed, size, radius: isl.radius, wobble: isl.wobble, relief: isl.relief, plateau: isl.plateau, plateauHeight: isl.plateauHeight });
+  carveCraters(terrain, isl.craters);
   const ponds = carvePonds(terrain, isl.ponds);
   const rivers = isl.rivers.map((r) => carveRiver(terrain, r, ponds));
   const nav = NavGrid.fromTerrain(terrain);
@@ -297,6 +336,24 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     if (detLen(x - C, z - C) < clear - 6 || !terrain.onShard(x, z, 2) || nearSite(x, z, 3) || nearBuilding(x, z, 2) || onRoad(x, z, 2.5)) continue;
     if (terrain.edgeDistance(x, z) > 30 && rng() < 0.6) continue;
     props.push({ kind: 'rock', x, z, yaw, scale });
+  }
+  // Rubble from an impact: thrown out round each crater and fallen into the streets.
+  if (isl.craters.length || isl.ruin > 0) {
+    const rr = mulberry32(seed ^ 0xdeb15);
+    const tr = isl.town?.radius ?? isl.plateau;
+    const count = Math.round(isl.ruin * tr * 3 + isl.craters.reduce((n, c) => n + c.r * 4, 0));
+    for (let i = 0; i < count; i++) {
+      const c = isl.craters.length && rr() < 0.55 ? isl.craters[Math.floor(rr() * isl.craters.length)]! : null;
+      const a = rr() * Math.PI * 2;
+      const [sn, cs] = detSinCos(a);
+      const dist = c ? c.r * (0.9 + rr() * 1.1) : rr() * tr;
+      const x = (c ? c.x : C) + cs * dist;
+      const z = (c ? c.z : C) + sn * dist;
+      const yaw = rr() * Math.PI * 2;
+      const scale = 0.35 + rr() * (c ? 1.4 : 0.7);
+      if (!terrain.onShard(x, z, 3) || nearSite(x, z, 3) || nearBuilding(x, z, 1.5) || onRoad(x, z, 2) || !nav.walkable(x, z)) continue;
+      props.push({ kind: 'rock', x, z, yaw, scale });
+    }
   }
   for (const p of props) nav.blockCircle(p.x, p.z, propRadius(p));
   return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn, ponds, rivers });

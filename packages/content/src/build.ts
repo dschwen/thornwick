@@ -3,11 +3,11 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Compiler } from 'inkjs/full';
 import { parse } from 'yaml';
-import { bakeProxies, ContentBundle, CosmosDef, Hasher, INK_EXTERNALS, RegionDef, RegionManifest, type ContentBundle as Bundle } from '@world/shared';
+import { bakeProxies, ContentBundle, CosmosDef, Hasher, INK_EXTERNALS, RegionDef, RegionManifest, RegionStateDef, type ContentBundle as Bundle } from '@world/shared';
 
 export const CONTENT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const DATA_FILES = ['items', 'effects', 'talents', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions', 'routes'] as const;
+const DATA_FILES = ['items', 'effects', 'talents', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions', 'routes', 'events', 'cutscenes'] as const;
 
 function readYaml(file: string): unknown {
   return parse(readFileSync(file, 'utf8'));
@@ -106,6 +106,43 @@ function validateRefs(b: Bundle): string[] {
   for (const route of b.routes) {
     for (const end of [route.from, route.to]) if (!regionIds.has(end.region)) errors.push(`route ${route.id}: unknown region '${end.region}'`);
   }
+  // Region states, story events and cutscenes (DESIGN.md §12.5).
+  const cutsceneIds = new Set(b.cutscenes.map((c) => c.id));
+  // Placement ids are global (saves and scripts name entities by them): unique across
+  // every region and every region state.
+  const placementOwner = new Map<string, string>();
+  for (const r of [...b.regions, ...b.regionStates])
+    for (const p of r.placements) {
+      const prev = placementOwner.get(p.id);
+      if (prev) errors.push(`${r.id}/${p.id}: placement id already used in ${prev}`);
+      else placementOwner.set(p.id, r.id);
+    }
+  for (const st of b.regionStates) {
+    const base = b.regions.find((r) => r.id === st.replaces);
+    if (!base) errors.push(`region state ${st.id}: replaces unknown region '${st.replaces}'`);
+    for (const p of st.placements) {
+      if (p.type === 'creature' && !creatures.has(p.def)) errors.push(`region state ${st.id}/${p.id}: unknown creature '${p.def}'`);
+      if (p.type === 'item') item(p.def, `region state ${st.id}/${p.id}`);
+      p.contents?.forEach((c) => item(c.item, `region state ${st.id}/${p.id}`));
+      if (p.portal && !regionIds.has(p.portal.region)) errors.push(`region state ${st.id}/${p.id}: portal to unknown region`);
+    }
+  }
+  for (const ev of b.events) {
+    if (ev.when.quest && !b.quests.some((q) => q.id === ev.when.quest)) errors.push(`event ${ev.id}: unknown quest '${ev.when.quest}'`);
+    for (const a of ev.actions) {
+      if ('orbit' in a && !shardIds.has(a.orbit)) errors.push(`event ${ev.id}: unknown shard '${a.orbit}'`);
+      if ('collide' in a && !shardIds.has(a.collide)) errors.push(`event ${ev.id}: unknown shard '${a.collide}'`);
+      if ('region' in a && !b.regionStates.some((s) => s.replaces === a.region && s.state === a.state)) errors.push(`event ${ev.id}: no state '${a.state}' for region '${a.region}'`);
+      if ('cutscene' in a && !cutsceneIds.has(a.cutscene)) errors.push(`event ${ev.id}: unknown cutscene '${a.cutscene}'`);
+      if ('message' in a && !b.locale.en?.[a.message]) errors.push(`event ${ev.id}: missing locale ${a.message}`);
+    }
+  }
+  for (const c of b.cutscenes)
+    for (const s of c.shots) {
+      for (const key of [s.text, s.speaker]) if (key && !b.locale.en?.[key]) errors.push(`cutscene ${c.id}: missing locale ${key}`);
+      if (s.sky && !shardIds.has(s.sky.watch)) errors.push(`cutscene ${c.id}: unknown shard '${s.sky.watch}'`);
+      if (s.sky && !b.events.some((e) => e.id === s.sky!.event)) errors.push(`cutscene ${c.id}: unknown event '${s.sky.event}'`);
+    }
   if (!b.locale.en?.['region.' + b.startRegion]) errors.push(`locale en: missing region.${b.startRegion}`);
   // Every item and creature needs an English name.
   const en = b.locale.en ?? {};
@@ -125,6 +162,9 @@ export function buildBundle(root = CONTENT_ROOT): Bundle {
   const regionDir = join(root, 'regions');
   const regions: unknown[] = [];
   const manifests: Record<string, unknown> = {};
+  const regionStates: unknown[] = [];
+  const statesDir = join(regionDir, 'states');
+  for (const f of existsSync(statesDir) ? readdirSync(statesDir).sort() : []) if (f.endsWith('.yaml')) regionStates.push(readYaml(join(statesDir, f)));
   for (const f of readdirSync(regionDir).sort()) {
     if (f.endsWith('.yaml')) regions.push(readYaml(join(regionDir, f)));
     else if (f.endsWith('.manifest.json')) manifests[f] = RegionManifest.parse(JSON.parse(readFileSync(join(regionDir, f), 'utf8')));
@@ -156,14 +196,19 @@ export function buildBundle(root = CONTENT_ROOT): Bundle {
     const r = regionDefs.find((x) => x.id === s.region);
     if (r?.island) s.radius = r.island.radius;
   }
-  let proxies = {};
+  let proxies: Record<string, unknown> = {};
   try {
     proxies = bakeProxies(cosmos.shards, regionDefs);
+    // A shard whose region has another state gets a proxy for it too: `<shard>@<state>`.
+    for (const st of regionStates.map((r) => RegionStateDef.parse(r))) {
+      const shard = cosmos.shards.find((s) => s.region === st.replaces);
+      if (shard) Object.assign(proxies, { [`${shard.id}@${st.state}`]: bakeProxies([shard], [{ ...st, id: st.replaces }])[shard.id] });
+    }
   } catch (err) {
     throw new Error(`Shard proxies: ${(err as Error).message}`);
   }
   const aliases = readYaml(join(root, 'data', 'aliases.yaml'));
-  const draft = { version: 1, hash: '', ...data, regions, manifests, cosmos, proxies, aliases, dialogue, topics, locale, startRegion: 'oljaer' };
+  const draft = { version: 1, hash: '', ...data, regions, regionStates, manifests, cosmos, proxies, aliases, dialogue, topics, locale, startRegion: 'oljaer' };
   const parsed = ContentBundle.safeParse(draft);
   if (!parsed.success) {
     const lines = parsed.error.issues.slice(0, 30).map((i) => `  ${i.path.join('.')}: ${i.message}`);

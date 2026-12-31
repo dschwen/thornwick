@@ -252,6 +252,8 @@ export const BuildingDef = z.object({
   wall: z.number().int().default(0xe2d3b5),
   locked: z.boolean().optional(),
   keyId: z.string().optional(),
+  /** A shell: broken walls, no roof and no door (a city after an impact). */
+  ruined: z.boolean().optional(),
 });
 export type BuildingDef = z.infer<typeof BuildingDef>;
 
@@ -284,6 +286,13 @@ export const IslandDef = z.object({
       }),
     )
     .default([]),
+  /**
+   * Impact craters (DESIGN.md §12.5): a bowl `depth` deep with a thrown-up rim. Town
+   * houses inside are gone and rubble lies all around.
+   */
+  craters: z.array(z.object({ x: z.number(), z: z.number(), r: z.number().positive(), depth: z.number().positive().default(6) })).default([]),
+  /** A ruined town: this share of its houses are broken shells, and rubble fills the streets. */
+  ruin: z.number().min(0).max(1).default(0),
   /** Tree density 0–1. */
   trees: z.number().default(1),
   /** Procedural streets and houses inside the plateau (cities). */
@@ -317,6 +326,70 @@ export const RegionDef = z.object({
   spawn: z.object({ x: z.number(), z: z.number() }),
 });
 export type RegionDef = z.infer<typeof RegionDef>;
+
+/**
+ * Another state of a region (DESIGN.md §12.5): a city after an impact, say. It is a whole
+ * region of its own that takes over the base region's id while the flag
+ * `region_<replaces>` names its `state`. Its placement ids must differ from the base's.
+ */
+export const RegionStateDef = RegionDef.extend({ replaces: z.string(), state: z.string() });
+export type RegionStateDef = z.infer<typeof RegionStateDef>;
+
+/** What a story event does (DESIGN.md §12.5). */
+export const StoryAction = z.union([
+  /** Set a flag; with no value it takes the game minute. */
+  z.object({ flag: z.string(), value: z.union([z.number(), z.string(), z.boolean()]).optional() }),
+  /** An orbit loses its hold: eccentricity grows by `drift`, approaching it over `days`. */
+  z.object({ orbit: z.string(), drift: z.number().positive().max(0.05), days: z.number().positive().default(30) }),
+  /** A shard is driven into another over `hours` and shatters against it. */
+  z.object({ orbit: z.string(), collide: z.string(), hours: z.number().positive().default(6) }),
+  /** A region takes another state (RegionStateDef), or back to its base with `base`. */
+  z.object({ region: z.string(), state: z.string() }),
+  /** Every player watches a cutscene. */
+  z.object({ cutscene: z.string() }),
+  z.object({ message: z.string() }),
+  z.object({ script: z.string() }),
+]);
+export type StoryAction = z.infer<typeof StoryAction>;
+
+/**
+ * A scripted world event (DESIGN.md §12.5): fires once, when its condition first holds,
+ * and stamps the flag `event_<id>` with the game minute. Its actions happen `delay`
+ * minutes later (orbits are computed from that flag on every machine). `start` events
+ * fire at minute 0 and may have a negative delay: the backstory, already under way.
+ */
+export const StoryEventDef = z.object({
+  id,
+  when: z.object({ start: z.boolean().optional(), quest: z.string().optional(), stage: z.number().int().optional(), flag: z.string().optional() }),
+  delay: z.number().default(0),
+  actions: z.array(StoryAction).min(1),
+});
+export type StoryEventDef = z.infer<typeof StoryEventDef>;
+
+/** One shot of a cutscene. */
+export const CutsceneShot = z.object({
+  /** Seconds. */
+  dur: z.number().positive().default(3),
+  /** Caption (locale key), and who says it (locale key) if anyone. */
+  text: z.string().optional(),
+  speaker: z.string().optional(),
+  /** Camera on the current region. */
+  look: z.object({ x: z.number(), z: z.number(), zoom: z.number().default(1), yaw: z.number().optional() }).optional(),
+  /**
+   * The sky as seen from the viewer's shard, through a narrow lens, in time-lapse: game time
+   * runs from `from` to `to` minutes after `event`'s actions (the cosmos is pure, so any
+   * time can be shown) while the camera holds `watch` in view.
+   */
+  sky: z.object({ watch: z.string(), event: z.string(), from: z.number(), to: z.number(), fov: z.number().default(10) }).optional(),
+  shake: z.number().default(0),
+  flash: z.boolean().default(false),
+  fade: z.enum(['in', 'out']).optional(),
+  sound: z.string().optional(),
+});
+export type CutsceneShot = z.infer<typeof CutsceneShot>;
+
+export const CutsceneDef = z.object({ id, shots: z.array(CutsceneShot).min(1), skippable: z.boolean().default(true) });
+export type CutsceneDef = z.infer<typeof CutsceneDef>;
 
 /** Blender region manifest (tools/blender/world_export.py output). */
 export const RegionManifest = z.object({
@@ -364,7 +437,6 @@ export const ShardDef = z.object({
      * `e`, approaching it over `days`. Period and mean motion are untouched, so the
      * shard wanders from its place without drifting away for good.
      */
-    decay: z.object({ since: z.number(), e: z.number().positive().max(0.05), days: z.number().positive().default(30) }).optional(),
   }),
   spin: z.object({
     /** Local solar day in hours. */
@@ -437,6 +509,9 @@ export const ContentBundle = z.object({
   manifests: z.record(z.string(), RegionManifest).default({}),
   cosmos: CosmosDef,
   routes: z.array(RouteDef).default([]),
+  regionStates: z.array(RegionStateDef).default([]),
+  events: z.array(StoryEventDef).default([]),
+  cutscenes: z.array(CutsceneDef).default([]),
   /** Renamed ids: old → new, applied when loading older saves (DESIGN.md §17). */
   aliases: z.object({
     regions: z.record(z.string(), z.string()).default({}),

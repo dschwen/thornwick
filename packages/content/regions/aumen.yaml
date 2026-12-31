@@ -30,7 +30,7 @@ lights:
   - { x: 226.5, z: 350.5 }
 placements:
   # the sky-docks on the southern edge
-  - { id: sky_pier, type: usable, usable: misc, def: pier, x: 224, z: 406.5 }
+  - { id: aumen_pier, type: usable, usable: misc, def: pier, x: 224, z: 406.5 }
   - { id: kestrel, type: usable, usable: sign, def: skyship, x: 225.8, z: 407.6, text: sign.kestrel }
   - { id: dock_sign, type: usable, usable: sign, def: sign, x: 227.5, z: 398.5, text: sign.aumen_docks, blocks: true }
   - { id: odric, type: creature, def: odric, x: 223, z: 401 }

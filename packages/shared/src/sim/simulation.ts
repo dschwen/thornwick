@@ -1,3 +1,4 @@
+import { storySystem } from './story';
 import { weatherAt, type Weather } from '../world/weather';
 import { COMPONENT_NAMES, type Components } from '../components';
 import type { ContentDB } from '../content/db';
@@ -108,7 +109,7 @@ export class Simulation {
 
   constructor(opts: SimOptions) {
     this.db = opts.db;
-    this.cosmos = new Cosmos(opts.db.bundle.cosmos, opts.db.bundle.regions);
+    this.cosmos = new Cosmos(opts.db.bundle.cosmos, opts.db.bundle.regions, opts.db.bundle.events);
     this.scripts = opts.scripts;
     this.seed = opts.seed;
     this.dev = !!opts.dev;
@@ -251,7 +252,7 @@ export class Simulation {
 
   setFlag(name: string, value: FlagValue): void {
     this.flags[name] = value;
-    if (name.startsWith('crystal_') && name.endsWith('_restored')) this.cosmos.syncFlags(this.flags);
+    if ((name.startsWith('crystal_') && name.endsWith('_restored')) || name.startsWith('event_')) this.cosmos.syncFlags(this.flags);
     for (const p of this.players.values()) p.journalDirty = true;
   }
 
@@ -286,7 +287,10 @@ export class Simulation {
     movementSystem(this, sdt, active);
     separationSystem(this, active);
     effectsSystem(this, active);
-    if (this.tick % 20 === 0) questSystem(this);
+    if (this.tick % 20 === 0) {
+      questSystem(this);
+      storySystem(this);
+    }
     this.runTimers();
   }
 

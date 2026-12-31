@@ -402,3 +402,45 @@
     - { hour: 0, place: green, activity: socialize, roam: 14 }
   barks:
     socialize: [bark.lantern.social1, bark.lantern.social2]
+- id: tovin
+  kind: npc
+  model: human
+  color: 0x5a6a8a
+  faction: villager
+  level: 2
+  attrs: { might: 9, finesse: 10, vigor: 9, intellect: 15, spirit: 12, presence: 11 }
+  hp: 12
+  speed: 2.0
+  dialogue: tovin
+  schedule:
+    - { hour: 0, place: camp, activity: idle, roam: 3 }
+  barks:
+    idle: [bark.tovin.idle1]
+- id: refugee
+  kind: npc
+  model: human
+  color: 0x6a5a4a
+  faction: villager
+  level: 1
+  attrs: { might: 10, finesse: 10, vigor: 10, intellect: 10, spirit: 10, presence: 10 }
+  hp: 10
+  speed: 1.6
+  schedule:
+    - { hour: 0, place: camp, activity: idle, roam: 6 }
+  barks:
+    idle: [bark.refugee.idle1, bark.refugee.idle2, bark.refugee.idle3]
+- id: deep_crawler
+  kind: monster
+  model: wolf
+  color: 0x3a3450
+  faction: wild
+  level: 3
+  attrs: { might: 13, finesse: 13, vigor: 13, intellect: 2, spirit: 8, presence: 4 }
+  hp: 18
+  defense: 13
+  speed: 4.2
+  attack: { damage: 1d8, speed: 4, range: 1.4 }
+  xp: 45
+  loot: wolf
+  aggroRadius: 10
+

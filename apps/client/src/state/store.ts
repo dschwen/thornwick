@@ -52,6 +52,8 @@ export const ui = {
   selection: signal<number[]>([]),
   leader: signal<number | null>(null),
 
+  /** A playing cutscene's overlay (captions, fades); set to null to skip it. */
+  cutscene: signal<{ text: string | null; speaker: string | null; black: number; flash: number; skippable: boolean } | null>(null),
   dialogue: signal<Msg<'dialogue'> | null>(null),
   dialogueHistory: signal<{ who: 'npc' | 'pc'; text: string }[]>([]),
   shop: signal<Msg<'shop'> | null>(null),

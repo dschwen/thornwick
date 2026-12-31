@@ -1,5 +1,6 @@
 ui:
   open_coop: Für Koop öffnen
+  skip: Überspringen
   export_party: Export party
   import_party: New game with a party file…
   party_invalid: That is not a party file.
@@ -167,6 +168,8 @@ class:
 region:
   oljaer: Oljaer
   crypt: Das versunkene Hügelgrab
+  aumen_deeps: Die Tiefen unter Aumen
+  aumen_temple: "Der Tempel der Gründer"
   aumen: Aumen
 item:
   gold: Goldkronen
@@ -186,6 +189,7 @@ creature:
   skeleton: Skelett
   hollow_warden: der Hohle Wächter
 msg:
+  aumen_struck: "Aumen wurde getroffen. Der Amboss ist auf die Stadt gestürzt."
   joined: "{creature} schließt sich der Gruppe an."
   party_full: "Die Gruppe ist voll (höchstens sechs)."
   intro: "Du und deine Gefährten erwacht in Oljaer, einem stillen Dorf auf einem kleinen Splitter, der um die Sonne treibt. Es muss einen Weg von diesem Felsen geben. Sprich mit den Leuten über ihre Arbeit und die Neuigkeiten."

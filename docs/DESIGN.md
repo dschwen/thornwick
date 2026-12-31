@@ -463,16 +463,21 @@ orbits are starting to fail. The rubble of three small shards that collided
 (`kind: debris`) now drifts near Oljaer; it is the only exception to the no-collision
 test.
 
-**Orbital decay and repair.** A drained shard's orbit slips: `orbit.decay`
-`{since, e, days}` grows its eccentricity by up to `e`, approaching it with time
-constant `days` from day `since`. Oljaer has +0.012, Aumen +0.003 and Far Lantern +0.01,
-all drained before the game begins. The period is left alone on purpose: changing `a`
-would make neighbours drift apart for good and break the ferry routes. Changing `e`
-widens each shard's yearly loop, so it visibly wanders from its place (Oljaer and
-Aumen's gap moves by tens of metres) while staying in reach. Decay is a pure function
-of content and the clock, so it costs no bandwidth. When a crystal is made whole, the
-replicated flag `crystal_<shard>_restored = <minute>` makes the orbit settle back over
-3 days (`Cosmos.restore`). Each `Simulation` owns its `Cosmos`, so one world's repair
+**Orbital decay and repair.** Orbits change only through **story events** (§12.5),
+never on a timer of their own. A `drift` action `{orbit, drift: e, days}` grows a
+shard's eccentricity by up to `e`, approaching it with time constant `days` from the
+event's moment. The backstory drifts are start events dated before the game begins:
+Oljaer +0.012, Aumen +0.003 and Far Lantern +0.01. The period is left alone on
+purpose: changing `a` would make neighbours drift apart for good and break the ferry
+routes. Changing `e` widens each shard's yearly loop, so it visibly wanders from its
+place (Oljaer and Aumen's gap moves by tens of metres) while staying in reach. A
+`collide` action `{orbit, collide: target, hours}` drives a shard into another one:
+it falls from its orbit onto the contact point on the side it came from (u² easing
+over `hours`), then shatters into a tumbling debris field and a dust cloud. Every
+orbit is a pure function of content, the clock and the event flags, so the sky costs
+no bandwidth. When a crystal is made whole, the replicated flag
+`crystal_<shard>_restored = <minute>` makes its drifts settle back over 3 days
+(`Cosmos.restore`). Each `Simulation` owns its `Cosmos`, so one world's repair
 never moves another world's sky, and clients apply the same flags from the journal.
 
 ## 9. Navigation & movement
@@ -786,6 +791,72 @@ crystals. Every drained crystal is restored and the orbits settle (§8.7).
 *Next:* more shards between Aumen and Far Lantern with their own witness legs, and
 optional endings: confront Sefa instead, or let her finish.
 
+**The fall of Aumen (`q_ruin`, "The Bound Rock").** Finding Sefa at her father's bedside
+(`q_shadow` 80) is the moment her draining costs a city. The Anvil, a dead rock held by
+the same old ward, slips its hold and falls into Aumen's east quarter over eight hours.
+The player watches it from wherever they stand, in the cutscene `anvil_falls` (§12.5).
+Aumen becomes a ruin: a crater, burnt-out shells, rubble in the streets, and the
+survivors camped at the docks, where the ferries still land and Saffa still has her
+heartsease, so the finale stays reachable. Tovin, the city archivist, is writing down
+who got out. At the bottom of the crater the impact has opened **the Deeps**,
+wizard-cut tunnels a century old, and below them **the Founders' Temple** in the belly
+of the shard. There the Concord's tablet says what the binding was: every heart-stone
+holds every other, and *what is drawn from one is drawn from all*. The thief is pulling
+down the whole sky, not just one shard.
+
+### 12.5 Story events, cutscenes and region states
+
+Spectacle in the world is scripted from the story, not simulated. Three kinds of content
+work together:
+
+- **Story events** (`data/events.yaml`): `{id, when, delay, actions}`. `when` is
+  `{start: true}`, `{quest, stage}` and/or `{flag}`. An event fires once, the first time
+  its condition holds, and stamps the replicated flag `event_<id>` with the game minute
+  (start events use 0). Its actions follow `delay` minutes later:
+  - `orbit … drift` and `orbit … collide`: computed by every `Cosmos` from the flag
+    (§8.7), so host and clients agree without extra messages;
+  - `region … state`: puts a region into another state (below);
+  - `flag`, `message`, `script`;
+  - `cutscene`: sends `{t: 'cutscene', id}` to every player.
+
+  The host stamps `event_<id>_done` once the actions have run, so a save never runs
+  them twice. Events chain through their flags: `aumen_struck` waits on
+  `event_anvil_loosed`.
+- **Cutscenes** (`data/cutscenes.yaml`): a list of shots, each `{dur, text, speaker,
+  look, sky, shake, flash, fade, sound}`. A `look` shot moves the tactical camera. A
+  `sky` shot `{watch, event, from, to, fov}` stands the camera at the rim of the
+  viewer's own shard, turns it to the watched shard through a narrow lens (widened to
+  frame the shard and its surroundings), and time-lapses the cosmos from `from` to `to`
+  minutes after the event's actions began. The client keeps that virtual time apart
+  from the world clock, so the impact plays the same in every viewer's sky and the
+  real world isn't skipped ahead. The overlay has letterbox bars, captions, fades, a
+  flash and a Skip button (Esc/Space). The world pauses while a solo player watches;
+  in co-op it runs on. Cutscenes play on the wall clock, so a slow frame never
+  stretches one.
+- **Region states** (`regions/states/<region>.<state>.yaml`): a whole region
+  definition with `replaces` and `state`. While the flag `region_<id>` names the
+  state, it takes over the region's id, so portals, saves and ferry routes still
+  resolve. `setRegionState`:
+  1. rebuilds the static world from the state's definition (seed and generation as
+     ever, so every client builds the same terrain, verified by hash);
+  2. destroys the old state's unowned entities and places the new state's content;
+  3. moves any party caught there to the state's spawn.
+
+  Clients rebuild the region when the flag changes, after any cutscene. The sky swaps
+  the shard's proxy for the baked `<shard>@<state>` proxy once the impact has
+  happened. On load, `rebuildRegionStates` builds each region in the state its flag
+  names before entities are restored.
+
+  Islands gained two fields for this:
+  - `craters [{x, z, r, depth}]`: a bowl with a thrown-up rim, no houses inside;
+  - `ruin`: the share of town houses left as roofless, soot-dark shells.
+
+  The ruin roll is a hash of the lot, not the town's random stream, so the intact
+  town is bit-identical and survivors stand where they stood.
+
+Placement ids are global (saves and scripts name entities by them), so the content
+build rejects an id used twice across all regions and states.
+
 ## 13. Blender asset pipeline
 
 ### 13.1 Conventions
@@ -1061,5 +1132,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Baked proxies, one draw per shard, lit by the shard's own sun | Distant shards are cheap, and their day and night match the cosmos rather than the viewer's |
 | 2026-12-31 | Voyage swaps scenes at a frame switch in mid-flight | The path is continuous in inertial space; the destination streams in while it is still a speck |
 | 2026-12-31 | Orbital decay grows eccentricity, never the period | Drained shards visibly wander yet stay reachable; a period change would drift neighbours apart and strand ferry routes |
+| 2026-12-31 | Orbital changes and city ruins are story events, not simulation | Collisions are the plot's biggest beats: scripting them makes them land on cue, replicate as flags, and stay deterministic |
+| 2026-12-31 | Region states replace a region under its own id | Portals, saves, routes and scripts keep working; the static world is rebuilt from seed and verified by hash like any other |
 | 2026-12-31 | One Cosmos per Simulation, driven by replicated flags | Crystal repair is world state: one server's worlds don't share a sky, and clients agree via the journal |
 | 2026-12-31 | Open to co-op by uploading the save | Reuses save/load and token identities; no live migration protocol is needed, and the server validates the save before it becomes a world |

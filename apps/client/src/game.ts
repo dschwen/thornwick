@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { buildRegion, PROTOCOL_VERSION, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
+import { activeRegionDef, buildRegion, PROTOCOL_VERSION, type CutsceneShot, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
 import { audio } from './audio/audio';
 import { bundle, db } from './content';
 import { itemName, locale, t, tl } from './i18n';
@@ -15,6 +15,7 @@ import { raycastTerrain, TerrainView } from './render/terrain';
 import { makeGrass, type GrassField } from './render/grass';
 import { Rain } from './render/weather';
 import { InteriorProbe } from './render/probe';
+import { CutscenePlayer } from './cutscene';
 import { ShardSky } from './render/sky';
 import { VoyageFlight } from './render/voyage';
 import { writeSave } from './saves';
@@ -38,6 +39,9 @@ const FOG_CELL = 8;
  * the party is in, turns events into feedback (log, numbers, bubbles, sound) and
  * exposes helpers the controller and UI use to issue commands.
  */
+/** The tactical camera's field of view (degrees); cutscenes narrow it and put it back. */
+const BASE_FOV = 40;
+
 export class Game {
   readonly cw = new ClientWorld();
   readonly regions = new Map<string, StaticWorld>();
@@ -52,6 +56,11 @@ export class Game {
   /** The other shards across the sky. */
   private shardSky: ShardSky | null = null;
   private probe: InteriorProbe | null = null;
+  /** Replicated flags as of the last journal (region states, story events). */
+  private flags: Record<string, unknown> = {};
+  private cutscene: CutscenePlayer | null = null;
+  /** A region whose state changed under us: rebuilt when the cutscene ends. */
+  private rebuildRegion: string | null = null;
   /** A skyship crossing in progress (render/voyage.ts) and the destination being prepared for it. */
   private voyage: { flight: VoyageFlight; to: string; from: string; prepared: { world: StaticWorld; terrain: TerrainView; props: Props; grass: GrassField } | null; swapped: boolean; leftOrigin: boolean } | null = null;
   private readonly hiddenShards = new Set<string>();
@@ -142,9 +151,22 @@ export class Game {
       case 'journal': {
         const before = new Map(ui.journal.value.quests.map((q) => [q.id, q.stage]));
         ui.journal.value = m;
-        db.cosmos.syncFlags(m.flags);
+        this.applyFlags(m.flags);
         crystals.restored = Object.keys(m.flags).some((k) => k.startsWith('crystal_') && k.endsWith('_restored'));
         if (m.quests.some((q) => before.get(q.id) !== q.stage) && before.size) audio.play('quest');
+        return;
+      }
+      case 'cutscene': {
+        const def = bundle.cutscenes.find((c) => c.id === m.id);
+        if (!def) return;
+        this.cutscene = new CutscenePlayer(def, (event) => {
+          const v = this.flags[`event_${event}`];
+          const ev = bundle.events.find((e) => e.id === event);
+          return typeof v === 'number' && ev ? v + ev.delay : null;
+        });
+        ui.cutscene.value = { text: null, speaker: null, black: 1, flash: 0, skippable: def.skippable };
+        // Solo: the world waits while you watch.
+        if (ui.mode.value === 'local') this.send({ t: 'pause', paused: true });
         return;
       }
       case 'opened':
@@ -186,6 +208,34 @@ export class Game {
     ui.loadingText.value = t('ui.building_world');
     // Static worlds are rebuilt locally from seed + content, on first visit (region()).
     this.regions.clear();
+    this.flags = {};
+    for (const [r, s] of Object.entries(m.regionStates ?? {})) this.flags[`region_${r}`] = s;
+  }
+
+  /**
+   * New replicated flags: the cosmos follows story events and restored crystals, and a
+   * region that changed state is rebuilt (after any cutscene) from its new definition.
+   */
+  private applyFlags(flags: Record<string, unknown>): void {
+    const changed = new Set<string>();
+    for (const k of new Set([...Object.keys(flags), ...Object.keys(this.flags)]))
+      if (k.startsWith('region_') && flags[k] !== this.flags[k]) changed.add(k.slice(7));
+    this.flags = { ...flags };
+    db.cosmos.syncFlags(flags);
+    const states: Record<string, string> = {};
+    for (const [k, v] of Object.entries(flags)) if (k.startsWith('region_') && typeof v === 'string') states[k.slice(7)] = v;
+    if (this.shardSky) this.shardSky.states = states;
+    for (const id of changed) {
+      this.regions.delete(id);
+      if (this.scene && this.world.region === id) this.rebuildRegion = id;
+    }
+    if (this.rebuildRegion && !this.cutscene) this.finishRebuild();
+  }
+
+  private finishRebuild(): void {
+    const id = this.rebuildRegion;
+    this.rebuildRegion = null;
+    if (id && this.scene && this.world.region === id && !this.voyage) this.setRegion(id);
   }
 
   /**
@@ -196,10 +246,12 @@ export class Game {
   region(id: string): StaticWorld {
     let w = this.regions.get(id);
     if (w) return w;
-    const def = db.regions.get(id);
+    const def = activeRegionDef(db, id, this.flags);
     if (!def) throw new Error(`Unknown region ${id}`);
     w = buildRegion(def, this.seed, bundle.manifests);
-    const expect = this.welcome?.regionHashes[id];
+    // The welcome's hashes hold for the states regions were in then.
+    const sameState = (this.welcome?.regionStates?.[id] ?? undefined) === (typeof this.flags[`region_${id}`] === 'string' ? this.flags[`region_${id}`] : undefined);
+    const expect = sameState ? this.welcome?.regionHashes[id] : undefined;
     if (expect && expect !== w.hash) ui.error.value = `Region ${id} mismatch (${w.hash} vs ${expect})`;
     this.regions.set(id, w);
     return w;
@@ -713,11 +765,63 @@ export class Game {
     this.engine.interior = this.probe.update(this.engine.renderer, b ? { ...b, y: this.world.terrain.heightAt(b.x, b.z) } : null, hour, dt);
   }
 
-  private updateSky(minutes: number, dt: number): void {
+  /** Advance the cutscene, if one is playing, and show its captions, fades and sounds. */
+  private cutsceneFrame(dt: number): ReturnType<CutscenePlayer['update']> {
+    const cs = this.cutscene;
+    if (!cs) return null;
+    if (ui.cutscene.value === null) cs.skip();
+    const f = cs.update(dt);
+    if (!f) {
+      this.endCutscene();
+      return null;
+    }
+    if (cs.justStarted(dt) && f.shot.sound) audio.play(f.shot.sound);
+    ui.cutscene.value = { text: f.shot.text ?? null, speaker: f.shot.speaker ?? null, black: f.black, flash: f.flash, skippable: cs.def.skippable };
+    return f;
+  }
+
+  private endCutscene(): void {
+    this.cutscene = null;
+    ui.cutscene.value = null;
+    const cam = this.engine.camera;
+    cam.fov = BASE_FOV;
+    cam.updateProjectionMatrix();
+    if (ui.mode.value === 'local') this.send({ t: 'pause', paused: false });
+    if (this.rebuildRegion) this.finishRebuild();
+  }
+
+  /**
+   * A cutscene's sky shot: from the rim of the shard you stand on, turned towards the
+   * watched shard, through a narrow lens, shaking on impact.
+   */
+  private aimSkyShot(shard: string, minutes: number, centre: THREE.Vector3, shot: CutsceneShot, u: number): void {
+    const sky = shot.sky!;
+    const rel = db.cosmos.sky(shard, minutes).find((s) => s.id === sky.watch);
+    if (!rel) return;
+    const cam = this.engine.camera;
+    const h = Math.hypot(rel.pos[0], rel.pos[2]) || 1;
+    // Just past the rim and above it, so our own hills don't block a low shard.
+    const rim = (db.cosmos.shards.get(shard)?.radius ?? 60) * 1.08;
+    const x = centre.x + (rel.pos[0] / h) * rim;
+    const z = centre.z + (rel.pos[2] / h) * rim;
+    cam.position.set(x, 45, z);
+    cam.lookAt(centre.x + rel.pos[0], centre.y + rel.pos[1], centre.z + rel.pos[2]);
+    const shake = shot.shake * Math.max(0, 1 - u * 1.5);
+    if (shake > 0) cam.rotateZ((Math.random() - 0.5) * 0.02 * shake), cam.rotateX((Math.random() - 0.5) * 0.015 * shake);
+    // The lens is as narrow as the content asks, but wide enough to frame the watched
+    // shard with room around it (for what is falling towards it).
+    const d = Math.hypot(rel.pos[0], rel.pos[1], rel.pos[2]);
+    const r = db.cosmos.sizeOf(sky.watch);
+    cam.fov = Math.min(60, Math.max(sky.fov, (2 * Math.atan((r * 2.6) / Math.max(1, d)) * 180) / Math.PI));
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+  }
+
+  private updateSky(minutes: number, dt: number, shot?: { shot: CutsceneShot; u: number }): void {
     const cosmos = db.cosmos;
     const region = this.frameRegion;
     const shard = cosmos.shardOf(region);
-    const indoor = !this.voyage && this.world.def.kind === 'dungeon';
+    const indoor = !this.voyage && !shot && this.world.def.kind === 'dungeon';
     if (!shard || indoor) {
       this.engine.setSky(null, dt);
       if (this.shardSky) this.shardSky.group.visible = false;
@@ -733,6 +837,7 @@ export class Game {
       if (shown) this.hiddenShards.add(shown);
       const size = db.regions.get(region)!.size;
       this.shardSky.group.visible = true;
+      if (shot) this.aimSkyShot(shard, minutes, this.tmpCentre.set(size / 2, 0, size / 2), shot.shot, shot.u);
       this.shardSky.update(shard, minutes, this.tmpCentre.set(size / 2, 0, size / 2), this.engine.camera, this.engine.sky.horizon, this.hiddenShards);
     }
     if (this.voyage) this.publishClock(minutes);
@@ -816,13 +921,23 @@ export class Game {
   };
 
   private frameBody(now: number): void {
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    // Cutscenes run on the wall clock: a slow frame must not stretch the scene.
+    const wall = Math.min(1, (now - this.last) / 1000);
+    const dt = Math.min(0.1, wall);
     this.last = now;
     const tick = this.cw.renderTick(now);
     let minutes = this.cw.minutes;
+    const frame = this.cutsceneFrame(wall);
+    const skyShot = frame?.shot.sky && frame.skyMinutes !== null ? { shot: frame.shot, minutes: frame.skyMinutes, u: frame.u } : null;
     if (this.voyage) minutes = this.updateVoyage(dt);
-    else {
-      this.controller.update(dt);
+    else if (skyShot) {
+      // The cutscene holds the camera: see updateSky.
+    } else {
+      if (frame?.shot.look && frame.u < 0.05) {
+        this.cam.jumpTo(frame.shot.look.x, frame.shot.look.z);
+        this.cam.zoom(frame.shot.look.zoom);
+      }
+      this.controller.update(frame ? 0 : dt);
       // Dialogue close-up: frame the speaker and the party leader, focus the lens on them.
       const talk = ui.dialogue.value;
       const npc = talk ? this.cw.get(talk.npc) : undefined;
@@ -839,7 +954,7 @@ export class Game {
     }
     const weather = weatherAt(this.seed, minutes, this.world.def.kind !== 'dungeon');
     this.engine.setWeather(weather, dt);
-    this.updateSky(minutes, dt);
+    this.updateSky(skyShot ? skyShot.minutes : minutes, dt, skyShot ?? undefined);
     this.updateProbe(minutes, dt);
     this.rain?.update(dt, this.cam.focus, this.engine.weather, Game.RAIN_DENSITY[this.engine.quality]);
     if (ui.weather.value !== weather.kind) ui.weather.value = weather.kind;

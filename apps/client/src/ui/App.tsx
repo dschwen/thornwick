@@ -3,6 +3,7 @@ import { game, quitToMenu } from '../session';
 import { isOpen, ui } from '../state/store';
 import { Abilities } from './Abilities';
 import { Console } from './Console';
+import { Cutscene } from './Cutscene';
 import { Dialogue } from './Dialogue';
 import { Editor } from './Editor';
 import { GameMenu } from './GameMenu';
@@ -29,6 +30,7 @@ export function App() {
       </div>
     );
   if (!game.value) return null;
+  if (ui.cutscene.value) return <div class="hud"><Cutscene /></div>;
   return (
     <div class="hud">
       <HudTop />

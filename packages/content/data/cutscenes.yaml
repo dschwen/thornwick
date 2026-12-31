@@ -1,0 +1,9 @@
+# Cutscenes (DESIGN.md §12.5), played by every player when a story event names them.
+# `sky` shots show the cosmos through a narrow lens from the viewer's shard, in time-lapse:
+# game time runs from `from` to `to` minutes after the event's actions began.
+- id: anvil_falls
+  shots:
+    - { dur: 4, fade: in, text: cut.anvil.1, sky: { watch: the_anvil, event: anvil_loosed, from: 0, to: 240, fov: 9 } }
+    - { dur: 5, text: cut.anvil.2, sky: { watch: aumen, event: anvil_loosed, from: 240, to: 476, fov: 7 } }
+    - { dur: 3, text: cut.anvil.3, flash: true, shake: 1, sound: impact, sky: { watch: aumen, event: anvil_loosed, from: 476, to: 486, fov: 6 } }
+    - { dur: 5, text: cut.anvil.4, fade: out, sky: { watch: aumen, event: anvil_loosed, from: 486, to: 700, fov: 8 } }

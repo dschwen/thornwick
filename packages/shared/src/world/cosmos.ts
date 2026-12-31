@@ -1,4 +1,4 @@
-import type { CosmosDef, RegionDef, ShardDef } from '../content/schema';
+import type { CosmosDef, RegionDef, ShardDef, StoryEventDef } from '../content/schema';
 
 /**
  * The shattered world (DESIGN.md §8.7): shards orbit a small central sun on
@@ -82,8 +82,13 @@ interface Precomputed {
   W: V3;
   dayMinutes: number;
   phase: number;
-  /** Orbital decay: start (minutes), eccentricity gained, time constant (minutes). */
-  decay: { since: number; e: number; tau: number } | null;
+  /**
+   * Scripted orbital decay (story events, DESIGN.md §12.5): each drift starts when its
+   * event's actions do (`start`, minutes; null = not yet) and adds up to `e`.
+   */
+  drifts: { event: string; delay: number; e: number; tau: number; start: number | null }[];
+  /** Scripted collision: driven into `target` from `start` over `dur` minutes, then shattered. */
+  impact: { event: string; delay: number; target: string; dur: number; start: number | null; dir: V3 | null } | null;
   /** When the shard's crystal was made whole again (minutes); the orbit settles back after. */
   restored: number | null;
 }
@@ -120,7 +125,9 @@ export class Cosmos {
   private readonly pre = new Map<string, Precomputed>();
   private readonly regionShard = new Map<string, string>();
 
-  constructor(readonly def: CosmosDef, regions: Iterable<RegionDef> = []) {
+  private readonly sizes = new Map<string, number>();
+
+  constructor(readonly def: CosmosDef, regions: Iterable<RegionDef> = [], events: readonly StoryEventDef[] = []) {
     const yearMin = def.sun.year * MIN_PER_DAY;
     this.mu = (4 * Math.PI * Math.PI * def.sun.orbit ** 3) / (yearMin * yearMin);
     for (const s of def.shards) {
@@ -128,7 +135,23 @@ export class Cosmos {
       if (s.region) this.regionShard.set(s.region, s.id);
       this.pre.set(s.id, this.precompute(s));
     }
-    for (const r of regions) if (r.shard) this.regionShard.set(r.id, r.shard);
+    for (const r of regions) {
+      if (r.shard) this.regionShard.set(r.id, r.shard);
+      // A shard's size is its island's, where it has one (the outdoor region on it).
+      if (r.shard && r.island && r.kind !== 'dungeon') this.sizes.set(r.shard, Math.max(this.sizes.get(r.shard) ?? 0, r.island.radius));
+    }
+    for (const ev of events) {
+      if (ev.when.start) this.startEvents.add(ev.id);
+      for (const a of ev.actions) {
+        if (!('orbit' in a)) continue;
+        const p = this.pre.get(a.orbit);
+        if (!p) continue;
+        // Backstory events are under way from the start, whatever the flags say.
+        const start = ev.when.start ? ev.delay : null;
+        if ('drift' in a) p.drifts.push({ event: ev.id, delay: ev.delay, e: a.drift, tau: a.days * MIN_PER_DAY, start });
+        else p.impact = { event: ev.id, delay: ev.delay, target: a.collide, dur: a.hours * 60, start, dir: null };
+      }
+    }
   }
 
   private precompute(s: ShardDef): Precomputed {
@@ -173,7 +196,8 @@ export class Cosmos {
       dayMinutes,
       phase: s.spin.phase,
       restored: null,
-      decay: s.orbit.decay ? { since: s.orbit.decay.since * MIN_PER_DAY, e: s.orbit.decay.e, tau: s.orbit.decay.days * MIN_PER_DAY } : null,
+      drifts: [],
+      impact: null,
     };
     // Spinning by +δ about the axis moves the local hour forward by δ·12/π.
     const raw = this.hourAt(p, 0);
@@ -202,13 +226,42 @@ export class Cosmos {
     return this.posOf(this.get(id), t);
   }
 
-  /** Eccentricity at time t: the element plus whatever a drained crystal has let slip. */
+  /** Eccentricity at time t: the element plus whatever scripted drifts have let slip. */
   private eccAt(p: Precomputed, t: number): number {
-    const d = p.decay;
-    if (!d || t <= d.since) return p.e;
-    const slip = (u: number): number => d.e * (1 - Math.exp(-(u - d.since) / d.tau));
+    const slip = (u: number): number => {
+      let s = 0;
+      for (const d of p.drifts) if (d.start !== null && u > d.start) s += d.e * (1 - Math.exp(-(u - d.start) / d.tau));
+      return s;
+    };
     if (p.restored === null || t <= p.restored) return p.e + slip(t);
     return p.e + slip(p.restored) * Math.exp(-(t - p.restored) / RESTORE_TAU);
+  }
+
+  /** Whether story events move this shard (drift or collision): its orbit is not a plain ellipse. */
+  scripted(id: string): boolean {
+    const p = this.get(id);
+    return p.drifts.length > 0 || p.impact !== null;
+  }
+
+  /**
+   * A shard on a collision course: 0 → 1 as it closes on `target`, ≥ 1 once it has
+   * shattered against it (`at` is the moment of impact). Null when none is under way.
+   */
+  /** A shard's radius in metres: its island's, else its own `radius`. */
+  sizeOf(id: string): number {
+    return this.sizes.get(id) ?? this.shards.get(id)?.radius ?? 40;
+  }
+
+  impactOf(id: string, t: number): { target: string; u: number; at: number } | null {
+    const im = this.get(id).impact;
+    if (!im || im.start === null || t < im.start) return null;
+    return { target: im.target, u: (t - im.start) / im.dur, at: im.start + im.dur };
+  }
+
+  /** Shattered by an impact before time t. */
+  gone(id: string, t: number): boolean {
+    const im = this.impactOf(id, t);
+    return !!im && im.u >= 1;
   }
 
   /**
@@ -221,21 +274,56 @@ export class Cosmos {
     if (p) p.restored = at;
   }
 
-  /** Apply every `crystal_<shard>_restored` flag. */
+  /**
+   * Apply the replicated flags: `crystal_<shard>_restored` and the story events'
+   * `event_<id>` stamps (DESIGN.md §12.5). Pure function of the flags, so every machine
+   * computes the same sky.
+   */
   syncFlags(flags: Record<string, unknown>): void {
-    for (const id of this.pre.keys()) {
+    const startOf = (event: string, delay: number): number | null => {
+      const v = flags[`event_${event}`];
+      return typeof v === 'number' ? v + delay : null;
+    };
+    for (const [id, p] of this.pre) {
       const v = flags[`crystal_${id}_restored`];
       this.restore(id, typeof v === 'number' ? v : null);
+      const backstory = (event: string): boolean => this.startEvents.has(event);
+      for (const d of p.drifts) d.start = backstory(d.event) ? d.delay : startOf(d.event, d.delay);
+      if (p.impact) {
+        const s = backstory(p.impact.event) ? p.impact.delay : startOf(p.impact.event, p.impact.delay);
+        if (s !== p.impact.start) p.impact.dir = null;
+        p.impact.start = s;
+      }
     }
   }
 
-  /** How far a shard's orbit has slipped, 0 (held) … 1 (as far as it will go). */
+  /** Events that fire at the start (backstory): they need no flag. */
+  private readonly startEvents = new Set<string>();
+
+  /** How far a shard's orbit has slipped, 0 (held) … 1 (as far as its drifts go). */
   decayOf(id: string, t: number): number {
     const p = this.get(id);
-    return p.decay ? (this.eccAt(p, t) - p.e) / p.decay.e : 0;
+    const total = p.drifts.reduce((s, d) => s + d.e, 0);
+    return total > 0 ? (this.eccAt(p, t) - p.e) / total : 0;
   }
 
   private posOf(p: Precomputed, t: number): V3 {
+    const im = p.impact;
+    if (im && im.start !== null && t >= im.start) {
+      const target = this.get(im.target);
+      if (!im.dir) im.dir = norm(sub(this.keplerOf(p, im.start), this.posOf(target, im.start)));
+      // Contact point on the side it came from: the two rims meet, a little overlapped.
+      const reach = (this.sizeOf(p.def.id) + this.sizeOf(target.def.id)) * 0.8;
+      const contact = add(this.posOf(target, t), scale(im.dir, reach));
+      const u = Math.min(1, (t - im.start) / im.dur);
+      // Accelerating fall onto the target (u²), then held there in pieces.
+      const k = u * u;
+      return add(scale(this.keplerOf(p, t), 1 - k), scale(contact, k));
+    }
+    return this.keplerOf(p, t);
+  }
+
+  private keplerOf(p: Precomputed, t: number): V3 {
     const e = this.eccAt(p, t);
     const E = eccentricAnomaly(p.m0 + p.n * t, e);
     const x = p.a * (Math.cos(E) - e);
