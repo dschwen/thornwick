@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, float, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, time, uniform, vec2, vec3 } from 'three/tsl';
-import { fbm2, hash2i, smoothstep, type StaticWorld } from '@world/shared';
+import { fbm2, groundWeights, hash2i, pathSegments, type Segment, type StaticWorld } from '@world/shared';
 
 export const CHUNK_SIZE = 64;
 
@@ -13,24 +13,8 @@ const SNOW = new THREE.Color(0xe8edf2);
 const STONE_A = new THREE.Color(0x4a4640);
 const STONE_B = new THREE.Color(0x5e5850);
 
-/** Distance from p to segment ab. */
-function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
-  const dx = bx - ax;
-  const dz = bz - az;
-  const l2 = dx * dx + dz * dz || 1;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
-  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
-}
-
-/** Dirt paths from every building door to the village well (or region centre). */
-function pathSegments(world: StaticWorld): [number, number, number, number][] {
-  const hub = world.sites.find((s) => s.id === 'well') ?? { x: world.terrain.size / 2, z: world.terrain.size / 2 };
-  return world.buildings.map((b) => [b.outside.x, b.outside.z, hub.x, hub.z]);
-}
-
 /** Per-vertex ground colour; also used by grass to decide where it grows. */
-export function groundInfo(world: StaticWorld, x: number, z: number, segs = pathSegments(world)): { color: THREE.Color; grass: number } {
-  const { terrain } = world;
+export function groundInfo(world: StaticWorld, x: number, z: number, segs: Segment[] = pathSegments(world)): { color: THREE.Color; grass: number } {
   const out = new THREE.Color();
   if (world.def.kind === 'dungeon') {
     const cell = world.def.cell;
@@ -42,27 +26,21 @@ export function groundInfo(world: StaticWorld, x: number, z: number, segs = path
     out.multiplyScalar(seam);
     return { color: out, grass: 0 };
   }
-  const h = terrain.vertex(x, z);
-  const [, ny] = terrain.normalAt(x, z);
+  // Layer weights: painted splat map from the manifest, else procedural rules.
+  const w = groundWeights(world, x, z, segs);
   const variation = fbm2(x * 0.08, z * 0.08, 991, 3);
   out.copy(GRASS_A).lerp(GRASS_B, variation);
-  let path = 0;
-  for (const s of segs) path = Math.max(path, 1 - smoothstep(0.8, 2.0, segDist(x, z, s[0], s[1], s[2], s[3])));
-  const hub = world.sites.find((s) => s.id === 'well');
-  if (hub) path = Math.max(path, 1 - smoothstep(4, 8, Math.hypot(x - hub.x, z - hub.z)));
-  out.lerp(DIRT, path * (0.75 + 0.25 * variation));
-  const sand = 1 - smoothstep(terrain.waterLevel + 0.2, terrain.waterLevel + 1.4, h);
-  out.lerp(SAND, sand);
-  const rock = smoothstep(0.86, 0.7, ny);
-  out.lerp(ROCK, rock);
-  const snow = smoothstep(22, 27, h) * smoothstep(0.7, 0.85, ny);
-  out.lerp(SNOW, snow);
-  return { color: out, grass: Math.max(0, 1 - path * 1.5 - sand * 2 - rock * 2 - snow * 2) };
+  out.lerp(DIRT, w.path * (0.75 + 0.25 * variation));
+  out.lerp(SAND, w.sand);
+  out.lerp(ROCK, w.rock);
+  out.lerp(SNOW, w.snow);
+  return { color: out, grass: Math.max(0, 1 - w.path * 1.5 - w.sand * 2 - w.rock * 2 - w.snow * 2) };
 }
 
 /**
  * Terrain as 64 m chunk meshes (the unit of culling). Base colour is baked per
- * vertex (grass/dirt/sand/rock/snow splat); a TSL noise layer adds close-up detail.
+ * vertex from the ground layers (grass base + dirt/sand/rock/snow weights, painted
+ * or procedural — @world/shared ground.ts); a TSL noise layer adds close-up detail.
  */
 export function buildTerrain(world: StaticWorld): THREE.Group {
   const { terrain } = world;

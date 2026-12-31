@@ -3,7 +3,8 @@ Headless test of world_export.py (run inside the blender service):
 
   blender -b --factory-startup --python-exit-code 1 -P tools/blender/test_addon.py -- IN.manifest.json OUT.manifest.json
 
-Imports a manifest, adds one set-piece model and one nav block, and exports again.
+Imports a manifest, adds one set-piece model and one nav block, paints a dirt
+clearing on the splat layer, and exports again.
 tools/pipeline/verify-manifest.ts then checks the round trip from the Node side.
 """
 import json
@@ -40,6 +41,16 @@ block.scale = (2.0, 1.0, 1.0)
 for c in block.users_collection:
     c.objects.unlink(block)
 world_export.collection("NavBlocks").objects.link(block)
+
+# Paint a dirt clearing (R = path layer) around (100, 100) on the splat layer.
+terrain = world_export.objects_in("Terrain")[0]
+splat = terrain.data.color_attributes.get(world_export.SPLAT)
+assert splat is not None, "splat layer not imported"
+for v in terrain.data.vertices:
+    if (v.co.x - 100) ** 2 + (v.co.y + 100) ** 2 <= 9:
+        c = list(splat.data[v.index].color)
+        c[0] = 1.0
+        splat.data[v.index].color = c
 
 size = ctx.scene.thornwick_size
 props, blocks, models, misses = world_export.export_manifest(ctx, dst, assets, size, 0.0)

@@ -37,4 +37,16 @@ if (!m || Math.abs(m.x - 130) > 1e-3 || Math.abs(m.z - 120) > 1e-3) fail(`statue
 const blk = out.navBlocks[0];
 if (!blk || Math.abs(blk.x - 134) > 1e-3 || Math.abs(blk.z - 120) > 1e-3 || Math.abs(blk.hx - 1) > 1e-3) fail(`nav block wrong: ${JSON.stringify(out.navBlocks)}`);
 if (wb.nav.staticWalkable(134.2, 120.2)) fail('nav block not applied');
-console.log(`[verify-manifest] OK: ${out.props.length} props, max height diff ${maxDiff.toExponential(2)}, model + nav block round-tripped`);
+// Splat: unchanged everywhere (±1 byte) except the dirt clearing painted at (100, 100).
+if (!wo.splat || !wb.splat) fail('splat layer missing');
+const res = out.size + 1;
+let splatDiff = 0;
+for (let z = 0; z < res; z++)
+  for (let x = 0; x < res; x++) {
+    const i = (z * res + x) * 4;
+    const painted = (x - 100) ** 2 + (z - 100) ** 2 <= 9;
+    if (painted && wb.splat![i]! !== 255) fail(`painted texel ${x},${z} has path ${wb.splat![i]}`);
+    for (let k = painted ? 1 : 0; k < 4; k++) splatDiff = Math.max(splatDiff, Math.abs(wo.splat![i + k]! - wb.splat![i + k]!));
+  }
+if (splatDiff > 1) fail(`splat changed by up to ${splatDiff}/255 outside the painted clearing`);
+console.log(`[verify-manifest] OK: ${out.props.length} props, max height diff ${maxDiff.toExponential(2)}, splat diff ${splatDiff}/255, model + nav block + painted clearing round-tripped`);

@@ -1,7 +1,7 @@
 /**
  * Bake a procedural region into a Blender-ready manifest (DESIGN.md §13.3).
  *
- *   npm run export-region -- valley [--seed 1337] [--out path]
+ *   npm run export-region -- valley [--seed 1337] [--out path] [--no-splat]
  *
  * The output (default packages/content/regions/<id>.manifest.json) can be imported
  * into Blender with tools/blender/world_export.py ("Import Region Manifest"), edited,
@@ -32,6 +32,7 @@ if (def.generator !== 'valley') {
 }
 const world = buildRegion(def, seed, bundle.manifests);
 const out = opt('out') ?? join(CONTENT_ROOT, 'regions', `${id}.manifest.json`);
-const manifest = bakeManifest(world);
+// Include the procedural ground layers as a splat map, ready for painting in Blender.
+const manifest = bakeManifest(world, { splat: !args.includes('--no-splat') });
 writeFileSync(out, JSON.stringify(manifest));
-console.log(`[export-region] ${id} (seed ${seed}) → ${out}: ${manifest.size} m, ${manifest.props.length} props, world hash ${world.hash}`);
+console.log(`[export-region] ${id} (seed ${seed}) → ${out}: ${manifest.size} m, ${manifest.props.length} props${manifest.splat ? ', splat' : ''}, world hash ${world.hash}`);

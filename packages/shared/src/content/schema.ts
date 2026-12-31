@@ -276,6 +276,8 @@ export const RegionManifest = z.object({
   props: z.array(z.object({ kind: z.string(), x: z.number(), z: z.number(), yaw: z.number(), scale: z.number(), radius: z.number().optional() })),
   navBlocks: z.array(z.object({ x: z.number(), z: z.number(), hx: z.number(), hz: z.number() })).default([]),
   models: z.array(z.object({ file: z.string(), x: z.number(), y: z.number(), z: z.number(), yaw: z.number(), scale: z.number() })).default([]),
+  /** Optional painted ground: base64 RGBA bytes (path, sand, rock, snow), (size+1)² texels. */
+  splat: z.string().optional(),
 });
 export type RegionManifest = z.infer<typeof RegionManifest>;
 

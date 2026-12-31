@@ -1,5 +1,6 @@
 import type { BuildingDef, RegionDef, RegionManifest } from '../content/schema';
 import { Hasher, mulberry32, type Vec2 } from '../math';
+import { bakeSplat, decodeBytes, encodeBytes } from './ground';
 import { NavGrid } from './navgrid';
 import { Terrain } from './terrain';
 
@@ -42,6 +43,8 @@ export interface StaticWorld {
   sites: { id: string; x: number; z: number }[];
   lights: LightSpot[];
   models: RegionManifest['models'];
+  /** Painted ground layers (world/ground.ts); absent = procedural rules. Not hashed. */
+  splat?: Uint8Array;
   spawn: Vec2;
   /** Hash of everything that must match between server and client. */
   hash: string;
@@ -109,7 +112,8 @@ function propRadius(p: PropInstance): number {
  * starting point for hand-authoring it in Blender, and the reference input for the
  * manifest loader (a baked region rebuilds to the same nav grid and props).
  */
-export function bakeManifest(world: StaticWorld): RegionManifest {
+export function bakeManifest(world: StaticWorld, opts: { splat?: boolean } = {}): RegionManifest {
+  const splat = world.splat ?? (opts.splat ? bakeSplat(world) : undefined);
   return {
     version: 1,
     size: world.terrain.size,
@@ -117,6 +121,7 @@ export function bakeManifest(world: StaticWorld): RegionManifest {
     props: world.props.map((p) => ({ kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, scale: p.scale, radius: propRadius(p) })),
     navBlocks: [],
     models: world.models.map((m) => ({ ...m })),
+    ...(splat ? { splat: encodeBytes(splat) } : {}),
   };
 }
 
@@ -243,7 +248,8 @@ function buildManifest(def: RegionDef, manifest: RegionManifest): StaticWorld {
   const props: PropInstance[] = manifest.props.map((p) => ({ kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, scale: p.scale }));
   for (const p of manifest.props) if (p.radius) nav.blockCircle(p.x, p.z, p.radius);
   for (const r of manifest.navBlocks) nav.blockRect(r.x, r.z, r.hx, r.hz);
-  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, spawn: def.spawn });
+  const splat = manifest.splat ? decodeBytes(manifest.splat, res * res * 4) : undefined;
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, splat, spawn: def.spawn });
 }
 
 export function buildRegion(def: RegionDef, worldSeed: number, manifests: Record<string, RegionManifest> = {}): StaticWorld {

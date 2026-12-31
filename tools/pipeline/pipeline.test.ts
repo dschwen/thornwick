@@ -5,7 +5,7 @@ import { Document } from '@gltf-transform/core';
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { buildBundle } from '../../packages/content/src/build';
-import { bakeManifest, buildRegion, RegionManifest } from '@world/shared';
+import { bakeManifest, buildRegion, groundWeights, proceduralWeights, RegionManifest } from '@world/shared';
 import { io, optimizeFile, triangles } from './optimize';
 
 /** A subdivided plane: enough triangles for the simplifier to have work to do. */
@@ -90,5 +90,29 @@ describe('asset pipeline', () => {
     expect(baked.props.length).toBe(proc.props.length);
     expect(Buffer.from(baked.nav.blocked).equals(Buffer.from(proc.nav.blocked))).toBe(true);
     expect(baked.nav.staticWalkable(def.spawn.x, def.spawn.z)).toBe(true);
+  });
+
+  it('a baked splat map reproduces the procedural ground layers, and painting overrides them', () => {
+    const bundle = buildBundle();
+    const def = bundle.regions.find((d) => d.id === 'valley')!;
+    const proc = buildRegion(def, 1337);
+    expect(proc.splat).toBeUndefined();
+    const manifest = RegionManifest.parse(JSON.parse(JSON.stringify(bakeManifest(proc, { splat: true }))));
+    const mdef = { ...def, generator: 'manifest' as const, manifest: 'm' };
+    const baked = buildRegion(mdef, 1337, { m: manifest });
+    const res = proc.terrain.size + 1;
+    expect(baked.splat!.length).toBe(res * res * 4);
+    // Visual-only: painting must not change the world hash (no desync between peers).
+    expect(baked.hash).toBe(buildRegion(mdef, 1337, { m: { ...manifest, splat: undefined } }).hash);
+    let maxErr = 0;
+    for (let z = 0; z < res; z += 7)
+      for (let x = 0; x < res; x += 7) {
+        const a = proceduralWeights(proc, x, z);
+        const b = groundWeights(baked, x, z);
+        for (const k of ['path', 'sand', 'rock', 'snow'] as const) maxErr = Math.max(maxErr, Math.abs(a[k] - b[k]));
+      }
+    expect(maxErr).toBeLessThanOrEqual(0.5 / 255 + 1e-9);
+    baked.splat!.set([255, 0, 0, 0], (50 * res + 60) * 4);
+    expect(groundWeights(baked, 60, 50)).toEqual({ path: 1, sand: 0, rock: 0, snow: 0 });
   });
 });

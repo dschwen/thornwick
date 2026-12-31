@@ -71,9 +71,14 @@ def objects_in(name):
     return list(col.all_objects) if col else []
 
 
+SPLAT = "Splat"
+
+
 def terrain_bvh(depsgraph):
-    """One BVH over every evaluated terrain mesh, in world space."""
-    verts, polys = [], []
+    """One BVH over every evaluated terrain mesh, in world space, plus per-vertex
+    splat weights (None for meshes without a Splat colour attribute)."""
+    verts, polys, splat = [], [], []
+    painted = False
     for obj in objects_in("Terrain"):
         if obj.type != "MESH":
             continue
@@ -83,10 +88,34 @@ def terrain_bvh(depsgraph):
         mw = obj.matrix_world
         verts.extend(mw @ v.co for v in mesh.vertices)
         polys.extend([base + i for i in p.vertices] for p in mesh.polygons)
+        attr = mesh.color_attributes.get(SPLAT)
+        if attr is not None and attr.domain == "POINT":
+            painted = True
+            splat.extend(tuple(d.color) for d in attr.data)
+        else:
+            splat.extend([None] * len(mesh.vertices))
         ev.to_mesh_clear()
     if not polys:
-        return None
-    return BVHTree.FromPolygons(verts, polys)
+        return None, None
+    return BVHTree.FromPolygons(verts, polys), ((verts, polys, splat) if painted else None)
+
+
+def splat_at(paint, hit, face):
+    """Inverse-distance blend of the hit polygon's vertex weights → 4 bytes."""
+    verts, polys, splat = paint
+    acc = [0.0, 0.0, 0.0, 0.0]
+    wsum = 0.0
+    for vi in polys[face]:
+        c = splat[vi]
+        if c is None:
+            continue
+        w = 1.0 / max((verts[vi] - hit).length, 1e-4) ** 2
+        wsum += w
+        for k in range(4):
+            acc[k] += c[k] * w
+    if wsum == 0:
+        return (0, 0, 0, 0)
+    return tuple(int(round(min(1.0, max(0.0, a / wsum)) * 255)) for a in acc)
 
 
 def encode_heights(values):
@@ -105,9 +134,10 @@ def prop_kind(obj):
 
 def export_manifest(context, path, assets_dir, size, base_height):
     depsgraph = context.evaluated_depsgraph_get()
-    bvh = terrain_bvh(depsgraph)
+    bvh, paint = terrain_bvh(depsgraph)
     res = size + 1
     heights = []
+    splat = bytearray() if paint else None
     misses = 0
     top = 10000.0
     for z in range(res):
@@ -115,11 +145,12 @@ def export_manifest(context, path, assets_dir, size, base_height):
             if bvh is None:
                 heights.append(base_height)
                 continue
+            face = None
             # Game (x, z) → Blender (x, −z); cast straight down. Samples on the outer
             # boundary can slip past the mesh edge, so retry nudged inwards.
             hit = None
             for ox, oy in RAY_NUDGES:
-                hit, _n, _i, _d = bvh.ray_cast(Vector((x + ox, -z + oy, top)), Vector((0, 0, -1)))
+                hit, _n, face, _d = bvh.ray_cast(Vector((x + ox, -z + oy, top)), Vector((0, 0, -1)))
                 if hit is not None:
                     break
             if hit is None:
@@ -127,6 +158,8 @@ def export_manifest(context, path, assets_dir, size, base_height):
                 heights.append(base_height)
             else:
                 heights.append(hit.z)
+            if splat is not None:
+                splat.extend(splat_at(paint, hit, face) if hit is not None else (0, 0, 0, 0))
 
     props = []
     for obj in objects_in("Props"):
@@ -168,6 +201,8 @@ def export_manifest(context, path, assets_dir, size, base_height):
         "navBlocks": nav_blocks,
         "models": models,
     }
+    if splat is not None:
+        manifest["splat"] = base64.b64encode(bytes(splat)).decode("ascii")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(manifest, f, separators=(",", ":"))
     return len(props), len(nav_blocks), len(models), misses
@@ -219,6 +254,16 @@ def import_manifest(context, path):
     mesh.update()
     terrain = bpy.data.objects.new("terrain", mesh)
     collection("Terrain", create=True).objects.link(terrain)
+    if m.get("splat"):
+        # Painted ground layers as a float colour attribute (no sRGB round trip):
+        # R = dirt path, G = sand, B = rock, A = snow. Paint it in Vertex Paint mode.
+        raw = base64.b64decode(m["splat"])
+        if len(raw) != res * res * 4:
+            raise ValueError("splat has %d bytes, expected %d" % (len(raw), res * res * 4))
+        attr = mesh.color_attributes.new(SPLAT, "FLOAT_COLOR", "POINT")
+        flat = [b / 255.0 for b in raw]
+        attr.data.foreach_set("color", flat)
+        mesh.color_attributes.active_color = attr
 
     props_col = collection("Props", create=True)
     for p in m.get("props", []):
