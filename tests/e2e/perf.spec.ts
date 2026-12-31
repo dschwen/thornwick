@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { startNewGame } from './helpers';
+import { joinOnline, startNewGame } from './helpers';
 
 /**
  * Frame budget smoke test (DESIGN.md §17). SwiftShader is a CPU rasterizer, so the
@@ -30,10 +30,49 @@ test('renders the village within the draw-call budget', async ({ page }) => {
     await new Promise((r) => requestAnimationFrame(r)); // exactly one game frame
     const { drawCalls, triangles } = info.render;
     info.autoReset = true;
-    return { median: frames[30]!, p95: frames[57]!, drawCalls, triangles };
+    const g = (window as unknown as { __game(): { frameCpu: { avg: number; firstFrameAt: number } } }).__game();
+    const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
+    return { median: frames[30]!, p95: frames[57]!, drawCalls, triangles, cpu: g.frameCpu.avg, firstFrame: g.frameCpu.firstFrameAt, heapMB: mem ? mem.usedJSHeapSize / 2 ** 20 : -1 };
   });
-  console.log(`[perf] median ${stats.median.toFixed(1)} ms · p95 ${stats.p95.toFixed(1)} ms · ${stats.drawCalls} draws · ${stats.triangles} tris`);
+  console.log(
+    `[perf] median ${stats.median.toFixed(1)} ms · p95 ${stats.p95.toFixed(1)} ms · ${stats.drawCalls} draws · ${stats.triangles} tris · ` +
+      `main-thread ${stats.cpu.toFixed(2)} ms/frame · first frame at ${(stats.firstFrame / 1000).toFixed(1)} s · JS heap ${stats.heapMB.toFixed(0)} MB`,
+  );
   expect(stats.drawCalls).toBeGreaterThan(0);
   expect(stats.drawCalls).toBeLessThan(500);
   expect(stats.median).toBeLessThan(1000);
+});
+
+test('co-op network traffic stays within the per-client budget', async ({ page }) => {
+  // Count every byte the server sends over the game socket.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __wsBytes: number };
+    w.__wsBytes = 0;
+    const Orig = WebSocket;
+    class Counting extends Orig {
+      constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        this.addEventListener('message', (e: MessageEvent) => {
+          const d = e.data as ArrayBuffer | Blob | string;
+          w.__wsBytes += typeof d === 'string' ? d.length : d instanceof Blob ? d.size : d.byteLength;
+        });
+      }
+    }
+    (window as unknown as { WebSocket: typeof WebSocket }).WebSocket = Counting;
+  });
+  await joinOnline(page, 'NetProbe');
+  // Steady state: walk the party around the village for 20 s.
+  const start = await page.evaluate(() => (window as unknown as { __wsBytes: number }).__wsBytes);
+  for (let i = 0; i < 4; i++) {
+    await page.evaluate((i) => {
+      const g = (window as unknown as { __game(): { send(c: unknown): void; cw: { party(): { id: number }[] } } }).__game();
+      g.send({ t: 'move', ids: g.cw.party().map((p) => p.id), x: 120 + (i % 2) * 14, z: 118 + (i >> 1) * 10 });
+    }, i);
+    await page.waitForTimeout(5000);
+  }
+  const bytes = (await page.evaluate(() => (window as unknown as { __wsBytes: number }).__wsBytes)) - start;
+  const kbps = bytes / 1024 / 20;
+  console.log(`[perf] network ${kbps.toFixed(2)} KB/s per client (steady state, party moving)`);
+  expect(bytes).toBeGreaterThan(0);
+  expect(kbps).toBeLessThan(10);
 });

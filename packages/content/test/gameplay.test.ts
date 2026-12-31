@@ -208,6 +208,29 @@ describe('combat', () => {
   });
 });
 
+describe('formations', () => {
+  it('a group move keeps formation: everyone walks at the slowest member\'s pace', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const party = host.sim.partyOf(c.playerId);
+    const slow = party[party.length - 1]!;
+    host.sim.world.get(slow, 'actor')!.speed = 2;
+    const pos = (e: Entity) => ({ ...host.sim.world.get(e, 'transform')! });
+    const d2 = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
+    const start = party.map(pos);
+    c.cmd({ t: 'move', ids: party, x: 150, z: 125 });
+    run(host, 2);
+    // Nobody outran the slowest member's 2 m/s (≤ 4 m in 2 s, plus separation pushes).
+    party.forEach((e, i) => expect(d2(pos(e), start[i]!)).toBeLessThan(4.6));
+    expect(d2(pos(party[0]!), start[0]!)).toBeGreaterThan(2.5);
+    // A single-member order afterwards walks at full speed again.
+    const fast = party[0]!;
+    c.cmd({ t: 'move', ids: [fast], x: 90, z: 125 });
+    run(host, 0.2);
+    expect(host.sim.world.get(fast, 'mover')!.speedCap).toBeUndefined();
+  });
+});
+
 describe('persistence, replay and networking', () => {
   it('round-trips a save to an identical state hash', () => {
     const host = makeHost();

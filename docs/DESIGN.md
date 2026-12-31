@@ -420,9 +420,10 @@ cosmetic paths) but is not used in the authoritative sim.
 
 The group move command places the leader at the target and members in a staggered V
 behind them, aligned with the travel direction, each slot snapped to the nearest
-walkable cell (M1). Later: selectable formations (line, column, wedge, loose), rotation
-by right-drag (BG-style), and "keep formation" movement where faster members match the
-slowest.
+walkable cell (M1). Formations are selectable (V, line, column, wedge, loose), and
+right-drag rotates the formation to face the drag direction (BG-style). Group moves
+**keep formation**: each member's speed is capped at the slowest member's pace
+(`Mover.speedCap`), and any later single order clears the cap.
 
 ## 10. Rendering
 
@@ -768,17 +769,17 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 
 Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome, 1080p.
 
-| Budget | Target |
-|---|---|
-| Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) |
-| Draw calls | < 500 |
-| Triangles | < 1.5 M visible |
-| Main-thread JS per frame | < 4 ms |
-| Sim tick (worker or server) | < 5 ms at 200 active actors |
-| Initial download | < 15 MB to first playable frame; rest streamed |
-| Time to first frame | < 5 s on broadband |
-| Memory | < 1.5 GB GPU, < 500 MB JS heap |
-| Network | < 10 KB/s per client steady state |
+| Budget | Target | Measured (CI, SwiftShader WebGL2, village, low preset) |
+|---|---|---|
+| Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) | needs reference hardware (CPU rasterizer: ~2–6 fps) |
+| Draw calls | < 500 | 345–361 ✅ (asserted) |
+| Triangles | < 1.5 M visible | ~0.56 M ✅ |
+| Main-thread JS per frame | < 4 ms | game logic 0.6 ms, three.js submission ~5 ms, ~12 ms non-idle in total; the rasterizer contends for the same CPU, so this needs reference hardware |
+| Sim tick (worker or server) | < 5 ms at 200 active actors | 0.3–0.7 ms at 202 entities, 4 players ✅ (asserted) |
+| Initial download | < 15 MB to first playable frame; rest streamed | production client measured by `tools/pipeline/budget.ts` ✅ (asserted in the image build) |
+| Time to first frame | < 5 s on broadband | 2.3 s from navigation (dev server, local) ✅ |
+| Memory | < 1.5 GB GPU, < 500 MB JS heap | JS heap 65 MB ✅; GPU memory not exposed to scripts |
+| Network | < 10 KB/s per client steady state | 3.9 KB/s with the party moving ✅ (asserted) |
 
 ## 21. Roadmap
 

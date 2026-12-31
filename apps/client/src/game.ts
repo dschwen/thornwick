@@ -584,9 +584,21 @@ export class Game {
 
   // ------------------------------------------------------------------ frame
 
+  /** Main-thread time spent in the frame callback (ms): last, and a smoothed average. */
+  readonly frameCpu = { last: 0, avg: 0, firstFrameAt: 0 };
+
   private readonly frame = (now: number): void => {
     if (!this.running) return;
     requestAnimationFrame(this.frame);
+    const t0 = performance.now();
+    this.frameBody(now);
+    const ms = performance.now() - t0;
+    this.frameCpu.last = ms;
+    this.frameCpu.avg = this.frameCpu.avg ? this.frameCpu.avg * 0.95 + ms * 0.05 : ms;
+    if (!this.frameCpu.firstFrameAt) this.frameCpu.firstFrameAt = performance.now();
+  };
+
+  private frameBody(now: number): void {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     const tick = this.cw.renderTick(now);
@@ -613,7 +625,7 @@ export class Game {
     this.engine.render();
     this.benchmark(dt);
     ui.fps.value = ui.fps.value * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
-  };
+  }
 
   destroy(): void {
     this.running = false;

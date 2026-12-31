@@ -8,11 +8,13 @@ import type { Simulation } from './simulation';
 import { doorAtCell, setDoorNav } from './spawn';
 
 /** Queue a path request; it is computed within the per-tick A* budget. */
-export function requestMove(sim: Simulation, e: Entity, goal: Vec2): void {
+export function requestMove(sim: Simulation, e: Entity, goal: Vec2, speedCap?: number): void {
   const m = sim.world.get(e, 'mover');
   if (!m) return;
   if (m.pending === null) sim.pathQueue.push(e);
   m.pending = { x: goal.x, z: goal.z };
+  if (speedCap !== undefined) m.speedCap = speedCap;
+  else delete m.speedCap;
 }
 
 export function stopMoving(sim: Simulation, e: Entity): void {
@@ -70,7 +72,7 @@ export function movementSystem(sim: Simulation, dt: number, active: Set<string>)
     const t = sim.world.get(e, 'transform')!;
     if (!active.has(t.region)) continue;
     const nav = sim.region(t.region).nav;
-    let budget = effectiveSpeed(sim, e) * dt;
+    let budget = Math.min(effectiveSpeed(sim, e), m.speedCap ?? Infinity) * dt;
     let desiredYaw = t.yaw;
     while (budget > 0 && m.index < m.path.length) {
       const wp = m.path[m.index]!;
@@ -217,11 +219,14 @@ export function moveGroup(sim: Simulation, ids: Entity[], target: Vec2, formatio
   const rx = fz;
   const rz = -fx;
   const nav = sim.region(region).nav;
+  // Keep formation: everyone walks at the pace of the slowest living member.
+  let cap = Infinity;
+  if (ids.length > 1) for (const id of ids) if (sim.world.get(id, 'actor') && !sim.world.get(id, 'actor')!.dead) cap = Math.min(cap, effectiveSpeed(sim, id));
   ids.forEach((id, i) => {
     const [side, back] = formationSlot(formation, i);
     const px = target.x + rx * side - fx * back;
     const pz = target.z + rz * side - fz * back;
     const slot = (nav.walkable(px, pz) ? { x: px, z: pz } : null) ?? nav.nearestWalkable(px, pz) ?? nav.nearestWalkable(target.x, target.z);
-    if (slot) requestMove(sim, id, slot);
+    if (slot) requestMove(sim, id, slot, Number.isFinite(cap) && cap > 0 ? cap : undefined);
   });
 }

@@ -25,7 +25,7 @@ EXPOSE 5173 8080
 
 FROM deps AS build
 COPY . .
-RUN npm run content && npm run typecheck && npm test && npm run build
+RUN npm run content && npm run typecheck && npm test && npm run build && npx tsx tools/pipeline/budget.ts apps/client/dist
 
 FROM node:${NODE_VERSION}-alpine AS prod
 WORKDIR /app

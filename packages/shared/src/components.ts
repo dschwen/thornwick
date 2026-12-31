@@ -63,6 +63,8 @@ export interface Mover {
   index: number;
   /** Destination awaiting a (budgeted) path computation. */
   pending: Vec2 | null;
+  /** Group moves: speed limit (m/s) so the party keeps formation at the slowest pace. */
+  speedCap?: number;
 }
 
 export interface ScheduleEntry {
