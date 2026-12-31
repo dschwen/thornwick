@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { buildRegion, PROTOCOL_VERSION, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
+import { buildRegion, PROTOCOL_VERSION, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
 import { audio } from './audio/audio';
 import { bundle, db } from './content';
 import { itemName, locale, t, tl } from './i18n';
@@ -12,6 +12,7 @@ import { EntityViews } from './render/entities';
 import { Fx, Overlays } from './render/fx';
 import { Props } from './render/props';
 import { buildTerrain, Grass, raycastTerrain } from './render/terrain';
+import { Rain } from './render/weather';
 import { writeSave } from './saves';
 import { settings, type Quality } from './settings';
 import { ClientWorld, type ClientEntity } from './state/clientWorld';
@@ -44,6 +45,8 @@ export class Game {
   controller!: Controller;
   highlight = false;
   private scene: { terrain: THREE.Group; props: Props; grass: Grass } | null = null;
+  private rain: Rain | null = null;
+  private static readonly RAIN_DENSITY: Record<Quality, number> = { low: 0.2, medium: 0.45, high: 0.75, ultra: 1 };
   private readonly floating: Floating[] = [];
   private readonly labels = new Map<number, HTMLElement>();
   private readonly layer: HTMLDivElement;
@@ -296,6 +299,14 @@ export class Game {
       this.cam.setWorld(world);
     }
     this.views.sync();
+    if (!this.rain) {
+      this.rain = new Rain(5000);
+      scene.add(this.rain.group);
+      this.engine.onLightning = () => {
+        // Thunder follows the flash by a second or two.
+        setTimeout(() => audio.play('thunder'), 600 + Math.random() * 1800);
+      };
+    }
     this.engine.indoor = world.def.kind === 'dungeon';
     this.engine.setLightSpots(world.lights);
     audio.setState({ ambience: world.def.ambience, music: world.def.music });
@@ -582,17 +593,22 @@ export class Game {
     this.controller.update(dt);
     this.cam.update(dt, this.engine.camera);
     this.engine.setShadowFocus(this.cam.focus);
+    const weather = weatherAt(this.seed, this.cw.minutes, this.world.def.kind !== 'dungeon');
+    this.engine.setWeather(weather, dt);
     this.engine.setTimeOfDay(this.cw.minutes, dt);
+    this.rain?.update(dt, this.cam.focus, this.engine.weather, Game.RAIN_DENSITY[this.engine.quality]);
+    if (ui.weather.value !== weather.kind) ui.weather.value = weather.kind;
     this.views.update(dt, tick, this.engine.camera);
     this.fx.update(dt);
     const sc = this.scene!;
     sc.props.update(dt, this.cam.focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding);
     sc.grass.update(this.cam.focus, 70);
+    sc.grass.wind.value = 0.4 + 1.8 * this.engine.weather.wind;
     this.updateFog(dt);
     this.updateLayer(now);
     const fwd = this.engine.camera.getWorldDirection(this.tmp);
     audio.setListener(this.cam.focus.x, this.cam.focus.y, this.cam.focus.z, fwd.x, fwd.z);
-    if (Math.floor(now / 2000) !== Math.floor((now - dt * 1000) / 2000)) audio.setState({ night: this.engine.daylight < 0.3 });
+    if (Math.floor(now / 2000) !== Math.floor((now - dt * 1000) / 2000)) audio.setState({ night: this.engine.daylight < 0.3, rain: this.engine.weather.rain, wind: this.engine.weather.wind });
     this.engine.render();
     this.benchmark(dt);
     ui.fps.value = ui.fps.value * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;

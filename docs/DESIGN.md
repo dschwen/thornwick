@@ -743,7 +743,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | **M4** | **Conversation** | Ink integration, keyword topics, flags, quests & journal, barks, shops | ✅ |
 | **M5** | **Combat** | Hearth & Steel rules, RTwP, abilities/spells with AoE decals, party AI presets, auto-pause, co-op pause voting, token identities, world lobby | ✅ |
 | **M6** | **Pipeline & editor** | Blender region add-on (heightfield, props, nav blocks, models; import + export), gltf-transform/meshopt pipeline with LODs, in-engine editor with write-back to YAML | ✅ (KTX2 deferred) |
-| **M7** | **Presentation** | CSM (ultra), pooled point lights, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, procedural audio and music, quality tiers with auto-benchmark | ✅ (weather deferred) |
+| **M7** | **Presentation** | CSM (ultra), pooled point lights, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, weather (clear/overcast/rain/storm/fog with lightning, rain streaks, wind, rain and thunder audio), procedural audio and music, quality tiers with auto-benchmark | ✅ |
 | **M8** | **Vertical slice** | Thornwick Vale (village, forest, bandit camp, wolf den, hermit) + barrow crypt; 10 quests, 7 NPCs with schedules, EN + partial DE | ✅ |
 
 ## 22. Risks & open questions
@@ -788,3 +788,4 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Ink choices at knot level, keywords as `[[kw]]` markup | Ink's compiler requires diverts for choices inside conditionals; markup keeps keyword teaching in the writer's hands |
 | 2026-12-31 | Opaque HMAC tokens instead of accounts | Co-op identity (rejoin your party) without a user database; accounts can be layered on later |
 | 2026-12-31 | e2e via host networking on `localhost` | Keeps the page a secure context (WebGPU, `crypto.randomUUID`, CompressionStream) |
+| 2026-12-31 | Weather as a pure function of seed + clock | Every host and client agrees with zero bandwidth; it affects gameplay (rain: −1…−3 ranged to-hit, fog: shorter sight), so it must be deterministic |

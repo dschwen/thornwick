@@ -1,3 +1,4 @@
+import type { WeatherKind } from '@world/shared';
 import { signal } from '@preact/signals';
 import type { PlayerMsg } from '@world/shared';
 
@@ -69,6 +70,7 @@ export const ui = {
   explored: signal(0),
   exportData: signal<{ region: string; data: string } | null>(null),
   replaySpeed: signal(1),
+  weather: signal<WeatherKind>('clear'),
   /** F1 editor: active tool and the entity being edited. */
   editTool: signal<EditTool | null>(null),
   editSelected: signal<number | null>(null),

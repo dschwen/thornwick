@@ -1,3 +1,4 @@
+import { weatherAt, type Weather } from '../world/weather';
 import { COMPONENT_NAMES, type Components } from '../components';
 import type { ContentDB } from '../content/db';
 import { World, type Entity } from '../ecs';
@@ -115,6 +116,11 @@ export class Simulation {
 
   get hour(): number {
     return Math.floor(this.minutes / 60) % 24;
+  }
+
+  /** Current weather in a region (pure function of seed + clock; dungeons have none). */
+  weather(region: string): Weather {
+    return weatherAt(this.seed, this.minutes, this.region(region).def.kind !== 'dungeon');
   }
 
   region(id: string): StaticWorld {

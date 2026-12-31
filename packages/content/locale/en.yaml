@@ -481,3 +481,9 @@ err:
   not_container: That can't hold anything.
   no_room: There's no room for that.
   wrong_slot: That doesn't go there.
+weather:
+  clear: Clear
+  cloudy: Overcast
+  rain: Rain
+  storm: Thunderstorm
+  fog: Fog

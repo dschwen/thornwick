@@ -194,3 +194,9 @@ msg:
   no_gold: Nicht genug Gold.
   saved: Spiel gespeichert.
   enemies: Feinde!
+weather:
+  clear: Klar
+  cloudy: Bewölkt
+  rain: Regen
+  storm: Gewitter
+  fog: Nebel

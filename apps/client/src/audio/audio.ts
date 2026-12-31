@@ -14,8 +14,8 @@ export class Audio {
   private sfx!: GainNode;
   private noise!: AudioBuffer;
   private stems: Record<'pad' | 'melody' | 'drums' | 'drone', GainNode> | null = null;
-  private ambLayers: Record<'wind' | 'birds' | 'crickets' | 'drips', GainNode> | null = null;
-  private state: { combat: boolean; ambience: string; night: boolean; music: string } = { combat: false, ambience: 'outdoor', night: false, music: 'explore' };
+  private ambLayers: Record<'wind' | 'birds' | 'crickets' | 'drips' | 'rain', GainNode> | null = null;
+  private state: { combat: boolean; ambience: string; night: boolean; music: string; rain: number; wind: number } = { combat: false, ambience: 'outdoor', night: false, music: 'explore', rain: 0, wind: 0.2 };
   private nextNote = 0;
   private step = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -79,8 +79,9 @@ export class Audio {
     this.stems.melody.gain.setTargetAtTime(crypt ? 0.1 : combat ? 0.35 : 0.3, t, 1.5);
     this.stems.drums.gain.setTargetAtTime(combat ? 0.55 : 0, t, combat ? 0.4 : 3);
     this.stems.drone.gain.setTargetAtTime(crypt || combat ? 0.4 : 0, t, 2);
-    this.ambLayers.wind.gain.setTargetAtTime(crypt ? 0.05 : 0.35, t, 2);
-    this.ambLayers.birds.gain.setTargetAtTime(!crypt && !this.state.night ? 0.5 : 0, t, 3);
+    this.ambLayers.wind.gain.setTargetAtTime(crypt ? 0.05 : 0.2 + 0.5 * this.state.wind, t, 2);
+    this.ambLayers.rain.gain.setTargetAtTime(crypt ? 0 : 0.7 * this.state.rain, t, 2);
+    this.ambLayers.birds.gain.setTargetAtTime(!crypt && !this.state.night && this.state.rain < 0.2 ? 0.5 : 0, t, 3);
     this.ambLayers.crickets.gain.setTargetAtTime(!crypt && this.state.night ? 0.35 : 0, t, 3);
     this.ambLayers.drips.gain.setTargetAtTime(crypt ? 0.6 : 0, t, 2);
   }
@@ -216,6 +217,10 @@ export class Audio {
       case 'click':
         this.tone(this.sfx, 'square', 900, 600, t, 0.03, 0.05);
         break;
+      case 'thunder':
+        this.hiss(this.sfx, t, 3.5, 0.9, 'lowpass', 900, 60);
+        this.tone(this.sfx, 'sine', 55, 30, t + 0.05, 3, 0.5);
+        break;
       case 'alert':
         this.tone(this.sfx, 'triangle', 660, 440, t, 0.25, 0.3);
         this.tone(this.sfx, 'triangle', 660, 440, t + 0.18, 0.25, 0.3);
@@ -247,7 +252,10 @@ export class Audio {
       g.connect(this.amb);
       return g;
     };
-    this.ambLayers = { wind: mk(), birds: mk(), crickets: mk(), drips: mk() };
+    this.ambLayers = { wind: mk(), birds: mk(), crickets: mk(), drips: mk(), rain: mk() };
+    // Rain: high-passed noise plus a softer low band for the patter on leaves.
+    this.loopNoise(this.ambLayers.rain, 'highpass', 1400, 0.4);
+    this.loopNoise(this.ambLayers.rain, 'bandpass', 600, 0.6);
     const wind = this.loopNoise(this.ambLayers.wind, 'lowpass', 500, 0.7);
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 0.07;

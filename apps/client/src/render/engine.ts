@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { CLEAR, type Weather } from '@world/shared';
 import { dot, float, mix, mrt, normalView, output, pass, renderOutput, screenUV, uniform, vec3, vec4 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -8,6 +9,8 @@ import type { LightSpot } from '@world/shared';
 import type { Quality } from '../settings';
 
 const SKY_DAY = new THREE.Color(0x9cc8ef);
+const OVERCAST = new THREE.Color(0x8a929c);
+const FOG_GREY = new THREE.Color(0xb4bcc4);
 const SKY_DUSK = new THREE.Color(0xe39a6a);
 const SKY_NIGHT = new THREE.Color(0x0a1022);
 const SUN_DAY = new THREE.Color(0xfff1d6);
@@ -200,7 +203,31 @@ export class Engine {
     }
   }
 
-  /** Drive sun/moon, sky and fog from the game clock (dungeons: dim, cold ambient). */
+  /** Smoothed current weather (outdoor regions). */
+  readonly weather: Weather = { ...CLEAR };
+  /** 0..1 lightning flash, decays quickly. */
+  private flash = 0;
+  /** Called when lightning strikes (game plays thunder). */
+  onLightning: (() => void) | null = null;
+
+  /** Ease the rendered weather toward the simulation's weather. */
+  setWeather(target: Weather, dt: number): void {
+    const k = 1 - Math.exp(-dt * 0.8);
+    const w = this.weather;
+    w.kind = target.kind;
+    w.cloud += (target.cloud - w.cloud) * k;
+    w.rain += (target.rain - w.rain) * k;
+    w.fog += (target.fog - w.fog) * k;
+    w.wind += (target.wind - w.wind) * k;
+    // Storms: random lightning (cosmetic only, so client-side randomness is fine).
+    if (target.kind === 'storm' && !this.indoor && Math.random() < dt * 0.12) {
+      this.flash = 1;
+      this.onLightning?.();
+    }
+    this.flash = Math.max(0, this.flash - dt * 4);
+  }
+
+  /** Drive sun/moon, sky and fog from the game clock and weather (dungeons: dim, cold ambient). */
   setTimeOfDay(minutes: number, dt: number): void {
     if (this.indoor) {
       this.daylight = 0;
@@ -242,6 +269,20 @@ export class Engine {
       this.hemi.intensity = 0.25 + 1.0 * day;
       this.hemi.color.copy(SKY_NIGHT).lerp(new THREE.Color(0xbfd8ff), 0.35 + 0.65 * day);
       this.renderer.toneMappingExposure = 0.85 + 0.25 * day + (1 - day) * 0.6;
+      // Weather: clouds dim the sun and grey the sky; fog and rain pull the fog in.
+      const w = this.weather;
+      if (isSun) this.sun.intensity *= 1 - 0.85 * w.cloud;
+      this.renderer.toneMappingExposure *= 1 - 0.18 * w.cloud;
+      sky.lerp(OVERCAST.clone().multiplyScalar(0.25 + 0.75 * day), w.cloud * 0.7);
+      this.fog.color.copy(sky).lerp(FOG_GREY.clone().multiplyScalar(0.2 + 0.8 * day), w.fog * 0.8);
+      this.fog.near = 90 - 75 * w.fog - 35 * w.rain;
+      this.fog.far = 260 - 190 * w.fog - 90 * w.rain;
+      this.hemi.intensity *= 1 - 0.3 * w.cloud;
+      this.hemi.color.lerp(OVERCAST, w.cloud * 0.6);
+      if (this.flash > 0) {
+        this.hemi.intensity += 3.5 * this.flash;
+        (this.scene.background as THREE.Color).lerp(new THREE.Color(0xdde6ff), this.flash * 0.6);
+      }
     }
     this.sun.target.updateMatrixWorld();
     this.assignLights(dt);

@@ -6,6 +6,7 @@ import { game } from '../session';
 import { togglePanel, ui, type LogLine } from '../state/store';
 
 const AI: AiPreset[] = ['passive', 'defend', 'ranged', 'healer', 'aggressive'];
+const WEATHER_ICON: Record<string, string> = { clear: '☀', cloudy: '☁', rain: '🌧', storm: '⛈', fog: '🌫' };
 const FX_ICON: Record<string, string> = { well_fed: '🍞', blessed: '✨', warded: '❄', rallied: '⚔', chilled: '🥶' };
 
 export function HudTop() {
@@ -14,6 +15,11 @@ export function HudTop() {
   return (
     <div class="hud-top">
       <div class="chip">{clock(ui.minutes.value)}</div>
+      {g?.world?.def.kind !== 'dungeon' && (
+        <div class="chip" title={t(`weather.${ui.weather.value}`)}>
+          {WEATHER_ICON[ui.weather.value]} {t(`weather.${ui.weather.value}`)}
+        </div>
+      )}
       <div class="chip">{region}</div>
       {ui.paused.value && <div class="paused">{t('ui.paused')}</div>}
       {ui.mode.value === 'remote' && ui.players.value > 1 && (

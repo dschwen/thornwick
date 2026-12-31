@@ -26,3 +26,4 @@ export * from './net/protocol';
 export * from './net/codec';
 export * from './net/host';
 export * from './world/hpa';
+export * from './world/weather';

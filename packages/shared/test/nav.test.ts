@@ -138,3 +138,25 @@ describe('clearance', () => {
     expect(n.findPath(a, b)).not.toBeNull();
   });
 });
+
+describe('weather', () => {
+  it('is deterministic, starts fair, varies and blends between slots', async () => {
+    const { weatherAt, slotWeather, WEATHER_SLOT_MINUTES, rangedPenalty, sightFactor } = await import('../src/world/weather');
+    expect(weatherAt(1337, 8 * 60).kind).toBe('clear');
+    expect(weatherAt(1337, 5000)).toEqual(weatherAt(1337, 5000));
+    const kinds = new Set<string>();
+    for (let s = 4; s < 400; s++) kinds.add(slotWeather(1337, s));
+    expect([...kinds].sort()).toEqual(['clear', 'cloudy', 'fog', 'rain', 'storm']);
+    // Blending: parameters never jump by more than a small step per game minute.
+    for (let m = 0; m < 20 * WEATHER_SLOT_MINUTES; m++) {
+      const a = weatherAt(42, m);
+      const b = weatherAt(42, m + 1);
+      expect(Math.abs(a.rain - b.rain)).toBeLessThan(0.05);
+      expect(Math.abs(a.fog - b.fog)).toBeLessThan(0.05);
+    }
+    expect(weatherAt(42, 9999, false).rain).toBe(0);
+    const storm = { kind: 'storm' as const, cloud: 1, rain: 1, fog: 0.3, wind: 1 };
+    expect(rangedPenalty(storm)).toBe(3);
+    expect(sightFactor(storm)).toBeLessThan(0.8);
+  });
+});

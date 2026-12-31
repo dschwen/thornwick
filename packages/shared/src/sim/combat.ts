@@ -1,3 +1,4 @@
+import { rangedPenalty, sightFactor } from '../world/weather';
 import type { Combatant, Intent } from '../components';
 import type { AbilityDef } from '../content/schema';
 import type { Entity } from '../ecs';
@@ -157,7 +158,7 @@ function monsterThink(sim: Simulation, e: Entity, c: Combatant): void {
     maybeUseAbility(sim, e, intent.target);
     return;
   }
-  const target = (c.lastAttacker !== null && alive(sim, c.lastAttacker) ? c.lastAttacker : null) ?? nearestHostile(sim, e, c.aggro);
+  const target = (c.lastAttacker !== null && alive(sim, c.lastAttacker) ? c.lastAttacker : null) ?? nearestHostile(sim, e, c.aggro * sightFactor(sim.weather(sim.world.get(e, 'transform')!.region)));
   if (target !== null) {
     setIntent(sim, e, { type: 'attack', target });
     sim.world.get(e, 'actor')!.activity = 'fighting';
@@ -280,7 +281,7 @@ export function performAttack(sim: Simulation, e: Entity, target: Entity): void 
   face(sim, e, tt);
   playAction(sim, e, w.ranged ? 'shoot' : 'attack');
   const mods = effectMods(sim, e);
-  const bonus = attackBonus(st.level, st.attrs[w.attr], st.skills[w.skill] ?? 0) + mods.attack;
+  const bonus = attackBonus(st.level, st.attrs[w.attr], st.skills[w.skill] ?? 0) + mods.attack - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0);
   const dmgBonus = (w.ranged ? 0 : mod(st.attrs.might)) + mods.damage;
   const r = resolveAttack(sim.rng, bonus, defenseOf(sim, target), w.damage, dmgBonus);
   if (w.ranged) sim.emit({ k: 'fx', region: at.region, fx: w.fx, from: [at.x, at.z], to: [tt.x, tt.z], radius: 0 });
