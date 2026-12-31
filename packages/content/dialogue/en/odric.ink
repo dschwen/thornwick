@@ -54,5 +54,5 @@
 -> END
 
 === topic_far_lantern ===
-"Far Lantern, out on the long orbit — you'll see it some nights, a speck of lights. The Lantern packet runs there when it pleases, and none of my ships do. If you mean to follow her, you'll need another way."
+"Far Lantern, out on the long orbit — you'll see it some nights, a speck of lights. None of my ships fly there, but the Lantern packet's back in port this morning: ask [[hesk]], down the pier."
 -> END

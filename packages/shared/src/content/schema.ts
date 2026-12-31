@@ -322,6 +322,13 @@ export const ShardDef = z.object({
     peri: z.number().default(0),
     /** Mean anomaly at game time 0. */
     m0: z.number().default(0),
+    /**
+     * A drained crystal no longer holds the orbit (DESIGN.md §8.7): from day `since`
+     * (game days, negative = before the game starts) the eccentricity grows by up to
+     * `e`, approaching it over `days`. Period and mean motion are untouched, so the
+     * shard wanders from its place without drifting away for good.
+     */
+    decay: z.object({ since: z.number(), e: z.number().positive().max(0.05), days: z.number().positive().default(30) }).optional(),
   }),
   spin: z.object({
     /** Local solar day in hours. */

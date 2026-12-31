@@ -307,3 +307,82 @@
     - { hour: 0, place: plaza, activity: work, roam: 4 }
   barks:
     work: [bark.aumen.guard1]
+- id: hesk
+  kind: npc
+  model: human
+  color: 0x4a6a5a
+  faction: villager
+  level: 2
+  attrs: { might: 10, finesse: 11, vigor: 10, intellect: 13, spirit: 12, presence: 12 }
+  hp: 14
+  speed: 2.0
+  dialogue: hesk
+  schedule:
+    - { hour: 0, place: dock, activity: work, roam: 3 }
+  barks:
+    work: [bark.hesk.work1]
+- id: pell
+  kind: npc
+  model: human
+  color: 0x7a6a4a
+  faction: villager
+  level: 2
+  attrs: { might: 10, finesse: 11, vigor: 10, intellect: 13, spirit: 12, presence: 12 }
+  hp: 14
+  speed: 2.0
+  dialogue: pell
+  schedule:
+    - { hour: 0, place: dock, activity: work, roam: 3 }
+- id: ithren
+  kind: npc
+  model: human
+  color: 0x3a3a6a
+  faction: villager
+  level: 4
+  attrs: { might: 10, finesse: 11, vigor: 10, intellect: 13, spirit: 12, presence: 12 }
+  hp: 14
+  speed: 2.0
+  dialogue: ithren
+  schedule:
+    - { hour: 6, place: lamp_yard, activity: work, roam: 3 }
+    - { hour: 18, place: lantern, activity: work, roam: 2 }
+    - { hour: 3, place: lamp_desk, activity: sleep }
+  barks:
+    work: [bark.ithren.work1, bark.ithren.work2]
+- id: corvin
+  kind: npc
+  model: human
+  color: 0x8a8aa0
+  faction: villager
+  level: 9
+  attrs: { might: 10, finesse: 11, vigor: 10, intellect: 13, spirit: 12, presence: 12 }
+  hp: 14
+  speed: 2.0
+  dialogue: corvin
+  schedule:
+    - { hour: 0, place: vey_bed, activity: sleep }
+- id: sefa
+  kind: npc
+  model: human
+  color: 0x6a3a8a
+  faction: villager
+  level: 6
+  attrs: { might: 10, finesse: 11, vigor: 10, intellect: 13, spirit: 12, presence: 12 }
+  hp: 14
+  speed: 2.0
+  dialogue: sefa
+  schedule:
+    - { hour: 0, place: vey_door, activity: idle, roam: 2 }
+- id: lantern_folk
+  kind: npc
+  model: human
+  color: 0x8a7a6a
+  faction: villager
+  level: 1
+  attrs: { might: 10, finesse: 11, vigor: 10, intellect: 13, spirit: 12, presence: 12 }
+  hp: 14
+  speed: 2.0
+  schedule:
+    - { hour: 0, place: green, activity: socialize, roam: 14 }
+  barks:
+    socialize: [bark.lantern.social1, bark.lantern.social2]

@@ -82,6 +82,10 @@ interface Precomputed {
   W: V3;
   dayMinutes: number;
   phase: number;
+  /** Orbital decay: start (minutes), eccentricity gained, time constant (minutes). */
+  decay: { since: number; e: number; tau: number } | null;
+  /** When the shard's crystal was made whole again (minutes); the orbit settles back after. */
+  restored: number | null;
 }
 
 export interface LocalTime {
@@ -105,6 +109,9 @@ export interface RelativeShard {
   sun: V3;
   dist: number;
 }
+
+/** A restored crystal pulls its shard's orbit back with this time constant (3 days, in minutes). */
+export const RESTORE_TAU = 3 * MIN_PER_DAY;
 
 export class Cosmos {
   /** Gravitational parameter of the sun, m³/min². */
@@ -165,6 +172,8 @@ export class Cosmos {
       W,
       dayMinutes,
       phase: s.spin.phase,
+      restored: null,
+      decay: s.orbit.decay ? { since: s.orbit.decay.since * MIN_PER_DAY, e: s.orbit.decay.e, tau: s.orbit.decay.days * MIN_PER_DAY } : null,
     };
     // Spinning by +δ about the axis moves the local hour forward by δ·12/π.
     const raw = this.hourAt(p, 0);
@@ -193,10 +202,44 @@ export class Cosmos {
     return this.posOf(this.get(id), t);
   }
 
+  /** Eccentricity at time t: the element plus whatever a drained crystal has let slip. */
+  private eccAt(p: Precomputed, t: number): number {
+    const d = p.decay;
+    if (!d || t <= d.since) return p.e;
+    const slip = (u: number): number => d.e * (1 - Math.exp(-(u - d.since) / d.tau));
+    if (p.restored === null || t <= p.restored) return p.e + slip(t);
+    return p.e + slip(p.restored) * Math.exp(-(t - p.restored) / RESTORE_TAU);
+  }
+
+  /**
+   * The shard's crystal was made whole at game time `at` (minutes), or null: not (yet).
+   * Driven by the replicated flag `crystal_<shard>_restored` on every machine, so all
+   * agree (see syncCosmos in the simulation and the client's journal handler).
+   */
+  restore(id: string, at: number | null): void {
+    const p = this.pre.get(id);
+    if (p) p.restored = at;
+  }
+
+  /** Apply every `crystal_<shard>_restored` flag. */
+  syncFlags(flags: Record<string, unknown>): void {
+    for (const id of this.pre.keys()) {
+      const v = flags[`crystal_${id}_restored`];
+      this.restore(id, typeof v === 'number' ? v : null);
+    }
+  }
+
+  /** How far a shard's orbit has slipped, 0 (held) … 1 (as far as it will go). */
+  decayOf(id: string, t: number): number {
+    const p = this.get(id);
+    return p.decay ? (this.eccAt(p, t) - p.e) / p.decay.e : 0;
+  }
+
   private posOf(p: Precomputed, t: number): V3 {
-    const E = eccentricAnomaly(p.m0 + p.n * t, p.e);
-    const x = p.a * (Math.cos(E) - p.e);
-    const y = p.a * Math.sqrt(1 - p.e * p.e) * Math.sin(E);
+    const e = this.eccAt(p, t);
+    const E = eccentricAnomaly(p.m0 + p.n * t, e);
+    const x = p.a * (Math.cos(E) - e);
+    const y = p.a * Math.sqrt(1 - e * e) * Math.sin(E);
     return add(scale(p.P, x), scale(p.Q, y));
   }
 

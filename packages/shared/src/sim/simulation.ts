@@ -5,6 +5,7 @@ import { World, type Entity } from '../ecs';
 import { Rng, type Vec2 } from '../math';
 import type { GameEvent, LocText, PlayerMsg } from '../net/protocol';
 import { buildRegion, type StaticWorld } from '../world/worldgen';
+import { Cosmos } from '../world/cosmos';
 import { combatSystem, effectsSystem, isHostile } from './combat';
 import type { Formation } from './commands';
 import type { DialogueSession } from './dialogue';
@@ -67,6 +68,8 @@ export interface SimOptions {
 export class Simulation {
   readonly world = new World<Components>();
   readonly db: ContentDB;
+  /** This world's own sky: restoring a crystal settles orbits in this world only (DESIGN.md §8.7). */
+  readonly cosmos: Cosmos;
   readonly scripts: ScriptRegistry;
   readonly seed: number;
   readonly dev: boolean;
@@ -105,6 +108,7 @@ export class Simulation {
 
   constructor(opts: SimOptions) {
     this.db = opts.db;
+    this.cosmos = new Cosmos(opts.db.bundle.cosmos, opts.db.bundle.regions);
     this.scripts = opts.scripts;
     this.seed = opts.seed;
     this.dev = !!opts.dev;
@@ -121,7 +125,7 @@ export class Simulation {
 
   /** Whole local solar hour on the shard a region lies on (DESIGN.md §8.7). */
   hourIn(region: string): number {
-    return Math.floor(this.db.cosmos.hourIn(region, this.minutes)) % 24;
+    return Math.floor(this.cosmos.hourIn(region, this.minutes)) % 24;
   }
 
   /** Current weather in a region (pure function of seed + clock; dungeons have none). */
@@ -247,6 +251,7 @@ export class Simulation {
 
   setFlag(name: string, value: FlagValue): void {
     this.flags[name] = value;
+    if (name.startsWith('crystal_') && name.endsWith('_restored')) this.cosmos.syncFlags(this.flags);
     for (const p of this.players.values()) p.journalDirty = true;
   }
 

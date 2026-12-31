@@ -8,7 +8,7 @@ import type { Transport } from './net/transport';
 import { surfaceAt, TacticalCamera } from './render/camera';
 import { playOnce } from './render/characters';
 import { Engine } from './render/engine';
-import { EntityViews } from './render/entities';
+import { crystals, EntityViews } from './render/entities';
 import { Fx, Overlays } from './render/fx';
 import { Props } from './render/props';
 import { Grass, raycastTerrain, TerrainView } from './render/terrain';
@@ -139,6 +139,8 @@ export class Game {
       case 'journal': {
         const before = new Map(ui.journal.value.quests.map((q) => [q.id, q.stage]));
         ui.journal.value = m;
+        db.cosmos.syncFlags(m.flags);
+        crystals.restored = Object.keys(m.flags).some((k) => k.startsWith('crystal_') && k.endsWith('_restored'));
         if (m.quests.some((q) => before.get(q.id) !== q.stage) && before.size) audio.play('quest');
         return;
       }

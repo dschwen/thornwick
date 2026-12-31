@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRegion, ContentDB, eccentricAnomaly, goldOf, MIN_PER_DAY, serializeSave, type GameHost, type ServerMsg, type V3 } from '@world/shared';
+import { buildRegion, ContentDB, eccentricAnomaly, countItems, goldOf, MIN_PER_DAY, serializeSave, type GameHost, type ServerMsg, type V3 } from '@world/shared';
 import { buildBundle } from '../src/build';
 import { authored, join, makeHost, run, until, type TestClient } from './helpers';
 
@@ -9,6 +9,23 @@ const cosmos = db.cosmos;
 const dist = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 describe('cosmos (DESIGN.md §8.7)', () => {
+  it('lets a drained shard’s orbit slip: a growing, bounded wander with the period kept', () => {
+    expect(cosmos.decayOf('oljaer', 0)).toBeGreaterThan(0.1);
+    expect(cosmos.decayOf('oljaer', 30 * MIN_PER_DAY)).toBeGreaterThan(cosmos.decayOf('oljaer', 10 * MIN_PER_DAY));
+    expect(cosmos.decayOf('oljaer', 400 * MIN_PER_DAY)).toBeLessThanOrEqual(1);
+    expect(cosmos.decayOf('thistlemoor', 30 * MIN_PER_DAY)).toBe(0);
+    // Aumen and Oljaer stray from their loop of the first days, but stay within a ferry's reach.
+    const year = 24 * MIN_PER_DAY;
+    const gap = (t: number): number => dist(cosmos.position('oljaer', t), cosmos.position('aumen', t));
+    const late = gap(10 * year + 0.3 * year);
+    expect(Math.abs(late - gap(0.3 * year))).toBeGreaterThan(20);
+    for (let k = 0; k < 200; k++) {
+      const d = gap(k * 0.1 * year + 5 * year);
+      expect(d).toBeGreaterThan(700);
+      expect(d).toBeLessThan(2800);
+    }
+  });
+
   it('solves Kepler’s equation', () => {
     for (const e of [0, 0.02, 0.3]) for (const M of [0.1, 1, 2.5, 5]) {
       const E = eccentricAnomaly(M, e);
@@ -17,7 +34,8 @@ describe('cosmos (DESIGN.md §8.7)', () => {
   });
 
   it('moves every shard on a closed Kepler orbit with Kepler’s third law', () => {
-    for (const id of cosmos.shards.keys()) {
+    // Shards whose crystal is drained are left out: their orbits slip on purpose (tested below).
+    for (const id of [...cosmos.shards.keys()].filter((s) => !cosmos.shards.get(s)!.orbit.decay)) {
       const T = cosmos.period(id);
       const a = cosmos.shards.get(id)!.orbit.a;
       expect(T * T / (a * a * a)).toBeCloseTo((4 * Math.PI * Math.PI) / cosmos.mu, 6);
@@ -230,6 +248,71 @@ describe('skyship ferries', () => {
     run(host, 1);
     expect(quest()).toBe(50);
     expect(sim.player(c.playerId)!.keywords.has('far_lantern')).toBe(true);
+  });
+
+  it('ends the hunt at Far Lantern: the reveal, a cure without light, and the orbits settle', () => {
+    const host = makeHost();
+    const c = join(host, 'c1');
+    const sim = host.sim;
+    const party = sim.partyOf(c.playerId);
+    const stage = (q: string): number => sim.quests.get(q)?.stage ?? 0;
+    const go = (id: string): number => {
+      const e = authored(sim, id);
+      const p = sim.posOf(e)!;
+      dev(c, { op: 'teleport', region: p.region, x: p.x + 1.4, z: p.z + 1.4 });
+      run(host, 0.2);
+      return e;
+    };
+    const talk = (id: string, ...words: string[]): void => {
+      const npc = go(id);
+      c.cmd({ t: 'talk', id: party[0]!, target: npc });
+      expect(until(host, () => !!sim.player(c.playerId)!.dialogue, 20), id).toBe(true);
+      run(host, 0.1);
+      for (const w of words) say(host, c, w);
+      say(host, c, 'bye');
+      run(host, 0.3);
+    };
+    const use = (id: string, done: () => boolean): void => {
+      const e = go(id);
+      c.cmd({ t: 'use', id: party[0]!, target: e });
+      expect(until(host, done, 30), id).toBe(true);
+    };
+    // Picking up the trail where Aumen left it, with the barrow already cleared.
+    dev(c, { op: 'quest', id: 'q_shadow', stage: 50 });
+    dev(c, { op: 'quest', id: 'q_barrow', stage: 40 });
+    dev(c, { op: 'give', item: 'gold', qty: 1000 });
+    run(host, 0.2);
+    talk('hesk', 'sail');
+    expect(sim.posOf(party[0]!)!.region).toBe('far_lantern');
+    use('far_lantern_crystal', () => sim.flags.crystal_far_lantern_seen === true);
+    run(host, 1);
+    expect(stage('q_shadow')).toBe(60);
+    talk('ithren', 'stranger');
+    run(host, 1);
+    expect(stage('q_shadow')).toBe(70);
+    talk('sefa');
+    expect(stage('q_shadow')).toBe(80);
+    talk('ithren', 'cure');
+    expect(stage('q_cure')).toBe(10);
+    // The three ingredients: the Warden's ash, Saffa's last root, starglass dew at night.
+    dev(c, { op: 'kill', id: authored(sim, 'warden') });
+    use('warden_urn', () => sim.flags.warden_ash_taken === true);
+    talk('saffa', 'heartsease');
+    expect(sim.flags.heartsease_sold).toBe(true);
+    for (let k = 0; k < 30 && !(sim.hourIn('far_lantern') >= 22 || sim.hourIn('far_lantern') < 4); k++) dev(c, { op: 'advanceTime', minutes: 60 }), run(host, 0.05);
+    use('lantern_tower', () => hasItem('starglass_dew'));
+    const before = sim.cosmos.decayOf('far_lantern', sim.minutes);
+    talk('sefa', 'cure');
+    expect(sim.flags.cure_brewed).toBe(true);
+    expect(stage('q_cure')).toBe(100);
+    expect(stage('q_shadow')).toBe(100);
+    // The orbits settle back once the light is home.
+    expect(before).toBeGreaterThan(0.3);
+    expect(sim.cosmos.decayOf('far_lantern', sim.minutes + 15 * MIN_PER_DAY)).toBeLessThan(before * 0.01);
+    expect(sim.cosmos.decayOf('oljaer', sim.minutes + 15 * MIN_PER_DAY)).toBeLessThan(0.01);
+    function hasItem(def: string): boolean {
+      return countItems(sim, party, def) > 0;
+    }
   });
 
   it('loads a save from before a region was renamed, putting everyone back somewhere real', () => {

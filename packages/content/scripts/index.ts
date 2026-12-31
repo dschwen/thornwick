@@ -104,7 +104,8 @@ const crystal =
   (ctx, { player, target }) => {
     if (!player) return false;
     const seen = `crystal_${shard}_seen`;
-    ctx.message(player, ctx.flag(seen) ? `msg.crystal_${shard}_again` : `msg.crystal_${shard}`);
+    const restored = ctx.flag(`crystal_${shard}_restored`) !== undefined;
+    ctx.message(player, restored ? 'msg.crystal_restored' : ctx.flag(seen) ? `msg.crystal_${shard}_again` : `msg.crystal_${shard}`);
     if (!ctx.flag(seen)) {
       ctx.setFlag(seen, true);
       ctx.learn(player, 'stranger');
@@ -116,7 +117,70 @@ const crystal =
     return true;
   };
 
+/** The Lantern's lens: starglass dew forms on it only in Far Lantern's dead of night. */
+const lensUse: ScriptFn = (ctx, { player, actor, target }) => {
+  if (!player || actor === undefined) return false;
+  const pos = target !== undefined ? ctx.position(target) : null;
+  const h = ctx.hourIn(pos?.region ?? 'far_lantern');
+  if (ctx.quest('q_cure') < 10) {
+    ctx.message(player, 'msg.lens_look');
+    return true;
+  }
+  if (ctx.has(player, 'starglass_dew')) {
+    ctx.message(player, 'msg.lens_have');
+    return true;
+  }
+  if (!(h >= 22 || h < 4)) {
+    ctx.message(player, 'msg.lens_day');
+    return true;
+  }
+  ctx.give(actor, 'starglass_dew', 1);
+  ctx.message(player, 'msg.lens_dew');
+  if (pos) ctx.fx(pos.region, 'dust', pos.x, pos.z, 1);
+  return true;
+};
+
+/** The Warden's urn gives up its ash once he has been laid to rest. */
+const urnUse: ScriptFn = (ctx, { player, actor }) => {
+  if (!player || actor === undefined) return false;
+  if (ctx.quest('q_barrow') < 40) {
+    ctx.message(player, 'msg.urn_guarded');
+    return true;
+  }
+  if (ctx.flag('warden_ash_taken')) {
+    ctx.message(player, 'msg.urn_empty');
+    return true;
+  }
+  if (ctx.quest('q_cure') < 10) {
+    ctx.message(player, 'msg.urn_look');
+    return true;
+  }
+  ctx.setFlag('warden_ash_taken', true);
+  ctx.give(actor, 'warden_ash', 1);
+  ctx.message(player, 'msg.urn_ash');
+  return true;
+};
+
+/**
+ * The cure works (DESIGN.md §12.4): Corvin's thread is cut, and Sefa puts the stolen
+ * light back. The crystals are whole again and their shards' orbits settle (Cosmos.restore).
+ */
+const healCorvin: ScriptFn = (ctx, { player, target }) => {
+  ctx.setFlag('cure_brewed', true);
+  for (const shard of ['far_lantern', 'oljaer', 'aumen']) ctx.setFlag(`crystal_${shard}_restored`, ctx.minutes);
+  ctx.setQuest('q_cure', 100);
+  ctx.setQuest('q_shadow', 100);
+  if (player) ctx.message(player, 'msg.cure');
+  const pos = target !== undefined ? ctx.position(target) : null;
+  if (pos) ctx.fx(pos.region, 'dust', pos.x, pos.z, 2);
+  return true;
+};
+
 export const handlers: Record<string, ScriptFn> = {
+  crystal_far_lantern: crystal('far_lantern', 50),
+  lens_use: lensUse,
+  urn_use: urnUse,
+  heal_corvin: healCorvin,
   crystal_oljaer: crystal('oljaer', 20),
   crystal_aumen: crystal('aumen', 30),
   read,

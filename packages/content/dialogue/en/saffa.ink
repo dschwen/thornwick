@@ -36,3 +36,18 @@
     "I see a thousand faces a day, friend. Be specific."
 }
 -> END
+
+=== topic_heartsease ===
+{ quest("q_cure") >= 10 and not flag("heartsease_sold"):
+    "Heartsease? That girl took every root I had — nearly. I keep one back for myself; a trader learns to." She weighs you up. "Forty crowns, and it's yours."
+    { gold() >= 40:
+        ~ pay(40)
+        ~ give("heartsease", 1)
+        ~ setFlag("heartsease_sold", true)
+    - else:
+        "Forty, friend. Come back when you have it."
+    }
+- else:
+    "Sold out, I'm afraid. A whole crate went to one buyer."
+}
+-> END

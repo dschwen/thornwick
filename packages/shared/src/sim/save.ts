@@ -112,6 +112,7 @@ export function loadSave(sim: Simulation, raw: Record<string, unknown>): void {
   sim.minutes = s.minutes;
   sim.rng.state = s.rng;
   sim.flags = clone(s.flags);
+  sim.cosmos.syncFlags(sim.flags);
   sim.quests = new Map(clone(s.quests));
   sim.kills = clone(s.kills);
   sim.shopStock = clone(s.shopStock);

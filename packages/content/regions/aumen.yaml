@@ -34,6 +34,7 @@ placements:
   - { id: kestrel, type: usable, usable: sign, def: skyship, x: 225.8, z: 407.6, text: sign.kestrel }
   - { id: dock_sign, type: usable, usable: sign, def: sign, x: 227.5, z: 398.5, text: sign.aumen_docks, blocks: true }
   - { id: odric, type: creature, def: odric, x: 223, z: 401 }
+  - { id: hesk, type: creature, def: hesk, x: 228, z: 403 }
   - { id: dock_crate1, type: usable, usable: misc, def: crate, x: 219.5, z: 398.5, blocks: true }
   - { id: dock_crate2, type: usable, usable: misc, def: crate, x: 219.5, z: 397, blocks: true }
   - { id: dock_barrel, type: usable, usable: misc, def: barrel, x: 229.5, z: 401.5, blocks: true }

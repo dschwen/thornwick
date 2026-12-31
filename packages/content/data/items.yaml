@@ -47,3 +47,7 @@
 - { id: warden_crown, kind: misc, weight: 2, bulk: 1, value: 200, look: { shape: crown, color: 0xb0a070 } }
 - { id: village_chronicle, kind: misc, weight: 1, bulk: 1, value: 15, use: read, look: { shape: book, color: 0x3a4a7a } }
 - { id: hermit_journal, kind: misc, weight: 1, bulk: 1, value: 5, use: read, look: { shape: book, color: 0x4a3a2a } }
+- { id: starglass_dew, kind: misc, weight: 0.3, bulk: 0.3, value: 0, look: { shape: flask, color: 0xa0c8ff } }
+- { id: heartsease, kind: misc, weight: 0.1, bulk: 0.2, value: 40, look: { shape: flower, color: 0xb070d0 } }
+- { id: warden_ash, kind: misc, weight: 0.4, bulk: 0.3, value: 0, look: { shape: pouch, color: 0x7a7a70 } }
+- { id: lantern_cure, kind: misc, weight: 0.3, bulk: 0.3, value: 0, look: { shape: potion, color: 0xe0d0ff } }

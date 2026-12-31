@@ -11,3 +11,14 @@
   to: { region: oljaer, x: 128, z: 234 }
   fee: 150
   hours: 9
+# The Lantern packet: Captain Hesk's Gannet, out along the long orbit and back.
+- id: aumen_far_lantern
+  from: { region: aumen, x: 224, z: 404 }
+  to: { region: far_lantern, x: 128, z: 210 }
+  fee: 300
+  hours: 14
+- id: far_lantern_aumen
+  from: { region: far_lantern, x: 128, z: 210 }
+  to: { region: aumen, x: 224, z: 404 }
+  fee: 300
+  hours: 14

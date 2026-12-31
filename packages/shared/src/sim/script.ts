@@ -11,8 +11,12 @@ import { spawnCreature } from './spawn';
  * directly, which keeps them replicable, save-safe and — later — sandboxable.
  */
 export interface ScriptContext {
+  /** Local hour where the players start; hourIn for any other region's shard. */
   readonly hour: number;
+  /** Game clock in minutes (the cosmos's time). */
+  readonly minutes: number;
   readonly time: number;
+  hourIn(region: string): number;
   rng(): number;
   flag(name: string): FlagValue | undefined;
   setFlag(name: string, value: FlagValue): void;
@@ -76,9 +80,13 @@ function makeContext(sim: Simulation): ScriptContext {
     get hour() {
       return sim.hour;
     },
+    get minutes() {
+      return sim.minutes;
+    },
     get time() {
       return sim.time;
     },
+    hourIn: (region) => sim.hourIn(region),
     rng: () => sim.rng.next(),
     flag: (n) => sim.flags[n],
     setFlag: (n, v) => sim.setFlag(n, v),

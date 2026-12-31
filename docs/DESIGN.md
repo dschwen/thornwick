@@ -7,7 +7,7 @@
 
 | | |
 |---|---|
-| Status | Living document. Milestones M1–M8 implemented as a vertical slice (see §21, §23) |
+| Status | Living document. Milestones M1–M10 implemented (see §21, §23) |
 | Last updated | 2026-12-31 |
 | Scope | Engine for a shattered-world fantasy RPG: shards orbiting a small sun (§8.7), and the story set on them (§12.4) |
 
@@ -448,8 +448,19 @@ the splintering to hold it on its orbit, sized to the shard
 hall in the barrow), some are public (Aumen's is the monument in the city plaza). The
 orbits are starting to fail. The rubble of three small shards that collided
 (`kind: debris`) now drifts near Oljaer; it is the only exception to the no-collision
-test. *Next:* orbital decay as a slow, seeded perturbation of drained shards' elements
-(a growing `e`), visible as a shard drifting out of its place over days.
+test.
+
+**Orbital decay and repair.** A drained shard's orbit slips: `orbit.decay`
+`{since, e, days}` grows its eccentricity by up to `e`, approaching it with time
+constant `days` from day `since`. Oljaer has +0.012, Aumen +0.003 and Far Lantern +0.01,
+all drained before the game begins. The period is left alone on purpose: changing `a`
+would make neighbours drift apart for good and break the ferry routes. Changing `e`
+widens each shard's yearly loop, so it visibly wanders from its place (Oljaer and
+Aumen's gap moves by tens of metres) while staying in reach. Decay is a pure function
+of content and the clock, so it costs no bandwidth. When a crystal is made whole, the
+replicated flag `crystal_<shard>_restored = <minute>` makes the orbit settle back over
+3 days (`Cosmos.restore`). Each `Simulation` owns its `Cosmos`, so one world's repair
+never moves another world's sky, and clients apply the same flags from the journal.
 
 ## 9. Navigation & movement
 
@@ -709,18 +720,31 @@ is and why. The rule for writing them:
 |---|---|---|---|
 | Oljaer | Hidden behind the Warden's hall in the barrow; drained, which is why the Warden woke | Tam (a small hooded figure off the barrow hill at dawn, a violet light in her hands); Rook (a young girl in a hood, paying in Aumen silver, coughing, curious about the Warden's stone); Maelis (flew her to Aumen; "tell no one I came home") | She is young, from Aumen, and ill or close to someone who is |
 | Aumen | The plaza monument, four times a man's height; dark for four nights | The monument guard (saw her drain it with her hands); Saffa (sold her every remedy for the wasting sickness, paid in raw crystal); Odric (the ledger: "S. Vey", to Far Lantern) | Her name, her purpose (a cure), the next shard |
-| Far Lantern … | (to come) | | |
+| Far Lantern | At the foot of the Lantern, the wizards' tower; the first she drained (her own home's), tear-streaked | Hesk (flew her out, satchel held "like a baby"); Ithren the lamplighter (who she is: Sefa Vey, daughter of Corvin Vey, the last wizard); Sefa herself | The motive, the wasting, and that crystal-light only feeds it |
 
-**The reveal (later chapters).** The thief is a **young sorceress**, Sefa Vey. She is
-draining the crystals to gather enough power to save her **dying father**, who has the
-wasting sickness that no ordinary remedy touches. She is not cruel: she is desperate,
-and she believes the shards can spare it. The player learns her motive before her
-face. Witnesses, then her trail through her home city, then her father.
+**The reveal (Far Lantern, `q_shadow` 60–80).** The thief is a **young sorceress**,
+Sefa Vey. She drains the crystals to save her **dying father**, Corvin Vey, the
+youngest of the wizards who set the crystals and the last one alive. Every wizard
+bound a thread of himself into his crystal, and over a century the threads pulled them
+thin: *the wasting*. Crystal-light eases it for a day and feeds it for a week, so she
+has to keep stealing. She is not cruel, only desperate, and she knows about the
+collisions. The player learns her motive from witnesses before meeting her at her
+father's bedside.
 
-**The final quest line.** Find an **alternative cure** that will not doom the world.
-The player can track her down and stop her, but the satisfying ending has them work
-with her: rediscover what the wizards knew, find the ingredient or ritual that heals
-without crystal power, and put back what was taken before the orbits fail for good.
+**The finale (`q_cure`, "A Cure Without Light").** Ithren gives the wizards' own
+alternative: *cut the thread instead of feeding it*. The cure needs three things, each
+of which sends the player back across the shards they have visited:
+
+- **Starglass dew** from the Lantern's lens, which forms only between 22:00 and 04:00
+  *Far Lantern time* (local solar time matters).
+- **Heartsease**: Saffa in Aumen kept one root back from the crate Sefa bought.
+- **The Warden's ash** from his urn in Oljaer's barrow. The Warden was one of the
+  wizards, and the urn opens only once he is laid to rest.
+
+Sefa brews the cure, Corvin recovers, and she sends the stolen light home to its
+crystals. Every drained crystal is restored and the orbits settle (§8.7).
+*Next:* more shards between Aumen and Far Lantern with their own witness legs, and
+optional endings: confront Sefa instead, or let her finish.
 
 ## 13. Blender asset pipeline
 
@@ -928,7 +952,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | **M7** | **Presentation** | CSM (ultra), pooled point lights, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, weather (clear/overcast/rain/storm/fog with lightning, rain streaks, wind, rain and thunder audio), procedural audio and music, quality tiers with auto-benchmark | ✅ |
 | **M8** | **Vertical slice** | Oljaer village shard (village, forest, bandit camp, wolf den, hermit) + barrow crypt; 10 quests, 7 NPCs with schedules, EN + partial DE | ✅ |
 | **M9** | **Shattered world** | Cosmos (Kepler orbits, per-shard spin and local solar time), island terrain and nav, baked shard proxies, sky dome, skyship ferries with a streamed voyage transition, the city shard of Aumen, shard crystals and the first two legs of the main quest | ✅ |
-| **M10** | **The trail** | Far Lantern and further shards, more ferry routes, orbital decay of drained shards, the sorceress reveal, and the alternative-cure finale | planned |
+| **M10** | **The trail** | Far Lantern shard (the Lantern tower, the Vey house), the Lantern packet route, orbital decay of drained shards and their repair, the sorceress reveal, and the alternative-cure finale | ✅ |
 
 ## 22. Risks & open questions
 
@@ -982,3 +1006,5 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Per-shard local solar time from the cosmos, one global clock | Schedules follow each shard's own day while saves and networking keep a single time value |
 | 2026-12-31 | Baked proxies, one draw per shard, lit by the shard's own sun | Distant shards are cheap, and their day and night match the cosmos rather than the viewer's |
 | 2026-12-31 | Voyage swaps scenes at a frame switch in mid-flight | The path is continuous in inertial space; the destination streams in while it is still a speck |
+| 2026-12-31 | Orbital decay grows eccentricity, never the period | Drained shards visibly wander yet stay reachable; a period change would drift neighbours apart and strand ferry routes |
+| 2026-12-31 | One Cosmos per Simulation, driven by replicated flags | Crystal repair is world state: one server's worlds don't share a sky, and clients agree via the journal |

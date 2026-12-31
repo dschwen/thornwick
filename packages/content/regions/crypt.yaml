@@ -57,3 +57,5 @@ placements:
   - { id: warden, type: creature, def: hollow_warden, x: 31, z: 17 }
   # Oljaer's heart-stone, hidden where the Warden was sworn to guard it — already drained.
   - { id: oljaer_crystal, type: usable, usable: lever, def: crystal_small, x: 35, z: 21, script: crystal_oljaer, blocks: true, radius: 0.8 }
+  # the Warden's urn: what the old wizards left of him
+  - { id: warden_urn, type: usable, usable: lever, def: urn, x: 33, z: 22, script: urn_use, blocks: true }

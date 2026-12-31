@@ -184,6 +184,7 @@ region:
   oljaer: Oljaer
   crypt: The Sunken Barrow
   aumen: Aumen
+  far_lantern: Far Lantern
 usable:
   door: Door
   gate: Iron gate
@@ -205,6 +206,10 @@ usable:
   stairs: Stairs up
   shrine: Ancient shrine
   lever: Lever
+  crystal_small: Heart-stone
+  crystal_large: Heart-stone of Aumen
+  lantern_tower: The Lantern
+  urn: Warden's urn
 station:
   millstone: Millstone
   forge: Forge
@@ -249,6 +254,14 @@ effect:
   chilled: Chilled
 item:
   gold: gold crowns
+  starglass_dew: starglass dew
+  starglass_dew.desc: A vial of cold, faintly shining dew from the Lantern's lens.
+  heartsease: heartsease root
+  heartsease.desc: A purple root that steadies the heart.
+  warden_ash: Warden's ash
+  warden_ash.desc: A pinch of grey ash from the urn of Hallam, Warden of Oljaer.
+  lantern_cure: Corvin's cure
+  lantern_cure.desc: It smells like rain on stone.
   gold.desc: The coin of the realm.
   dagger: dagger
   dagger.desc: Quick and quiet.
@@ -337,6 +350,12 @@ item:
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
+  hesk: Captain Hesk
+  pell: Pell
+  ithren: Ithren the Lamplighter
+  corvin: Corvin Vey
+  sefa: Sefa Vey
+  lantern_folk: Lantern folk
   edda: Edda the Miller
   maelis: Captain Maelis
   monument_guard: Monument Guard
@@ -361,6 +380,14 @@ quest:
   q_shadow.20: Oljaer's crystal lies drained in the barrow — the Warden woke because someone came for it. I should ask the villagers about a stranger.
   q_shadow.30: A hooded young woman drained the crystal and sailed for Aumen on the Wyrmwind. I must follow her there.
   q_shadow.40: Aumen's great crystal has gone dark as well — she has been here too. Someone in the city must have seen her.
+  q_shadow.60: Far Lantern's crystal is dark too — the first she drained. The old lamplighter of the tower may know who she is.
+  q_shadow.70: She is Sefa Vey, daughter of Corvin Vey, the last living wizard of the stabilization. He is dying of the wasting. Her house has a blue roof, east of the tower.
+  q_shadow.80: I found Sefa at her father's bedside. She drains the crystals because their light holds back his wasting — for a day. She will not stop while he is dying.
+  q_shadow.90: Ithren says crystal-light only feeds the wasting. There is another cure, if we can make it.
+  q_shadow.100: Corvin is healed, and Sefa is returning the stolen light to the crystals. The shards will settle back into their paths.
+  q_cure: A Cure Without Light
+  q_cure.10: "Corvin's own recipe: starglass dew from the Lantern's lens (between ten at night and four in the morning, Far Lantern time), a root of heartsease (the Aumen market), and the Warden's ash from his urn in the barrow of Oljaer. Bring all three to Sefa."
+  q_cure.100: Sefa brewed her father's cure. He will live, and the world will too.
   q_shadow.50: She signed Odric's ledger 'S. Vey' and sailed for Far Lantern. She buys remedies for the wasting sickness and pays in raw crystal. Who is she trying to save? No ferry I can take flies to Far Lantern — yet.
   q_passage: A Way Off Oljaer
   q_passage.10: Captain Maelis flies a skyship from the sky-pier on Oljaer's southern edge. I should ask her about passage.
@@ -409,6 +436,8 @@ quest:
   q_barrow.40: The Hollow Warden is destroyed. I should tell Mother Agathe.
   q_barrow.100: The barrow is quiet again. Oljaer is safe.
 sign:
+  gannet: "The Gannet: a lean, green-winged skyship, built for the long run to Far Lantern."
+  far_lantern: "FAR LANTERN. The tower is closed after dark. Passage to Aumen: ask Pell."
   tavern: "THE WANDERING LANTERN — Food · Drink · Beds"
   pier: "SKY-PIER. Ferry to Aumen — ask for Captain Maelis. Do not lean on the rail."
   wyrmwind: "The Wyrmwind: an oak skyship with a drake's wings folded along her flanks. She hangs over the void, breathing slowly."
@@ -419,6 +448,14 @@ sign:
 dlg:
   unknown: "\"I don't know anything about that.\""
 bark:
+  hesk:
+    work1: Long run today. Long run every day.
+  ithren:
+    work1: Seventy-one degrees… no, seventy-two. Wrong again.
+    work2: They're drifting. All of them, drifting.
+  lantern:
+    social1: Is old Corvin any better?
+    social2: The tower's light has been dim for weeks.
   maelis:
     work1: Easy, girl. Easy.
     work2: Wind's fair for Aumen.
@@ -460,6 +497,18 @@ msg:
   crystal_oljaer_again: The heart-stone of Oljaer flickers weakly, violet and cold.
   crystal_aumen: "The monument of Aumen: a pillar of crystal four times a man's height on a ring of carved stone. Its heart is dark. On the plinth, small handprints are seared into the stone, and the air still tastes of lightning. She was here."
   crystal_aumen_again: The great crystal of Aumen stands dark over the plaza.
+  crystal_far_lantern: "At the foot of the Lantern a crystal the size of a child stands on a plinth carved with star-charts. It is dark, and cold, and someone has wept on it: the salt has dried in streaks."
+  crystal_far_lantern_again: Far Lantern's heart-stone stands dark at the foot of the tower.
+  crystal_restored: The heart-stone burns with a steady, clear light again. Far off, something in the sky settles.
+  lens_look: High in the tower the great lens turns slowly, gathering the stars.
+  lens_have: You already carry a vial of starglass dew.
+  lens_day: The lens is dry. Dew forms on it only in the dead of night.
+  lens_dew: Cold dew beads on the great lens, shining faintly. You gather it into a vial.
+  urn_guarded: The urn sits behind the Warden's throne. While the Warden walks, you dare not touch it.
+  urn_look: A plain clay urn marked with a warden's sigil.
+  urn_ash: You take a pinch of grey ash from the urn and murmur a word for Hallam, Warden of Oljaer.
+  urn_empty: You have taken what the urn can spare.
+  cure: Corvin Vey drinks, and the violet light fades from under his skin. Sefa opens her satchel, and one by one the stolen lights rise from it and stream away into the sky, home to their stones.
   voyage: "The Wyrmwind's wings beat, and the shard falls away beneath you. {hours} hours across the drift."
   sail_no_fare: You cannot pay the fare.
   sail_not_here: Your party must be at the docks to sail.

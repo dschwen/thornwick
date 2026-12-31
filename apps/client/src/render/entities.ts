@@ -36,6 +36,9 @@ export interface View {
   sparkle?: THREE.Mesh;
 }
 
+/** Whether the shards' crystals have been made whole (set from the journal's flags). */
+export const crystals = { restored: false };
+
 function mesh(geo: THREE.BufferGeometry, color: number, parent: THREE.Object3D, x = 0, y = 0, z = 0, opts: THREE.MeshStandardMaterialParameters = {}): THREE.Mesh {
   const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...opts }));
   m.position.set(x, y, z);
@@ -175,6 +178,26 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       anim = ship.group;
       break;
     }
+    case 'lantern_tower': {
+      // The wizards' lighthouse-observatory: a tapering stone tower, a lens cage on top.
+      mesh(new THREE.CylinderGeometry(2.4, 3.0, 1.2, 10), 0x8a8478, root, 0, 0.6, 0);
+      mesh(new THREE.CylinderGeometry(1.8, 2.4, 12, 10), 0xc8c0b0, root, 0, 7.2, 0);
+      for (const y of [4, 8.5]) mesh(new THREE.CylinderGeometry(2.25 - y * 0.035, 2.3 - y * 0.035, 0.3, 10), 0x8a8478, root, 0, y, 0);
+      mesh(new THREE.BoxGeometry(0.7, 1.4, 0.15), 0x3a2a1a, root, 0, 1.9, 2.55);
+      mesh(new THREE.CylinderGeometry(2.2, 2.0, 0.4, 10), 0x6a6458, root, 0, 13.4, 0);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        mesh(new THREE.BoxGeometry(0.12, 1.8, 0.12), 0x4a4038, root, Math.cos(a) * 1.5, 14.5, Math.sin(a) * 1.5);
+      }
+      mesh(new THREE.SphereGeometry(0.9, 12, 8), 0xa0c8ff, root, 0, 14.5, 0, { emissive: new THREE.Color(0x7aa8ff), emissiveIntensity: 1.2, roughness: 0.05 });
+      mesh(new THREE.ConeGeometry(2.3, 1.6, 10), 0x4a5a7a, root, 0, 16.2, 0);
+      break;
+    }
+    case 'urn':
+      mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.2, 10), 0x6a5a4a, root, 0, 0.1, 0);
+      mesh(new THREE.SphereGeometry(0.32, 12, 8).scale(1, 1.25, 1), 0x8a6a4a, root, 0, 0.55, 0);
+      mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.18, 10), 0x7a5a3a, root, 0, 0.98, 0);
+      break;
     case 'crystal_small':
     case 'crystal_large': {
       // A shard's heart-stone: a cluster of hexagonal spars. Drained: a faint violet pulse.
@@ -454,11 +477,15 @@ export class EntityViews {
           else if (s.def === 'bell') v.anim.rotation.z = Math.sin(performance.now() / 300) * 0.05;
           else if (s.def === 'crystal_small' || s.def === 'crystal_large') {
             // The drained glow gutters, never steady.
+            // Restored (the finale): a steady clear glow instead of a guttering violet.
             const t = performance.now() / 1000;
-            const k = 0.22 + 0.14 * Math.sin(t * 1.3) + 0.08 * Math.sin(t * 7.1 + 2);
+            const k = crystals.restored ? 1.6 + 0.1 * Math.sin(t * 0.8) : 0.22 + 0.14 * Math.sin(t * 1.3) + 0.08 * Math.sin(t * 7.1 + 2);
             v.anim.traverse((o) => {
               const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-              if (m?.emissive) m.emissiveIntensity = k;
+              if (m?.emissive) {
+                m.emissiveIntensity = k;
+                if (crystals.restored) m.emissive.setHex(0x9ad8ff);
+              }
             });
           } else if (s.def === 'skyship') {
             const t = performance.now() / 1000;

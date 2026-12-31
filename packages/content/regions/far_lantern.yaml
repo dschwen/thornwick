@@ -1,0 +1,52 @@
+# Far Lantern — a small shard on the long orbit, named for the lighthouse-observatory
+# the wizards built at its heart. Home of the last of them: Corvin Vey, dying, and his
+# daughter Sefa (DESIGN.md §12.4). Terrain is procedural (generator: shard).
+id: far_lantern
+kind: overworld
+generator: shard
+shard: far_lantern
+size: 256
+seed: 41
+water: -1000
+island: { radius: 92, wobble: 0.04, relief: 7, plateau: 40, plateauHeight: 3, trees: 0.6 }
+ambience: outdoor
+music: explore
+spawn: { x: 128, z: 210 }
+buildings:
+  - { id: vey_house, x: 152, z: 118, hx: 4, hz: 3.5, door: w, wall: 0xd8d0c8, roof: 0x4a5a7a }
+  - { id: lamp_house, x: 106, z: 120, hx: 3.5, hz: 3, door: e, wall: 0xe0d8c0, roof: 0x5a4a3a }
+  - { id: cottage_e, x: 142, z: 148, hx: 3, hz: 3, door: n }
+  - { id: cottage_w, x: 114, z: 148, hx: 3, hz: 3, door: n, wall: 0xd9c9a6 }
+sites:
+  - { id: dock, x: 128, z: 210 }
+  - { id: lantern, x: 128, z: 132 }
+  - { id: green, x: 128, z: 140 }
+  - { id: vey_bed, x: 153, z: 118 }
+  - { id: vey_door, x: 146, z: 118 }
+  - { id: lamp_desk, x: 106, z: 120 }
+  - { id: lamp_yard, x: 113, z: 121 }
+  - { id: road_north, x: 128, z: 60 }
+lights:
+  - { x: 124.5, z: 135.5 }
+  - { x: 131.5, z: 135.5 }
+  - { x: 126.5, z: 180.5 }
+  - { x: 125.5, z: 207.5 }
+  - { x: 145.5, z: 121.5 }
+placements:
+  # the sky-pier on the southern edge
+  - { id: lantern_pier, type: usable, usable: misc, def: pier, x: 128, z: 214.5 }
+  - { id: gannet, type: usable, usable: sign, def: skyship, x: 129.8, z: 215.6, text: sign.gannet }
+  - { id: lantern_dock_sign, type: usable, usable: sign, def: sign, x: 131.5, z: 208.5, text: sign.far_lantern, blocks: true }
+  - { id: pell, type: creature, def: pell, x: 126, z: 209 }
+  # the Lantern: the wizards' tower, and Far Lantern's heart-stone before it
+  - { id: lantern_tower, type: usable, usable: lever, def: lantern_tower, x: 128, z: 124, script: lens_use, blocks: true, radius: 3 }
+  - { id: far_lantern_crystal, type: usable, usable: lever, def: crystal_small, x: 128, z: 130, script: crystal_far_lantern, blocks: true, radius: 0.8 }
+  - { id: ithren, type: creature, def: ithren, x: 112, z: 122 }
+  # the Vey house: a sickbed, and the thief of light beside it
+  - { id: vey_bed_usable, type: usable, usable: bed, def: bed, x: 154, z: 116.5 }
+  - { id: corvin, type: creature, def: corvin, x: 153, z: 118 }
+  - { id: sefa, type: creature, def: sefa, x: 150, z: 119 }
+  - { id: vey_table, type: usable, usable: misc, def: table, x: 150, z: 121, blocks: true }
+  # lantern folk
+  - { id: lantern_folk1, type: creature, def: lantern_folk, x: 126, z: 142 }
+  - { id: lantern_folk2, type: creature, def: lantern_folk, x: 134, z: 150 }
