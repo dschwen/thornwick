@@ -5,7 +5,7 @@ import { bundle, db } from './content';
 import { itemName, locale, t, tl } from './i18n';
 import { Controller } from './input/controller';
 import type { Transport } from './net/transport';
-import { TacticalCamera } from './render/camera';
+import { surfaceAt, TacticalCamera } from './render/camera';
 import { playOnce } from './render/characters';
 import { Engine } from './render/engine';
 import { EntityViews } from './render/entities';
@@ -13,6 +13,8 @@ import { Fx, Overlays } from './render/fx';
 import { Props } from './render/props';
 import { Grass, raycastTerrain, TerrainView } from './render/terrain';
 import { Rain } from './render/weather';
+import { ShardSky } from './render/sky';
+import { VoyageFlight } from './render/voyage';
 import { writeSave } from './saves';
 import { settings, type Quality } from './settings';
 import { ClientWorld, type ClientEntity } from './state/clientWorld';
@@ -45,6 +47,12 @@ export class Game {
   controller!: Controller;
   highlight = false;
   private scene: { terrain: TerrainView; props: Props; grass: Grass } | null = null;
+  /** The other shards across the sky. */
+  private shardSky: ShardSky | null = null;
+  /** A skyship crossing in progress (render/voyage.ts) and the destination being prepared for it. */
+  private voyage: { flight: VoyageFlight; to: string; from: string; prepared: { world: StaticWorld; terrain: TerrainView; props: Props; grass: Grass } | null; swapped: boolean; leftOrigin: boolean } | null = null;
+  private readonly hiddenShards = new Set<string>();
+  private clockShown = -1;
   private rain: Rain | null = null;
   private static readonly RAIN_DENSITY: Record<Quality, number> = { low: 0.2, medium: 0.45, high: 0.75, ultra: 1 };
   private readonly floating: Floating[] = [];
@@ -57,6 +65,9 @@ export class Game {
   private benchFrames: number[] = [];
   private welcome: Extract<ServerMsg, { t: 'welcome' }> | null = null;
   private readonly tmp = new THREE.Vector3();
+  private readonly tmpSun = new THREE.Vector3();
+  private readonly arrivalCam = new THREE.PerspectiveCamera();
+  private readonly tmpCentre = new THREE.Vector3();
   private saveName = '';
 
   constructor(
@@ -90,7 +101,7 @@ export class Game {
         this.cw.apply(m, performance.now());
         // Signals re-render the HUD: write them only when what they show changes
         // (the clock shows whole minutes; arrays arrive fresh in every snapshot).
-        if (Math.floor(ui.minutes.value) !== Math.floor(m.minutes)) ui.minutes.value = m.minutes;
+        if (!this.voyage) this.publishClock(m.minutes);
         if (ui.paused.value !== m.paused) ui.paused.value = m.paused;
         if (ui.speed.value !== m.speed) ui.speed.value = m.speed;
         if (JSON.stringify(ui.players.value) !== JSON.stringify(m.players)) ui.players.value = m.players;
@@ -156,14 +167,25 @@ export class Game {
     if (m.contentHash !== db.hash) ui.error.value = t('ui.disconnected') + ` — content ${m.contentHash} ≠ ${db.hash}. Reload the page.`;
     if (m.token) localStorage.setItem(`token:${m.world}`, m.token);
     ui.loadingText.value = t('ui.building_world');
-    // Static worlds are rebuilt locally from seed + content and verified by hash (DESIGN.md §6.3).
-    for (const def of bundle.regions) {
-      const w = buildRegion(def, m.seed, bundle.manifests);
-      if (m.regionHashes[def.id] && m.regionHashes[def.id] !== w.hash) {
-        ui.error.value = `Region ${def.id} mismatch (${w.hash} vs ${m.regionHashes[def.id]})`;
-      }
-      this.regions.set(def.id, w);
-    }
+    // Static worlds are rebuilt locally from seed + content, on first visit (region()).
+    this.regions.clear();
+  }
+
+  /**
+   * A region's static world, built on first use from seed + content and verified
+   * against the server's hash (DESIGN.md §6.3). Shards you have not visited are
+   * never built: the sky shows their baked proxies.
+   */
+  region(id: string): StaticWorld {
+    let w = this.regions.get(id);
+    if (w) return w;
+    const def = db.regions.get(id);
+    if (!def) throw new Error(`Unknown region ${id}`);
+    w = buildRegion(def, this.seed, bundle.manifests);
+    const expect = this.welcome?.regionHashes[id];
+    if (expect && expect !== w.hash) ui.error.value = `Region ${id} mismatch (${w.hash} vs ${expect})`;
+    this.regions.set(id, w);
+    return w;
   }
 
   private enterGame(): void {
@@ -189,6 +211,9 @@ export class Game {
     const region = this.world?.region;
     const inRegion = 'region' in ev && ev.region === region;
     switch (ev.k) {
+      case 'voyage':
+        if (ev.player === this.cw.playerId) this.beginVoyage(ev);
+        break;
       case 'hit': {
         if (inRegion) this.floatText(ev.dst, `${ev.dmg}${ev.crit ? '!' : ''}`, ev.crit ? 'fnum crit' : this.isMine(ev.dst) ? 'fnum hurt' : 'fnum dmg');
         const src = this.cw.get(ev.src);
@@ -264,28 +289,25 @@ export class Game {
   // ------------------------------------------------------------------ regions & scene
 
   private checkRegion(): void {
-    if (!this.world) return;
+    if (!this.world || this.voyage) return;
     const lead = this.cw.party().find((p) => !p.s.dead) ?? this.cw.party()[0];
     const r = lead?.s.region;
-    if (r && r !== this.world.region && this.regions.has(r)) {
+    if (r && r !== this.world.region && db.regions.has(r)) {
       this.setRegion(r);
       this.cam.jumpTo(lead.s.x ?? 0, lead.s.z ?? 0);
       for (const c of ui.openContainers.value) this.closeContainer(c);
     }
   }
 
-  setRegion(id: string): void {
-    const world = this.regions.get(id)!;
+  setRegion(id: string, prepared?: { terrain: TerrainView; props: Props; grass: Grass }): void {
+    const world = this.region(id);
     this.world = world;
     ui.region.value = id;
     const scene = this.engine.scene;
-    if (this.scene) {
-      scene.remove(this.scene.terrain, this.scene.props.group, this.scene.grass.group);
-      this.scene.terrain.dispose();
-    }
-    const terrain = new TerrainView(world);
-    const props = new Props(world, this.engine.renderer);
-    const grass = new Grass(world, this.engine.profile.grass);
+    this.dropScene();
+    const terrain = prepared?.terrain ?? new TerrainView(world);
+    const props = prepared?.props ?? new Props(world, this.engine.renderer);
+    const grass = prepared?.grass ?? new Grass(world, this.engine.profile.grass);
     scene.add(terrain, props.group, grass.group);
     // Terrain and props never move: compute their world matrices once, not every frame.
     for (const g of [terrain, props.group]) {
@@ -327,6 +349,101 @@ export class Game {
       if (saved) arr.set(Uint8Array.from(atob(saved), (c) => c.charCodeAt(0)).subarray(0, n * n));
       this.explored.set(id, arr);
     }
+  }
+
+  /** Take the current region's terrain, props and grass out of the scene. */
+  private dropScene(): void {
+    if (!this.scene) return;
+    this.engine.scene.remove(this.scene.terrain, this.scene.props.group, this.scene.grass.group);
+    this.scene.terrain.dispose();
+    this.scene = null;
+  }
+
+  // ------------------------------------------------------------------ skyship voyages
+
+  private beginVoyage(ev: Extract<GameEvent, { k: 'voyage' }>): void {
+    const route = db.routes.get(ev.route);
+    const cosmos = db.cosmos;
+    const fromShard = cosmos.shardOf(ev.from);
+    const toShard = cosmos.shardOf(ev.to);
+    if (!route || !fromShard || !toShard || !this.world || this.voyage) return;
+    const from = this.region(ev.from);
+    const centre = (size: number): THREE.Vector3 => new THREE.Vector3(size / 2, 0, size / 2);
+    const toDef = db.regions.get(ev.to)!;
+    const proxy = bundle.proxies[toShard];
+    const flight = new VoyageFlight(
+      {
+        route,
+        fromShard,
+        toShard,
+        fromCentre: centre(from.terrain.size),
+        toCentre: centre(toDef.size),
+        fromGround: surfaceAt(from, route.from.x, route.from.z),
+        // The destination is not built yet: its dock height comes from the proxy's rim.
+        toGround: proxy ? proxy.heights[proxy.heights.length - 1]! : 2,
+        departed: ev.departed,
+        arrived: ev.arrived,
+      },
+      cosmos,
+    );
+    flight.begin(this.engine.camera);
+    this.voyage = { flight, to: ev.to, from: ev.from, prepared: null, swapped: false, leftOrigin: false };
+    this.engine.scene.add(flight.ship.group);
+    this.views.group.visible = false;
+    this.overlays.group.visible = false;
+    for (const c of ui.openContainers.value) this.closeContainer(c);
+    audio.play('portal');
+    void this.prepareDestination(ev.to);
+  }
+
+  /** Build the destination's static world and scene a piece per frame while the ship flies. */
+  private async prepareDestination(id: string): Promise<void> {
+    const frame = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+    await frame();
+    const world = this.region(id);
+    await frame();
+    const terrain = new TerrainView(world);
+    await frame();
+    const props = new Props(world, this.engine.renderer);
+    await frame();
+    const grass = new Grass(world, this.engine.profile.grass);
+    await frame();
+    if (!this.voyage || this.voyage.to !== id) return;
+    this.voyage.prepared = { world, terrain, props, grass };
+    this.voyage.flight.ready = true;
+  }
+
+  /** Per frame during a voyage: fly, swap shards, and hand back to the party at the end. Returns the game minutes to show. */
+  private updateVoyage(dt: number): number {
+    const v = this.voyage!;
+    const f = v.flight;
+    // After the swap, the tactical camera waits over the party at the dock for the hand-back.
+    if (v.swapped) this.cam.update(dt, this.arrivalCam);
+    f.update(dt, this.engine.camera, v.swapped ? this.arrivalCam : undefined);
+    this.engine.setShadowFocus(f.position);
+    // Once out over the void, the origin shard becomes a proxy like any other.
+    if (!v.leftOrigin && f.t > 0.18) {
+      v.leftOrigin = true;
+      this.dropScene();
+    }
+    // Close to the destination: swap its full scene in where its proxy was.
+    if (!v.swapped && v.prepared && f.t >= 0.7) {
+      v.swapped = true;
+      this.setRegion(v.to, v.prepared);
+      const lead = this.cw.party().find((p) => p.s.region === v.to);
+      if (lead) this.cam.jumpTo(lead.s.x ?? 0, lead.s.z ?? 0);
+      this.arrivalCam.aspect = this.engine.camera.aspect;
+      this.views.group.visible = false;
+      this.overlays.group.visible = false;
+    }
+    if (f.done && v.swapped) {
+      this.engine.scene.remove(f.ship.group);
+      this.voyage = null;
+      this.views.group.visible = true;
+      this.overlays.group.visible = true;
+      this.checkRegion();
+    }
+    return f.minutes;
   }
 
   groundRay(ray: THREE.Ray): THREE.Vector3 | null {
@@ -547,6 +664,52 @@ export class Game {
     }
   }
 
+  /** Region whose frame the scene is drawn in (during a voyage: origin, then destination). */
+  private get frameRegion(): string {
+    const v = this.voyage;
+    return v ? (v.flight.inDestination ? v.to : v.from) : this.world.region;
+  }
+
+  /** Sun, sky and the other shards from the cosmos at game time `minutes` (DESIGN.md §8.5). */
+  private updateSky(minutes: number, dt: number): void {
+    const cosmos = db.cosmos;
+    const region = this.frameRegion;
+    const shard = cosmos.shardOf(region);
+    const indoor = !this.voyage && this.world.def.kind === 'dungeon';
+    if (!shard || indoor) {
+      this.engine.setSky(null, dt);
+      if (this.shardSky) this.shardSky.group.visible = false;
+    } else {
+      const lt = cosmos.localTime(shard, minutes);
+      this.engine.setSky(this.tmpSun.set(lt.sun[0], lt.sun[1], lt.sun[2]), dt);
+      if (!this.shardSky) {
+        this.shardSky = new ShardSky(cosmos, bundle);
+        this.engine.scene.add(this.shardSky.group);
+      }
+      this.hiddenShards.clear();
+      const shown = this.scene ? cosmos.shardOf(this.world.region) : undefined;
+      if (shown) this.hiddenShards.add(shown);
+      const size = db.regions.get(region)!.size;
+      this.shardSky.group.visible = true;
+      this.shardSky.update(shard, minutes, this.tmpCentre.set(size / 2, 0, size / 2), this.engine.camera, this.engine.sky.horizon, this.hiddenShards);
+    }
+    if (this.voyage) this.publishClock(minutes);
+  }
+
+  /** The HUD clock shows the local solar time of the shard you are on. */
+  private publishClock(minutes: number): void {
+    const shard = db.cosmos.shardOf(this.world ? this.frameRegion : bundle.startRegion);
+    let local = minutes;
+    if (shard) {
+      const lt = db.cosmos.localTime(shard, minutes);
+      local = (lt.day - 1) * 1440 + lt.hour * 60;
+    }
+    if (Math.floor(local) !== this.clockShown) {
+      this.clockShown = Math.floor(local);
+      ui.minutes.value = local;
+    }
+  }
+
   private updateFog(dt: number): void {
     this.fogTimer -= dt;
     if (this.fogTimer > 0) return;
@@ -614,21 +777,28 @@ export class Game {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     const tick = this.cw.renderTick(now);
-    this.controller.update(dt);
-    this.cam.update(dt, this.engine.camera);
-    this.engine.setShadowFocus(this.cam.focus);
-    const weather = weatherAt(this.seed, this.cw.minutes, this.world.def.kind !== 'dungeon');
+    let minutes = this.cw.minutes;
+    if (this.voyage) minutes = this.updateVoyage(dt);
+    else {
+      this.controller.update(dt);
+      this.cam.update(dt, this.engine.camera);
+      this.engine.setShadowFocus(this.cam.focus);
+    }
+    const weather = weatherAt(this.seed, minutes, this.world.def.kind !== 'dungeon');
     this.engine.setWeather(weather, dt);
-    this.engine.setTimeOfDay(this.cw.minutes, dt);
+    this.updateSky(minutes, dt);
     this.rain?.update(dt, this.cam.focus, this.engine.weather, Game.RAIN_DENSITY[this.engine.quality]);
     if (ui.weather.value !== weather.kind) ui.weather.value = weather.kind;
     this.views.update(dt, tick, this.engine.camera, this.cam.focus, 40 + this.cam.distance * 1.6);
     this.fx.update(dt);
-    const sc = this.scene!;
-    sc.terrain.update(this.cam.focus);
-    sc.props.update(dt, this.cam.focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding);
-    sc.grass.update(this.cam.focus, 70);
-    sc.grass.wind.value = 0.4 + 1.8 * this.engine.weather.wind;
+    const sc = this.scene;
+    const focus = this.voyage ? this.voyage.flight.position : this.cam.focus;
+    if (sc) {
+      sc.terrain.update(focus);
+      sc.props.update(dt, focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding);
+      sc.grass.update(focus, 70);
+      sc.grass.wind.value = 0.4 + 1.8 * this.engine.weather.wind;
+    }
     this.updateFog(dt);
     this.updateLayer(now);
     const fwd = this.engine.camera.getWorldDirection(this.tmp);

@@ -83,6 +83,8 @@ export class Controller {
     const d = this.down;
     if (d && d.button === 1) {
       this.game.cam.rotate(-(e.clientX - d.x) * 0.006);
+      // Vertical drag tilts the view up to the sky (and the shards in it).
+      this.game.cam.tilt(-(e.clientY - d.y) * 0.004);
       d.x = e.clientX;
       d.y = e.clientY;
       return;

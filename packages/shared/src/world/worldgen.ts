@@ -243,6 +243,18 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     def.sites.some((s) => (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z) < r * r) ||
     def.placements.some((p) => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 2.5 * 2.5);
   const clear = isl.town ? isl.town.radius + 6 : isl.plateau;
+  // Roads (doors and docks to the hub, ground.ts) stay clear of trees and rocks.
+  const hub = def.sites.find((s) => s.id === 'well') ?? { x: C, z: C };
+  const roads = def.sites.filter((s) => s.id === 'dock' || s.id.startsWith('road_')).map((s) => [s.x, s.z, hub.x, hub.z] as const);
+  const onRoad = (x: number, z: number, w: number): boolean =>
+    // …and a clearing round the dock itself.
+    roads.some(([ax, az]) => Math.hypot(x - ax, z - az) < w * 3.5) ||
+    roads.some(([ax, az, bx, bz]) => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - ax - dx * t, z - az - dz * t) < w;
+    });
   const area = Math.PI * isl.radius * isl.radius;
   const attempts = Math.round((area / 16000) * 1300 * isl.trees);
   for (let i = 0; i < attempts; i++) {
@@ -252,7 +264,7 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     const scale = 0.75 + rng() * 0.6;
     const d = Math.hypot(x - C, z - C);
     const clump = rng();
-    if (d < clear || !terrain.onShard(x, z, 4) || nearBuilding(x, z, 3) || nearSite(x, z, 4)) continue;
+    if (d < clear || !terrain.onShard(x, z, 4) || nearBuilding(x, z, 3) || nearSite(x, z, 4) || onRoad(x, z, 3.5)) continue;
     if (!nav.walkable(x, z)) continue;
     if (clump > 0.35 + 0.65 * Math.min(1, (d - clear) / 50)) continue;
     props.push({ kind: terrain.heightAt(x, z) > 9 ? 'pine' : 'oak', x, z, yaw, scale });
@@ -264,7 +276,7 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     const yaw = rng() * Math.PI * 2;
     const scale = 0.5 + rng() * 1.4;
     // Rocks gather towards the broken rim.
-    if (Math.hypot(x - C, z - C) < clear - 6 || !terrain.onShard(x, z, 2) || nearSite(x, z, 3) || nearBuilding(x, z, 2)) continue;
+    if (Math.hypot(x - C, z - C) < clear - 6 || !terrain.onShard(x, z, 2) || nearSite(x, z, 3) || nearBuilding(x, z, 2) || onRoad(x, z, 2.5)) continue;
     if (terrain.edgeDistance(x, z) > 30 && rng() < 0.6) continue;
     props.push({ kind: 'rock', x, z, yaw, scale });
   }

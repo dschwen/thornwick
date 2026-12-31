@@ -31,6 +31,11 @@ function baseMap(region: string): HTMLCanvasElement | null {
       if (w.def.kind === 'dungeon') {
         const walk = w.nav.staticWalkable(wx, wz);
         r = gg = b = walk ? 110 : 25;
+      } else if (!w.terrain.onShard(wx, wz)) {
+        // Off the edge: open sky.
+        r = 120;
+        gg = 160;
+        b = 205;
       } else if (w.terrain.heightAt(wx, wz) < w.terrain.waterLevel) {
         r = 40;
         gg = 85;

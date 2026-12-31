@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, float, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, time, uniform, vec2, vec3 } from 'three/tsl';
-import { fbm2, groundWeights, hash2i, pathSegments, type Segment, type StaticWorld } from '@world/shared';
+import { edgeRadius, fbm2, groundWeights, hash2i, pathSegments, VOID_HEIGHT, type Segment, type StaticWorld } from '@world/shared';
+import { undersideGeometry } from './shardMesh';
 
 
 const GRASS_A = new THREE.Color(0x5a8a3a);
@@ -86,7 +87,8 @@ export class TerrainView extends THREE.Group {
     };
     this.root = build(0, 0, size);
     this.update(new THREE.Vector3(world.terrain.size / 2, 0, world.terrain.size / 2));
-    if (!this.fullDetail) this.add(buildWater(world));
+    if (!this.fullDetail && world.terrain.waterLevel > -100) this.add(buildWater(world));
+    if (world.terrain.island) this.add(buildUnderside(world));
   }
 
   /** Choose the visible nodes for the current focus. */
@@ -121,6 +123,28 @@ export class TerrainView extends THREE.Group {
   }
 }
 
+/** The rock a shard hangs from, joined to the terrain at its rim. */
+function buildUnderside(world: StaticWorld): THREE.Mesh {
+  const island = world.terrain.island!;
+  const n = 128;
+  const radii: number[] = [];
+  const heights: number[] = [];
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2;
+    const r = edgeRadius(island, island.cx + Math.cos(a), island.cz + Math.sin(a));
+    radii.push(r);
+    heights.push(world.terrain.heightAt(island.cx + Math.cos(a) * (r - 1.6), island.cz + Math.sin(a) * (r - 1.6)));
+  }
+  const mean = radii.reduce((a, b) => a + b, 0) / n;
+  const geo = undersideGeometry({ radii, heights }, mean * 0.8, world.def.seed + 7, 128);
+  geo.translate(island.cx, 0, island.cz);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
+  mesh.name = 'underside';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** One node: (NODE_GRID+1)² samples at spacing size/NODE_GRID, plus edge skirts. */
 function nodeGeometry(world: StaticWorld, x0: number, z0: number, size: number, segs: Segment[]): THREE.BufferGeometry {
   const { terrain } = world;
@@ -131,18 +155,34 @@ function nodeGeometry(world: StaticWorld, x0: number, z0: number, size: number, 
   const pos = new Float32Array(total * 3);
   const nor = new Float32Array(total * 3);
   const col = new Float32Array(total * 3);
+  const island = terrain.island;
   const put = (v: number, x: number, z: number, drop: number): void => {
-    const cx = Math.min(x, terrain.size);
-    const cz = Math.min(z, terrain.size);
+    let cx = Math.min(x, terrain.size);
+    let cz = Math.min(z, terrain.size);
     const k = v * 3;
+    let y = terrain.vertex(cx, cz);
+    let gx = cx;
+    let gz = cz;
+    // Off a shard's edge: pull the vertex in onto the outline at the edge's
+    // height, so every LOD ends in the same clean rim (the underside hangs below).
+    if (island && y <= VOID_HEIGHT + 1) {
+      const a = Math.atan2(cz - island.cz, cx - island.cx);
+      const r = edgeRadius(island, cx, cz);
+      cx = island.cx + Math.cos(a) * (r - 0.3);
+      cz = island.cz + Math.sin(a) * (r - 0.3);
+      y = terrain.heightAt(island.cx + Math.cos(a) * (r - 1.6), island.cz + Math.sin(a) * (r - 1.6));
+      // Colour from the nearest solid vertex inside.
+      gx = Math.round(island.cx + Math.cos(a) * (r - 2.2));
+      gz = Math.round(island.cz + Math.sin(a) * (r - 2.2));
+    }
     pos[k] = cx;
-    pos[k + 1] = terrain.vertex(cx, cz) - drop;
+    pos[k + 1] = y - drop;
     pos[k + 2] = cz;
     const [nx, ny, nz] = terrain.normalAt(cx, cz);
     nor[k] = nx;
     nor[k + 1] = ny;
     nor[k + 2] = nz;
-    const c = groundInfo(world, cx, cz, segs).color;
+    const c = groundInfo(world, gx, gz, segs).color;
     col[k] = c.r;
     col[k + 1] = c.g;
     col[k + 2] = c.b;
@@ -166,7 +206,13 @@ function nodeGeometry(world: StaticWorld, x0: number, z0: number, size: number, 
   for (const edge of edges) {
     const base = v;
     for (const top of edge) {
-      put(v, pos[top * 3]!, pos[top * 3 + 2]!, skirt);
+      // A skirt vertex is its top vertex dropped straight down.
+      for (let c = 0; c < 3; c++) {
+        pos[v * 3 + c] = pos[top * 3 + c]!;
+        nor[v * 3 + c] = nor[top * 3 + c]!;
+        col[v * 3 + c] = col[top * 3 + c]!;
+      }
+      pos[v * 3 + 1] -= skirt;
       v++;
     }
     for (let i = 0; i < NODE_GRID; i++) {
@@ -294,7 +340,7 @@ export function raycastTerrain(world: StaticWorld, ray: THREE.Ray, maxDist = 800
         else lo = mid;
       }
       ray.at(hi, p);
-      return terrain.inBounds(p.x, p.z) ? p : null;
+      return terrain.inBounds(p.x, p.z) && terrain.onShard(p.x, p.z) ? p : null;
     }
     prevT = t;
   }

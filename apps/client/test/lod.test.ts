@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { buildRegion } from '@world/shared';
+import { buildRegion, VOID_HEIGHT } from '@world/shared';
 import { buildBundle } from '../../../packages/content/src/build';
 import { cellDirection, cellOf } from '../src/render/impostor';
 import { NODE_GRID, TerrainView } from '../src/render/terrain';
@@ -55,7 +55,9 @@ describe('terrain quadtree', () => {
       for (const k of [0, n * n - 1, (n * n) >> 1]) {
         const x = Math.min(x0 + (k % n) * step, world.terrain.size);
         const z = Math.min(z0 + Math.floor(k / n) * step, world.terrain.size);
-        expect(pos.getY(k)).toBeCloseTo(world.terrain.vertex(x, z), 5);
+        // Samples off the shard's edge are pulled onto the rim instead (terrain.ts).
+        if (world.terrain.vertex(x, z) > VOID_HEIGHT + 1) expect(pos.getY(k)).toBeCloseTo(world.terrain.vertex(x, z), 5);
+        else expect(pos.getY(k)).toBeGreaterThan(VOID_HEIGHT + 10);
       }
       // Skirt vertex under the first corner.
       expect(pos.getY(n * n)).toBeLessThan(pos.getY(0) - step);

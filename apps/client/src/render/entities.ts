@@ -4,6 +4,7 @@ import type { StaticWorld } from '@world/shared';
 import { db } from '../content';
 import type { ClientEntity, ClientWorld, Pose } from '../state/clientWorld';
 import { mergeStatic } from './merge';
+import { makeSkyship, type Skyship } from './skyship';
 import { buildRig, helmMesh, playOnce, robeMesh, setBase, shieldMesh, tintTorso, weaponMesh, type Rig } from './characters';
 
 const RING_GEO = new THREE.RingGeometry(0.55, 0.68, 32).rotateX(-Math.PI / 2);
@@ -155,6 +156,25 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
     case 'stairs':
       for (let i = 0; i < 4; i++) mesh(new THREE.BoxGeometry(1.4, 0.2, 0.5), 0x6a645c, root, 0, 0.1 + i * 0.22, -i * 0.45);
       break;
+    case 'pier': {
+      // Planks out over the edge on two posts; the far end hangs over the void.
+      mesh(new THREE.BoxGeometry(2.4, 0.18, 16), 0x7a5a36, root, 0, 0.35, 4);
+      for (const z of [-3, 1.5, 6, 10.5]) for (const x of [-1.15, 1.15]) mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.3, 6), 0x5a3a20, root, x, 0.9, z);
+      mesh(new THREE.BoxGeometry(0.08, 0.08, 15), 0x5a3a20, root, -1.15, 1.5, 4);
+      mesh(new THREE.BoxGeometry(0.08, 0.08, 15), 0x5a3a20, root, 1.15, 1.5, 4);
+      mesh(new THREE.BoxGeometry(0.35, 6, 0.35), 0x5a3a20, root, -1.3, -2.6, 0.2);
+      mesh(new THREE.BoxGeometry(0.35, 6, 0.35), 0x5a3a20, root, 1.3, -2.6, 0.2);
+      break;
+    }
+    case 'skyship': {
+      // Moored alongside the pier, hanging over the void.
+      const ship = makeSkyship();
+      ship.group.position.set(3.6, -0.4, 5.5);
+      ship.group.userData.ship = ship;
+      root.add(ship.group);
+      anim = ship.group;
+      break;
+    }
     case 'lever': {
       mesh(new THREE.BoxGeometry(0.4, 0.3, 0.3), 0x3a3c40, root, 0, 0.15, 0, { metalness: 0.8 });
       const h = new THREE.Group();
@@ -169,7 +189,7 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), kind === 'station' ? 0x7a6a5a : 0x8a7a6a, root, 0, 0.3, 0);
   }
   mergeStatic(root, anim);
-  if (anim && !(anim as THREE.Mesh).isMesh) mergeStatic(anim);
+  if (anim && !(anim as THREE.Mesh).isMesh && def !== 'skyship') mergeStatic(anim);
   return { root, anim };
 }
 
@@ -410,6 +430,12 @@ export class EntityViews {
           else if (s.def === 'barrow_door') v.anim.position.x = v.openT * 1.4;
           else if (s.def === 'millstone') v.anim.rotation.y += dt * 0.6;
           else if (s.def === 'bell') v.anim.rotation.z = Math.sin(performance.now() / 300) * 0.05;
+          else if (s.def === 'skyship') {
+            const t = performance.now() / 1000;
+            v.anim.position.y = -0.4 + Math.sin(t * 0.7) * 0.25;
+            v.anim.rotation.z = Math.sin(t * 0.5) * 0.02;
+            (v.anim.userData.ship as Skyship).update(dt, 0.08);
+          }
         }
       } else {
         this.place(v, true);

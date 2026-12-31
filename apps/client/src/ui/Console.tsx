@@ -53,7 +53,7 @@ export function Console() {
         break;
       }
       case 'tp':
-        dev({ op: 'teleport', region: a[0] ?? g.world.region, x: Number(a[1] ?? g.regions.get(a[0] ?? '')?.spawn.x ?? ground?.x), z: Number(a[2] ?? g.regions.get(a[0] ?? '')?.spawn.z ?? ground?.z) });
+        dev({ op: 'teleport', region: a[0] ?? g.world.region, x: Number(a[1] ?? (a[0] ? g.region(a[0]) : undefined)?.spawn.x ?? ground?.x), z: Number(a[2] ?? (a[0] ? g.region(a[0]) : undefined)?.spawn.z ?? ground?.z) });
         break;
       case 'time':
         dev({ op: 'advanceTime', minutes: Number(a[0] ?? 60) });

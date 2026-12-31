@@ -7,15 +7,21 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import type { LightSpot } from '@world/shared';
 import type { Quality } from '../settings';
+import { SkyDome, type SkyColors } from './sky';
 
 const SKY_DAY = new THREE.Color(0x9cc8ef);
 const OVERCAST = new THREE.Color(0x8a929c);
 const FOG_GREY = new THREE.Color(0xb4bcc4);
 const SKY_DUSK = new THREE.Color(0xe39a6a);
 const SKY_NIGHT = new THREE.Color(0x0a1022);
+const ZENITH_DAY = new THREE.Color(0x3f7fd0);
+const ZENITH_NIGHT = new THREE.Color(0x03060f);
+const ABYSS_DAY = new THREE.Color(0x5f93cf);
+const ABYSS_NIGHT = new THREE.Color(0x070d1e);
+/** Night light: the sky glow and the sunlit shards overhead (there is no moon). */
+const SHARDLIGHT = new THREE.Color(0x8ea8e0);
 const SUN_DAY = new THREE.Color(0xfff1d6);
 const SUN_DUSK = new THREE.Color(0xffa060);
-const MOON = new THREE.Color(0x8ea8e0);
 
 export interface QualityProfile {
   pixelRatio: number;
@@ -45,6 +51,9 @@ export class Engine {
   readonly sun = new THREE.DirectionalLight(0xffffff, 3);
   readonly hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a3b2a, 1.2);
   readonly fog: THREE.Fog;
+  readonly dome = new SkyDome();
+  /** Current sky colours (the shard proxies fade into the horizon colour). */
+  readonly sky: SkyColors = { zenith: ZENITH_DAY.clone(), horizon: SKY_DAY.clone(), abyss: ABYSS_DAY.clone() };
   /** 0 = night, 1 = full day. */
   daylight = 1;
   indoor = false;
@@ -60,7 +69,8 @@ export class Engine {
   private readonly saturation = uniform(1.08);
 
   private constructor(readonly renderer: THREE.WebGPURenderer) {
-    this.camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 900);
+    // Far enough for the shards across the sky (sky.ts keeps them inside it).
+    this.camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 5000);
     this.fog = new THREE.Fog(SKY_DAY.clone(), 90, 260);
     this.scene.fog = this.fog;
     this.scene.background = SKY_DAY.clone();
@@ -74,7 +84,7 @@ export class Engine {
     s.far = 260;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
-    this.scene.add(this.sun, this.sun.target, this.hemi);
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.dome.mesh);
   }
 
   static async create(container: HTMLElement): Promise<Engine> {
@@ -227,9 +237,13 @@ export class Engine {
     this.flash = Math.max(0, this.flash - dt * 4);
   }
 
-  /** Drive sun/moon, sky and fog from the game clock and weather (dungeons: dim, cold ambient). */
-  setTimeOfDay(minutes: number, dt: number): void {
-    if (this.indoor) {
+  /**
+   * Drive sun, sky and fog. `sun` is the unit vector towards the sun in the
+   * shard's local frame (world/cosmos.ts); null indoors (dungeons: dim, cold ambient).
+   */
+  setSky(sun: THREE.Vector3 | null, dt: number): void {
+    this.dome.mesh.visible = !!sun;
+    if (!sun) {
       this.daylight = 0;
       this.sun.intensity = 0.05;
       this.sun.position.copy(this.shadowFocus).add(new THREE.Vector3(30, 80, 20));
@@ -246,26 +260,26 @@ export class Engine {
       this.fog.near = 90;
       this.fog.far = 260;
       this.hemi.groundColor.setHex(0x4a3b2a);
-      const dayFrac = ((minutes / 60) % 24) / 24;
-      const angle = (dayFrac - 0.25) * Math.PI * 2;
-      const elevation = Math.sin(angle);
+      const elevation = sun.y;
       const day = THREE.MathUtils.smoothstep(elevation, -0.12, 0.25);
       const dusk = Math.max(0, 1 - Math.abs(elevation) / 0.3) * (elevation > -0.2 ? 1 : 0);
       this.daylight = day;
       const isSun = elevation > -0.08;
-      const dir = new THREE.Vector3(Math.cos(angle), Math.max(Math.abs(elevation), 0.15), -0.45).normalize();
-      if (!isSun) dir.x = -dir.x;
+      // Shadows from a sun just above the rim would stretch forever: keep it 9° up at least.
+      const dir = isSun ? sun.clone().setY(Math.max(sun.y, 0.16)).normalize() : new THREE.Vector3(0.35, 1, 0.25).normalize();
       this.sun.position.copy(this.shadowFocus).addScaledVector(dir, 120);
       this.sun.target.position.copy(this.shadowFocus);
       if (isSun) {
         this.sun.color.copy(SUN_DAY).lerp(SUN_DUSK, dusk * 0.8);
         this.sun.intensity = 0.4 + 2.8 * day;
       } else {
-        this.sun.color.copy(MOON);
+        this.sun.color.copy(SHARDLIGHT);
         this.sun.intensity = 0.35;
       }
-      const sky = (this.scene.background as THREE.Color).copy(SKY_NIGHT).lerp(SKY_DAY, day).lerp(SKY_DUSK, dusk * 0.45);
-      this.fog.color.copy(sky);
+      const sky = this.sky.horizon.copy(SKY_NIGHT).lerp(SKY_DAY, day).lerp(SKY_DUSK, dusk * 0.45);
+      this.sky.zenith.copy(ZENITH_NIGHT).lerp(ZENITH_DAY, day);
+      this.sky.abyss.copy(ABYSS_NIGHT).lerp(ABYSS_DAY, day);
+      (this.scene.background as THREE.Color).copy(sky);
       this.hemi.intensity = 0.25 + 1.0 * day;
       this.hemi.color.copy(SKY_NIGHT).lerp(new THREE.Color(0xbfd8ff), 0.35 + 0.65 * day);
       this.renderer.toneMappingExposure = 0.85 + 0.25 * day + (1 - day) * 0.6;
@@ -273,7 +287,10 @@ export class Engine {
       const w = this.weather;
       if (isSun) this.sun.intensity *= 1 - 0.85 * w.cloud;
       this.renderer.toneMappingExposure *= 1 - 0.18 * w.cloud;
-      sky.lerp(OVERCAST.clone().multiplyScalar(0.25 + 0.75 * day), w.cloud * 0.7);
+      const grey = OVERCAST.clone().multiplyScalar(0.25 + 0.75 * day);
+      sky.lerp(grey, w.cloud * 0.7);
+      this.sky.zenith.lerp(grey, w.cloud * 0.7);
+      this.sky.abyss.lerp(grey, w.cloud * 0.5);
       this.fog.color.copy(sky).lerp(FOG_GREY.clone().multiplyScalar(0.2 + 0.8 * day), w.fog * 0.8);
       this.fog.near = 90 - 75 * w.fog - 35 * w.rain;
       this.fog.far = 260 - 190 * w.fog - 90 * w.rain;
@@ -281,8 +298,13 @@ export class Engine {
       this.hemi.color.lerp(OVERCAST, w.cloud * 0.6);
       if (this.flash > 0) {
         this.hemi.intensity += 3.5 * this.flash;
-        (this.scene.background as THREE.Color).lerp(new THREE.Color(0xdde6ff), this.flash * 0.6);
+        sky.lerp(new THREE.Color(0xdde6ff), this.flash * 0.6);
+        this.sky.zenith.lerp(new THREE.Color(0xdde6ff), this.flash * 0.6);
       }
+      // In fog the sky closes in to the fog colour.
+      if (w.fog > 0) for (const c of [this.sky.zenith, this.sky.horizon, this.sky.abyss]) c.lerp(this.fog.color, w.fog * 0.85);
+      this.dome.set(this.sky, sun, 1 - day, w.cloud);
+      this.dome.update(this.camera);
     }
     this.sun.target.updateMatrixWorld();
     this.assignLights(dt);

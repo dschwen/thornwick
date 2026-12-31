@@ -3,6 +3,7 @@
 id: crypt
 kind: dungeon
 generator: ascii
+shard: oljaer
 size: 64
 cell: 2
 ambience: crypt

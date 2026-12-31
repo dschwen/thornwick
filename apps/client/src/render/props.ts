@@ -340,7 +340,7 @@ export class Props {
     const postMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 0.8 });
     const lights = new THREE.Group();
     lights.name = 'lights';
-    lights.add(lights);
+    this.group.add(lights);
     for (const l of this.world.lights) {
       const glow = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: new THREE.Color(l.color), emissiveIntensity: 2 });
       this.lanternMats.push(glow);

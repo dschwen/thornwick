@@ -11,6 +11,9 @@ export class TacticalCamera {
   distance = 30;
   readonly minDistance = 9;
   readonly maxDistance = 75;
+  /** Extra upward tilt in radians (middle-drag): 0 = tactical, up to looking just above the horizon. */
+  tiltAmount = 0;
+  private targetTilt = 0;
   private targetYaw = this.yaw;
   private targetDistance = this.distance;
   private readonly targetFocus = new THREE.Vector3();
@@ -24,7 +27,7 @@ export class TacticalCamera {
 
   jumpTo(x: number, z: number): void {
     this.targetFocus.set(x, 0, z);
-    this.focus.set(x, this.world.terrain.heightAt(x, z), z);
+    this.focus.set(x, surfaceAt(this.world, x, z), z);
   }
 
   glideTo(x: number, z: number): void {
@@ -40,6 +43,23 @@ export class TacticalCamera {
     const size = this.world.terrain.size;
     this.targetFocus.x = clamp(this.targetFocus.x, 0, size);
     this.targetFocus.z = clamp(this.targetFocus.z, 0, size);
+    // On a shard the view may lean out over the edge, but not wander off into the sky.
+    const island = this.world.terrain.island;
+    if (island) {
+      const dx = this.targetFocus.x - island.cx;
+      const dz = this.targetFocus.z - island.cz;
+      const d = Math.hypot(dx, dz);
+      const max = this.world.terrain.edgeDistance(this.targetFocus.x, this.targetFocus.z) + d + 12;
+      if (d > max) {
+        this.targetFocus.x = island.cx + (dx / d) * max;
+        this.targetFocus.z = island.cz + (dz / d) * max;
+      }
+    }
+  }
+
+  /** Tilt the view up towards the horizon (positive) or back down. */
+  tilt(delta: number): void {
+    this.targetTilt = clamp(this.targetTilt + delta, 0, 1.2);
   }
 
   rotate(delta: number): void {
@@ -59,20 +79,32 @@ export class TacticalCamera {
     const k = 1 - Math.exp(-dt * 10);
     this.yaw = lerp(this.yaw, this.targetYaw, k);
     this.distance = lerp(this.distance, this.targetDistance, k);
+    this.tiltAmount = lerp(this.tiltAmount, this.targetTilt, k);
     this.focus.x = lerp(this.focus.x, this.targetFocus.x, k);
     this.focus.z = lerp(this.focus.z, this.targetFocus.z, k);
-    const ground = Math.max(this.world.terrain.heightAt(this.focus.x, this.focus.z), this.world.terrain.waterLevel);
+    const ground = Math.max(surfaceAt(this.world, this.focus.x, this.focus.z), this.world.terrain.waterLevel);
     this.focus.y = lerp(this.focus.y, ground, 1 - Math.exp(-dt * 4));
 
     // Lower pitch when zoomed in (see faces), steeper when zoomed out (tactical).
     const zt = (this.distance - this.minDistance) / (this.maxDistance - this.minDistance);
-    const pitch = lerp(0.62, 1.08, Math.sqrt(zt));
+    const pitch = Math.max(0.04, lerp(0.62, 1.08, Math.sqrt(zt)) - this.tiltAmount);
     const horiz = Math.cos(pitch) * this.distance;
     this.tmp.set(Math.sin(this.yaw) * horiz, Math.sin(pitch) * this.distance, Math.cos(this.yaw) * horiz);
     camera.position.copy(this.focus).add(this.tmp);
     // Never dip below the terrain.
     const minY = this.world.terrain.heightAt(camera.position.x, camera.position.z) + 2;
     if (camera.position.y < minY) camera.position.y = minY;
-    camera.lookAt(this.focus.x, this.focus.y + 1, this.focus.z);
+    // Tilted up, look past the focus towards the horizon.
+    camera.lookAt(this.focus.x, this.focus.y + 1 + this.tiltAmount * this.distance * 0.35, this.focus.z);
   }
+}
+
+/** Ground height, or the rim height when (x, z) is out over a shard's edge. */
+export function surfaceAt(world: StaticWorld, x: number, z: number): number {
+  const t = world.terrain;
+  const island = t.island;
+  if (!island || t.onShard(x, z, 1.6)) return t.heightAt(x, z);
+  const a = Math.atan2(z - island.cz, x - island.cx);
+  const r = t.edgeDistance(x, z) + Math.hypot(x - island.cx, z - island.cz) - 1.6;
+  return t.heightAt(island.cx + Math.cos(a) * r, island.cz + Math.sin(a) * r);
 }
