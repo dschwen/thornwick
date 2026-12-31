@@ -218,8 +218,10 @@ type Command =
   | { t: 'move'; ids: number[]; x: number; z: number }
   | { t: 'stop'; ids: number[] }
   | { t: 'pause'; paused: boolean }
-  | { t: 'advanceTime'; minutes: number }          // dev only
-  // planned: use, pickUp, drop, give, equip, attack, cast, talk, say(keyword), formation, …
+  | { t: 'dev'; op: DevOp }                          // dev only (advanceTime, place, paint…)
+  // also: use, useWith, pick, take, moveItem, consume, push, attack, cast, talk,
+  // say(keyword), buy, sell, craft, rest, setAi, setLeader, tactical, options, save
+  // — see packages/shared/src/sim/commands.ts
 ```
 
 The host validates everything: ownership, finite numbers, array caps, rate limits. An
