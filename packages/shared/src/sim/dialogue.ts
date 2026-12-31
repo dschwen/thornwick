@@ -21,13 +21,22 @@ export interface DialogueSession {
   storyId: string;
   story: Story;
   player: string;
+  /** Co-op (DESIGN.md §11.4): other players near the speaker watch along… */
+  watchers: Set<string>;
+  /** …and vote on the current choices (player → choice index); cleared as choices change. */
+  votes: Map<string, number>;
 }
+
+/** Other players' leaders within this distance of the NPC watch a conversation. */
+export const WATCH_RADIUS = 12;
 
 /** Ink functions every story may call. Declared automatically by the content build. */
 export const INK_EXTERNALS = [
   'learn(kw)',
   'flag(name)',
   'setFlag(name, value)',
+  'pflag(name)',
+  'setPflag(name, value)',
   'quest(id)',
   'setQuest(id, stage)',
   'has(item, qty)',
@@ -64,6 +73,8 @@ function bindExternals(sim: Simulation, s: DialogueSession): void {
   bind('learn', (kw: string) => sim.learn(player, String(kw)));
   bind('flag', (name: string) => (sim.flags[String(name)] ?? 0) as FlagValue);
   bind('setFlag', (name: string, value: FlagValue) => sim.setFlag(String(name), value));
+  bind('pflag', (name: string) => (sim.players.get(player)?.flags[String(name)] ?? 0) as FlagValue);
+  bind('setPflag', (name: string, value: FlagValue) => sim.setPlayerFlag(player, String(name), value));
   bind('quest', (id: string) => sim.quests.get(String(id))?.stage ?? 0);
   bind('setQuest', (id: string, stage: number) => setQuestStage(sim, String(id), Number(stage)));
   bind('has', (item: string, qty: number) => countItems(sim, party(), String(item)) >= Number(qty || 1));
@@ -121,15 +132,37 @@ function topicsFor(sim: Simulation, s: DialogueSession): string[] {
   return available.filter((k) => k !== 'bye' && k !== 'unknown' && (p.keywords.has(k) || k === 'name' || k === 'job'));
 }
 
-function publish(sim: Simulation, s: DialogueSession, lines: string[], ended = false): void {
-  sim.send(s.player, {
-    t: 'dialogue',
-    npc: s.npc,
-    lines,
-    choices: ended ? [] : s.story.currentChoices.map((c) => c.text),
-    topics: ended ? [] : [...topicsFor(sim, s), 'bye'],
-    ended,
-  });
+/** Players (other than the talker) whose leader stands near the NPC and is not in a conversation. */
+function nearbyWatchers(sim: Simulation, s: DialogueSession): string[] {
+  const t = sim.world.get(s.npc, 'transform');
+  if (!t) return [];
+  const out: string[] = [];
+  for (const p of sim.players.values()) {
+    if (p.id === s.player || (p.dialogue && p.dialogue !== s)) continue;
+    const lead = sim.leaderOf(p.id);
+    const lt = lead !== null ? sim.world.get(lead, 'transform') : undefined;
+    if (lt && lt.region === t.region && Math.hypot(lt.x - t.x, lt.z - t.z) <= WATCH_RADIUS) out.push(p.id);
+  }
+  return out;
+}
+
+function voteCounts(s: DialogueSession): number[] {
+  const counts = s.story.currentChoices.map(() => 0);
+  for (const v of s.votes.values()) if (v < counts.length) counts[v]!++;
+  return counts;
+}
+
+function publish(sim: Simulation, s: DialogueSession, lines: string[], ended = false, newChoices = true): void {
+  if (newChoices) s.votes.clear();
+  const choices = ended ? [] : s.story.currentChoices.map((c) => c.text);
+  const votes = choices.length && sim.players.size > 1 ? voteCounts(s) : undefined;
+  sim.send(s.player, { t: 'dialogue', npc: s.npc, lines, choices, topics: ended ? [] : [...topicsFor(sim, s), 'bye'], ended, votes });
+  // Co-op: nearby players watch along and may vote on choices; the talker decides.
+  if (!ended) for (const w of nearbyWatchers(sim, s)) s.watchers.add(w);
+  const talker = sim.player(s.player)?.name ?? '';
+  for (const w of [...s.watchers]) if (sim.player(w)?.dialogue || !sim.players.has(w)) s.watchers.delete(w);
+  for (const w of s.watchers) sim.send(w, { t: 'dialogue', npc: s.npc, lines, choices, topics: [], ended, votes, watching: talker, myVote: s.votes.get(w) });
+  if (ended) s.watchers.clear();
   // Others nearby see speech bubbles.
   const t = sim.world.get(s.npc, 'transform');
   if (t && lines.length) sim.emit({ k: 'say', region: t.region, id: s.npc, text: lines[lines.length - 1]!.replace(KEYWORD, '$1'), raw: true });
@@ -161,7 +194,7 @@ export function startDialogue(sim: Simulation, player: string, npc: Entity, spea
     }
   }
   story.state.storySeed = sim.rng.int(1, 100000);
-  const session: DialogueSession = { npc, speaker, storyId: talker.story, story, player };
+  const session: DialogueSession = { npc, speaker, storyId: talker.story, story, player, watchers: new Set(), votes: new Map() };
   bindExternals(sim, session);
   p.dialogue = session;
   actor.talkingTo = player;
@@ -173,6 +206,29 @@ export function startDialogue(sim: Simulation, player: string, npc: Entity, spea
   sim.markDirty(npc);
   story.ChoosePathString('greet');
   publish(sim, session, collect(sim, session));
+}
+
+/** The conversation `player` is watching, if any. */
+function watched(sim: Simulation, player: string): DialogueSession | null {
+  for (const p of sim.players.values()) if (p.dialogue?.watchers.has(player)) return p.dialogue;
+  return null;
+}
+
+/** A watcher's vote for one of the current choices (§11.4). The talker sees the tally. */
+export function dialogueVote(sim: Simulation, player: string, choice: number): void {
+  const s = watched(sim, player);
+  if (!s || !Number.isInteger(choice) || choice < 0 || choice >= s.story.currentChoices.length) return;
+  s.votes.set(player, choice);
+  publish(sim, s, [], false, false);
+}
+
+/** A watcher closes their view of someone else's conversation. */
+export function stopWatching(sim: Simulation, player: string): void {
+  const s = watched(sim, player);
+  if (!s) return;
+  s.watchers.delete(player);
+  s.votes.delete(player);
+  sim.send(player, { t: 'dialogue', npc: s.npc, lines: [], choices: [], topics: [], ended: true, watching: sim.player(s.player)?.name ?? '' });
 }
 
 export function dialogueChoose(sim: Simulation, player: string, choice: number): void {

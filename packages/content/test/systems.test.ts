@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardXp, countItems, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
+import { awardXp, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
 import { createContent } from '../src/index';
 import { authored, join, makeHost, run, until } from './helpers';
 
@@ -146,5 +146,83 @@ describe('recruitment (DESIGN.md §11.1)', () => {
     expect(extra).toBe(MAX_PARTY);
     const edda = authored(sim, 'npc_edda');
     expect(recruit(sim, c.playerId, edda, 'priest')).toBe('full');
+  });
+});
+
+describe('reach needs line of sight (DESIGN.md §7.7, §8.4)', () => {
+  it('cannot take an item through a wall, but can through the open doorway', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const sim = host.sim;
+    const world = sim.region('oljaer');
+    // A house whose back wall is clear outside (no other wall or tree right behind it).
+    const b = world.buildings.find((bd) => !bd.ruined && bd.hx >= 2.5 && bd.hz >= 2.5)!;
+    const [dx, dz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[b.door];
+    // Item just inside the back wall; the leader just outside it, 1.6 m away.
+    const back = { x: b.x - dx * (b.hx - 1.5), z: b.z - dz * (b.hz - 1.5) };
+    const outside = { x: b.x - dx * (b.hx + 0.6), z: b.z - dz * (b.hz + 0.6) };
+    const item = spawnItem(sim, 'bread', 1, { region: 'oljaer', ...back });
+    const lead = sim.partyOf(c.playerId)[0]!;
+    const t = sim.world.get(lead, 'transform')!;
+    Object.assign(t, { region: 'oljaer', ...outside });
+    expect(Math.hypot(t.x - back.x, t.z - back.z)).toBeLessThan(2.2);
+    expect(reachDistance(sim, lead, item)).toBe(Infinity);
+    // In the open doorway, with the item placed by the door inside, it can be reached.
+    const nav = world.nav;
+    const door = { x: b.doorCell.x, z: b.doorCell.z };
+    nav.setDoor(Math.floor(door.x), Math.floor(door.z), 3);
+    const near = spawnItem(sim, 'bread', 1, { region: 'oljaer', x: door.x - dx * 0.9, z: door.z - dz * 0.9 });
+    Object.assign(t, { x: door.x + dx * 0.9, z: door.z + dz * 0.9 });
+    expect(reachDistance(sim, lead, near)).toBeLessThan(2.2);
+  });
+});
+
+describe('per-player flags (DESIGN.md §11.5)', () => {
+  it('keeps one player’s flags from the others, replicates them only to them, and saves them', () => {
+    const host = makeHost();
+    const a = join(host, 'a', 'Ada');
+    const b = join(host, 'b', 'Bo');
+    host.sim.setPlayerFlag(a.playerId, 'met_tovin', true);
+    run(host, 2);
+    expect(a.last('journal')!.playerFlags?.met_tovin).toBe(true);
+    expect(b.last('journal')?.playerFlags?.met_tovin).toBeUndefined();
+    expect(host.sim.flags.met_tovin).toBeUndefined();
+    const loaded = makeHost({ save: JSON.parse(JSON.stringify(serializeSave(host.sim))) });
+    expect(loaded.sim.players.get(a.playerId)!.flags.met_tovin).toBe(true);
+    expect(loaded.sim.players.get(b.playerId)!.flags.met_tovin).toBeUndefined();
+  });
+});
+
+describe('bandwidth caps (DESIGN.md §7.3, priority accumulator)', () => {
+  it('keeps each delta within the byte budget, sends the party first, and lets nothing starve', () => {
+    const host = makeHost({ byteBudget: 400 });
+    const c = join(host, 'a');
+    run(host, 1);
+    // Wake the whole village: everyone walks somewhere new.
+    host.sim.minutes += 6 * 60;
+    c.cmd({ t: 'move', ids: host.sim.partyOf(c.playerId), x: 120, z: 120 });
+    const party = new Set(host.sim.partyOf(c.playerId));
+    let partyFirst = 0;
+    let deltas = 0;
+    for (let i = 0; i < 60; i++) {
+      const before = c.msgs.length;
+      host.update();
+      for (const m of c.msgs.slice(before)) {
+        if (m.t !== 'snap' || m.full || !m.ents.length) continue;
+        deltas++;
+        const sizes = m.ents.map((e) => JSON.stringify(e).length);
+        // Within budget, except that one update always goes out even if it alone is larger.
+        expect(sizes.length === 1 || sizes.reduce((a, b) => a + b, 0) <= 400).toBe(true);
+        if (party.has(m.ents[0]!.id)) partyFirst++;
+      }
+    }
+    expect(deltas).toBeGreaterThan(10);
+    expect(partyFirst).toBeGreaterThan(0);
+    // Once things settle, every held-back update is delivered.
+    run(host, 10);
+    host.sim.paused = true;
+    run(host, 5);
+    const session = [...(host as unknown as { sessions: Map<string, { pending: Map<number, number> }> }).sessions.values()][0]!;
+    expect(session.pending.size).toBe(0);
   });
 });

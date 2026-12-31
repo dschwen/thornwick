@@ -34,7 +34,17 @@ export interface HostOptions {
   autosaveMinutes?: number;
   /** Interest radius in metres (DESIGN.md §7.3). */
   interestRadius?: number;
+  /**
+   * Bytes of entity updates per client per tick (DESIGN.md §7.3, priority accumulator).
+   * Default 2048 (≈ 40 KB/s ceiling; steady play stays far below it). Full snapshots
+   * are exempt.
+   */
+  byteBudget?: number;
 }
+
+/** Priority an entity's pending update gains per tick it waits: party, nearby actors, the rest. */
+const PRIORITY = { party: 8, combat: 6, near: 4, far: 1 } as const;
+const NEAR_M = 30;
 
 export type LogEntry =
   | { tick: number; k: 'join'; conn: string; name: string; token: string | undefined }
@@ -46,6 +56,8 @@ interface Session {
   playerId: string | null;
   name: string;
   known: Map<Entity, EntityState>;
+  /** Updates held back by the byte budget, with the priority they have accumulated. */
+  pending: Map<Entity, number>;
 }
 
 const sameValue = (a: unknown, b: unknown): boolean => {
@@ -109,7 +121,7 @@ export class GameHost {
 
   /** Register a transport-level connection. Nothing is sent until it says hello. */
   connect(connId: string, link: ClientLink): void {
-    this.sessions.set(connId, { link, playerId: null, name: '', known: new Map() });
+    this.sessions.set(connId, { link, playerId: null, name: '', known: new Map(), pending: new Map() });
   }
 
   disconnect(connId: string): void {
@@ -279,6 +291,19 @@ export class GameHost {
     return out;
   }
 
+  private basePriority(e: Entity, party: Set<Entity>, anchors: { region: string; x: number; z: number }[]): number {
+    if (party.has(e)) return PRIORITY.party;
+    const w = this.sim.world;
+    const actor = w.get(e, 'actor');
+    const t = w.get(e, 'transform');
+    if (actor && t) {
+      const intent = w.get(e, 'intent');
+      if (!actor.dead && (intent?.type === 'attack' || intent?.type === 'cast')) return PRIORITY.combat;
+      if (anchors.some((a) => a.region === t.region && (a.x - t.x) ** 2 + (a.z - t.z) ** 2 <= NEAR_M * NEAR_M)) return PRIORITY.near;
+    }
+    return PRIORITY.far;
+  }
+
   private eventVisible(ev: GameEvent, playerId: string, regions: Set<string>): boolean {
     switch (ev.k) {
       case 'msg':
@@ -301,25 +326,47 @@ export class GameHost {
     const ents: EntityState[] = [];
     const gone: number[] = [];
     for (const id of removed) {
+      s.pending.delete(id);
       if (s.known.delete(id)) gone.push(id);
     }
     for (const id of [...s.known.keys()]) {
       if (!visible.has(id)) {
         s.known.delete(id);
+        s.pending.delete(id);
         gone.push(id);
       }
     }
+    // Candidates: new to this client, changed this tick, or held back earlier.
+    const party = new Set(this.sim.partyOf(playerId));
+    const anchors = [...party].map((e) => this.sim.world.get(e, 'transform')!).filter(Boolean);
+    const updates: { e: Entity; state: EntityState; msg: EntityState; prio: number; bytes: number }[] = [];
     for (const e of visible) {
       const prev = s.known.get(e);
-      if (prev && !dirty.has(e)) continue;
+      if (prev && !dirty.has(e) && !s.pending.has(e)) continue;
       const state = this.sim.entityState(e, playerId);
       if (!state) continue;
-      if (!prev) ents.push(state);
-      else {
-        const d = diff(prev, state);
-        if (d) ents.push(d);
+      const msg = prev ? diff(prev, state) : state;
+      if (!msg) {
+        s.pending.delete(e);
+        s.known.set(e, state);
+        continue;
       }
-      s.known.set(e, state);
+      updates.push({ e, state, msg, prio: (s.pending.get(e) ?? 0) + this.basePriority(e, party, anchors), bytes: full ? 0 : JSON.stringify(msg).length });
+    }
+    // Priority accumulator (DESIGN.md §7.3): the most urgent updates go first; what does
+    // not fit in this tick's budget waits, and its priority grows until it is sent.
+    updates.sort((a, b) => b.prio - a.prio || a.e - b.e);
+    const budget = full ? Infinity : this.opts.byteBudget ?? 2048;
+    let used = 0;
+    for (const u of updates) {
+      if (used > 0 && used + u.bytes > budget) {
+        s.pending.set(u.e, u.prio);
+        continue;
+      }
+      used += u.bytes;
+      ents.push(u.msg);
+      s.known.set(u.e, u.state);
+      s.pending.delete(u.e);
     }
     const regions = new Set(this.sim.partyOf(playerId).map((e) => this.sim.world.get(e, 'transform')!.region));
     return {

@@ -12,11 +12,24 @@ export interface WorldRow {
 }
 
 /**
- * Durable world storage (DESIGN.md §15.2): one SQLite file holding world metadata and
- * the latest diff-based save of each world. Writes are small and synchronous, which
- * is fine at autosave cadence.
+ * Durable world storage (DESIGN.md §17): world metadata and the latest diff-based save
+ * of each world. The interface is synchronous: SQLite is, and the Postgres store
+ * serves reads from memory and writes behind (`pgstore.ts`).
  */
-export class WorldStore {
+export interface Store {
+  meta(key: string): string | null;
+  setMeta(key: string, value: string): void;
+  list(): WorldRow[];
+  get(id: string): WorldRow | null;
+  create(id: string, name: string, seed: number): WorldRow;
+  loadSave(id: string): Record<string, unknown> | null;
+  writeSave(id: string, save: { minutes: number }): void;
+  delete(id: string): void;
+  close(): void | Promise<void>;
+}
+
+/** One SQLite file per server (the default; `DB_FILE`). Small synchronous writes at autosave cadence. */
+export class WorldStore implements Store {
   private readonly db: DatabaseSync;
 
   constructor(file: string) {

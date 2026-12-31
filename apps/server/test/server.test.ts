@@ -105,3 +105,34 @@ describe('worlds and persistence', () => {
     mgr.shutdown();
   });
 });
+
+// Runs against a real Postgres when PG_TEST_URL is set (CI and
+// `docker compose --profile postgres` set it up; DESIGN.md §17).
+describe.skipIf(!process.env.PG_TEST_URL)('Postgres world store', () => {
+  it('persists worlds, saves and meta across reopen, behind a synchronous interface', async () => {
+    const { PgStore } = await import('../src/pgstore');
+    const url = process.env.PG_TEST_URL!;
+    const a = await PgStore.open(url);
+    for (const w of a.list()) a.delete(w.id);
+    a.setMeta('auth_secret', 'pg-secret');
+    a.create('w-pg', 'Postgres Keep', 99);
+    expect(a.get('w-pg')!.name).toBe('Postgres Keep');
+    a.writeSave('w-pg', { minutes: 777, flags: { x: 1 } } as { minutes: number });
+    expect(a.loadSave('w-pg')).toEqual({ minutes: 777, flags: { x: 1 } });
+    // A whole world manager on top of it, as the server runs it.
+    const mgr = new WorldManager(a, createContent(), new TokenAuth('pg-secret'), { dev: false, defaultSeed: 1337 });
+    const made = mgr.create('Second', 7);
+    mgr.host(made.id)!.stop();
+    mgr.shutdown();
+    await a.close();
+    expect(a.lastError).toBeNull();
+
+    const b = await PgStore.open(url);
+    expect(b.meta('auth_secret')).toBe('pg-secret');
+    expect(b.get('w-pg')!.minutes).toBe(777);
+    expect(b.loadSave('w-pg')).toEqual({ minutes: 777, flags: { x: 1 } });
+    expect(b.list().map((w) => w.name)).toContain('Second');
+    for (const w of b.list()) b.delete(w.id);
+    await b.close();
+  });
+});

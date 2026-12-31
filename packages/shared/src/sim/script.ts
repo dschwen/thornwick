@@ -20,6 +20,9 @@ export interface ScriptContext {
   rng(): number;
   flag(name: string): FlagValue | undefined;
   setFlag(name: string, value: FlagValue): void;
+  /** Per-player flags (§11.5). */
+  playerFlag(player: string, name: string): FlagValue | undefined;
+  setPlayerFlag(player: string, name: string, value: FlagValue): void;
   quest(id: string): number;
   setQuest(id: string, stage: number): void;
   learn(player: string, keyword: string): void;
@@ -90,6 +93,8 @@ function makeContext(sim: Simulation): ScriptContext {
     rng: () => sim.rng.next(),
     flag: (n) => sim.flags[n],
     setFlag: (n, v) => sim.setFlag(n, v),
+    playerFlag: (p, n) => sim.players.get(p)?.flags[n],
+    setPlayerFlag: (p, n, v) => sim.setPlayerFlag(p, n, v),
     quest: (id) => sim.quests.get(id)?.stage ?? 0,
     setQuest: (id, stage) => setQuestStage(sim, id, stage),
     learn: (p, k) => sim.learn(p, k),

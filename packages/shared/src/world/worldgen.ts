@@ -43,6 +43,10 @@ export interface StaticWorld {
   sites: { id: string; x: number; z: number }[];
   lights: LightSpot[];
   models: RegionManifest['models'];
+  /** Blender `COL` boxes (manifest regions): block nav and the camera. */
+  colliders?: RegionManifest['colliders'];
+  /** Blender `INTERIOR_VOLUME` boxes: inside one, its roof and upper-floor models hide. */
+  interiors?: RegionManifest['interiors'];
   /** Authored water bodies: surface level and extent (the basin is in the terrain). */
   ponds: { x: number; z: number; r: number; level: number }[];
   /** Rivers: centreline samples [x, z, water level] about 1 m apart; `fall` ends at the rim. */
@@ -89,6 +93,7 @@ function blockWalls(nav: NavGrid, b: Building): void {
       const edge = x === x0 || x === x1 || z === z0 || z === z1;
       if (!edge || (x === dcx && z === dcz) || !nav.inside(x, z)) continue;
       nav.setBlocked(x, z, true);
+      nav.setOpaque(x, z);
     }
   }
 }
@@ -135,6 +140,13 @@ export function bakeManifest(world: StaticWorld, opts: { splat?: boolean } = {})
     water: world.ponds.map((p) => ({ ...p })),
     rivers: (world.rivers ?? []).map((r) => ({ width: r.width, fall: r.fall, samples: r.samples.map((s) => [...s] as [number, number, number]) })),
     models: world.models.map((m) => ({ ...m })),
+    entities: [],
+    sites: [],
+    usables: [],
+    lights: [],
+    navWalk: [],
+    colliders: (world.colliders ?? []).map((c) => ({ ...c })),
+    interiors: (world.interiors ?? []).map((v) => ({ ...v })),
     ...(splat ? { splat: encodeBytes(splat) } : {}),
   };
 }
@@ -527,6 +539,7 @@ function buildAscii(def: RegionDef): StaticWorld {
           if (!solid(at(cx + dx, cz + dz))) border = true;
         }
         if (border) props.push({ kind: 'wall', x: wx, z: wz, yaw: 0, scale: cell });
+        for (let z = cz * cell; z < (cz + 1) * cell; z++) for (let x = cx * cell; x < (cx + 1) * cell; x++) nav.setOpaque(x, z);
         continue;
       }
       for (let z = cz * cell; z < (cz + 1) * cell; z++) for (let x = cx * cell; x < (cx + 1) * cell; x++) nav.setBlocked(x, z, false);
@@ -580,8 +593,12 @@ function buildManifest(def: RegionDef, manifest: RegionManifest, worldSeed: numb
   const props: PropInstance[] = manifest.props.map((p) => ({ kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, scale: p.scale }));
   for (const p of manifest.props) if (p.radius) nav.blockCircle(p.x, p.z, p.radius);
   for (const r of manifest.navBlocks) nav.blockRect(r.x, r.z, r.hx, r.hz);
+  for (const c of manifest.colliders) {
+    nav.blockRect(c.x, c.z, c.hx, c.hz);
+    for (let z = Math.floor(c.z - c.hz); z < Math.ceil(c.z + c.hz); z++) for (let x = Math.floor(c.x - c.hx); x < Math.ceil(c.x + c.hx); x++) nav.setOpaque(x, z);
+  }
   const splat = manifest.splat ? decodeBytes(manifest.splat, res * res * 4) : undefined;
-  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, splat, spawn: def.spawn, ponds, rivers });
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, colliders: manifest.colliders, interiors: manifest.interiors, splat, spawn: def.spawn, ponds, rivers });
 }
 
 export function buildRegion(def: RegionDef, worldSeed: number, manifests: Record<string, RegionManifest> = {}): StaticWorld {

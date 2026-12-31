@@ -1,5 +1,7 @@
 ui:
   open_coop: Für Koop öffnen
+  watching: "{name} spricht"
+  vote: Dafür stimmen
   skip: Überspringen
   export_party: Export party
   import_party: New game with a party file…

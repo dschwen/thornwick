@@ -31,6 +31,12 @@ export class NavGrid {
   readonly dyn: Uint8Array;
   /** Door state per cell (DOOR_*). Closed-unlocked doors are pathable: agents open them. */
   readonly door: Uint8Array;
+  /**
+   * Cells that block sight: building and dungeon walls. Trees, rocks, counters and water
+   * block walking but not reaching across. Not part of the world hash (derived from the
+   * same walls the hash covers).
+   */
+  readonly opaque: Uint8Array;
   // Reusable A* buffers (generation-stamped so we never clear them).
   private readonly g: Float32Array;
   private readonly came: Int32Array;
@@ -50,6 +56,7 @@ export class NavGrid {
     this.blocked = new Uint8Array(n);
     this.dyn = new Uint8Array(n);
     this.door = new Uint8Array(n);
+    this.opaque = new Uint8Array(n);
     this.g = new Float32Array(n);
     this.came = new Int32Array(n);
     this.stamp = new Uint32Array(n);
@@ -171,6 +178,39 @@ export class NavGrid {
     const cx = Math.floor(x);
     const cz = Math.floor(z);
     return this.inside(cx, cz) && this.blocked[cz * this.width + cx] === 0;
+  }
+
+  setOpaque(cx: number, cz: number, on = true): void {
+    if (this.inside(cx, cz)) this.opaque[cz * this.width + cx] = on ? 1 : 0;
+  }
+
+  /**
+   * Line of sight from `a` to `b` (DESIGN.md §7.7): no wall and no closed door in
+   * between. The ends are skipped: the viewer's own cell, and `endRadius` around the
+   * target, which may stand in a wall line itself (a door, a shop window).
+   */
+  sightClear(a: Vec2, b: Vec2, endRadius = 0): boolean {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    const steps = Math.ceil(len / 0.25);
+    const ax = Math.floor(a.x);
+    const az = Math.floor(a.z);
+    const bx = Math.floor(b.x);
+    const bz = Math.floor(b.z);
+    for (let s = 1; s < steps; s++) {
+      const t = s / steps;
+      if ((1 - t) * len < endRadius) continue;
+      const cx = Math.floor(a.x + dx * t);
+      const cz = Math.floor(a.z + dz * t);
+      if ((cx === ax && cz === az) || (cx === bx && cz === bz)) continue;
+      if (!this.inside(cx, cz)) return false;
+      const i = cz * this.width + cx;
+      if (this.opaque[i] !== 0) return false;
+      const door = this.door[i];
+      if (door === DOOR_CLOSED || door === DOOR_LOCKED) return false;
+    }
+    return true;
   }
 
   addDynamic(x: number, z: number, delta: number): void {

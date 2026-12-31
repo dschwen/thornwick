@@ -7,7 +7,8 @@ import { createContent } from '@world/content';
 import { decode, encode, type ClientMsg, type GameHost, type ServerMsg } from '@world/shared';
 import { TokenAuth } from './auth';
 import { writeRegionExport } from './devContent';
-import { WorldStore } from './store';
+import { PgStore } from './pgstore';
+import { WorldStore, type Store } from './store';
 import { WorldManager } from './worlds';
 
 const PORT = Number(process.env.PORT ?? 8080);
@@ -34,7 +35,8 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
-const store = new WorldStore(process.env.DB_FILE ?? join(DATA_DIR, 'worlds.db'));
+// SQLite by default; Postgres when DATABASE_URL is set (hosted servers, DESIGN.md §17).
+const store: Store = process.env.DATABASE_URL ? await PgStore.open(process.env.DATABASE_URL) : new WorldStore(process.env.DB_FILE ?? join(DATA_DIR, 'worlds.db'));
 let secret = process.env.AUTH_SECRET ?? store.meta('auth_secret');
 if (!secret) {
   secret = randomBytes(32).toString('hex');
@@ -174,14 +176,16 @@ wss.on('connection', (ws: WebSocket, req) => {
 });
 
 http.listen(PORT, () => {
-  console.log(`[server] content ${content.db.hash} · ${worlds.list().length} world(s) · dev=${DEV} · :${PORT}${CLIENT_DIST ? ` serving ${CLIENT_DIST}` : ''}`);
+  console.log(`[server] content ${content.db.hash} · ${worlds.list().length} world(s) · dev=${DEV}${process.env.DATABASE_URL ? ' · postgres' : ''} · :${PORT}${CLIENT_DIST ? ` serving ${CLIENT_DIST}` : ''}`);
 });
 
 const shutdown = (): void => {
   worlds.shutdown();
-  store.close();
-  wss.close();
-  http.close(() => process.exit(0));
+  // Postgres writes behind: wait for them before exiting.
+  void Promise.resolve(store.close()).finally(() => {
+    wss.close();
+    http.close(() => process.exit(0));
+  });
   setTimeout(() => process.exit(0), 2000).unref();
 };
 process.on('SIGTERM', shutdown);

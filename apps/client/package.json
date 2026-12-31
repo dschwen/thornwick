@@ -10,11 +10,12 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.19.3",
     "@preact/signals": "^2.12.0",
+    "@world/content": "*",
     "@world/shared": "*",
     "preact": "^11.3.0",
-    "three": "^0.188.0",
-    "@world/content": "*"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/three": "^0.188.0",

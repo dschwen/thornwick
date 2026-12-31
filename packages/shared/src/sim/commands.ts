@@ -28,7 +28,7 @@ export type Command =
   | { t: 'consume'; id: number; item: number }
   | { t: 'closeContainer'; container: number }
   // dialogue, trade, craft
-  | { t: 'say'; choice?: number; keyword?: string; bye?: boolean }
+  | { t: 'say'; choice?: number; keyword?: string; bye?: boolean; vote?: number }
   | { t: 'buy'; shop: string; item: string; qty: number; actor: number }
   | { t: 'sell'; shop: string; item: number; actor: number }
   | { t: 'craft'; station: number; recipe: string; actor: number }

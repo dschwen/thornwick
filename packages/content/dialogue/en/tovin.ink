@@ -1,9 +1,9 @@
 === greet ===
-{ flag("met_tovin"):
+{ pflag("met_tovin"):
     "Still here. Still counting."
 - else:
     A thin man in a scorched archivist's coat sits on a crate with a ledger on his knees, writing down names. "Tovin. I kept the city records. Now I keep a list of who got out." He doesn't look up. "Something fell on us out of a clear sky. Ask anyone. Ask the [[crater]]."
-    ~ setFlag("met_tovin", true)
+    ~ setPflag("met_tovin", true)
 }
 -> END
 

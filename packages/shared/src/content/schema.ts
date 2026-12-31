@@ -399,7 +399,37 @@ export const RegionManifest = z.object({
   heights: z.string(),
   props: z.array(z.object({ kind: z.string(), x: z.number(), z: z.number(), yaw: z.number(), scale: z.number(), radius: z.number().optional() })),
   navBlocks: z.array(z.object({ x: z.number(), z: z.number(), hx: z.number(), hz: z.number() })).default([]),
-  models: z.array(z.object({ file: z.string(), x: z.number(), y: z.number(), z: z.number(), yaw: z.number(), scale: z.number() })).default([]),
+  models: z
+    .array(
+      z.object({
+        file: z.string(),
+        x: z.number(),
+        y: z.number(),
+        z: z.number(),
+        yaw: z.number(),
+        scale: z.number(),
+        /** Hand-made low-detail model (Blender `LOD1` collection); else only `file` is drawn. */
+        lod1: z.string().optional(),
+        /** Blender `ROOF` / `FLOOR_<n>` collection: hidden while the party is inside an interior volume over it. */
+        layer: z.enum(['roof', 'floor']).optional(),
+        floor: z.number().int().optional(),
+      }),
+    )
+    .default([]),
+  /**
+   * Markers from Blender custom properties (DESIGN.md §13.1). The content build turns
+   * them into the region's placements, sites, lights and nav overrides.
+   */
+  entities: z.array(z.object({ name: z.string(), def: z.string(), x: z.number(), z: z.number(), yaw: z.number().default(0) })).default([]),
+  sites: z.array(z.object({ id: z.string(), x: z.number(), z: z.number() })).default([]),
+  usables: z.array(z.object({ name: z.string(), usable: z.string(), def: z.string(), x: z.number(), z: z.number(), yaw: z.number().default(0) })).default([]),
+  lights: z.array(z.object({ kind: z.string(), x: z.number(), y: z.number(), z: z.number(), always: z.boolean().default(false) })).default([]),
+  /** `nav = "walk"` boxes: cells forced walkable. */
+  navWalk: z.array(z.object({ x: z.number(), z: z.number(), hx: z.number(), hz: z.number() })).default([]),
+  /** `COL` collection: simple collision boxes (block nav; the camera keeps out of them). */
+  colliders: z.array(z.object({ x: z.number(), y: z.number(), z: z.number(), hx: z.number(), hy: z.number(), hz: z.number() })).default([]),
+  /** `INTERIOR_VOLUME` collection: inside one, roof and upper-floor models over it hide. */
+  interiors: z.array(z.object({ x: z.number(), z: z.number(), hx: z.number(), hz: z.number(), y0: z.number(), y1: z.number() })).default([]),
   /** Water bodies: surface level and extent; their basins are in `heights`. */
   water: z.array(z.object({ x: z.number(), z: z.number(), r: z.number(), level: z.number() })).default([]),
   /** Rivers as carved: centreline samples with their water level (the channel is in `heights`). */

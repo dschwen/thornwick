@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Compiler } from 'inkjs/full';
 import { parse } from 'yaml';
-import { bakeProxies, ContentBundle, CosmosDef, Hasher, INK_EXTERNALS, RegionDef, RegionManifest, RegionStateDef, type ContentBundle as Bundle } from '@world/shared';
+import { bakeProxies, ContentBundle, mergeMarkers, CosmosDef, Hasher, INK_EXTERNALS, RegionDef, RegionManifest, RegionStateDef, type ContentBundle as Bundle } from '@world/shared';
 
 export const CONTENT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -168,6 +168,13 @@ export function buildBundle(root = CONTENT_ROOT): Bundle {
   for (const f of readdirSync(regionDir).sort()) {
     if (f.endsWith('.yaml')) regions.push(readYaml(join(regionDir, f)));
     else if (f.endsWith('.manifest.json')) manifests[f] = RegionManifest.parse(JSON.parse(readFileSync(join(regionDir, f), 'utf8')));
+  }
+
+  // Blender markers (entity/site/usable/container/light/nav properties) become the
+  // region's own placements, sites, lights and nav overrides (DESIGN.md §13.1).
+  for (const r of regions as Record<string, unknown>[]) {
+    const m = r.generator === 'manifest' && typeof r.manifest === 'string' ? manifests[r.manifest] : undefined;
+    if (m) mergeMarkers(r, m as RegionManifest);
   }
 
   const dialogue: Record<string, Record<string, string>> = {};

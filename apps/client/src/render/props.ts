@@ -8,6 +8,8 @@ import { mergeStatic } from './merge';
 
 /** Trees beyond this multiple of the LOD distance become impostors. */
 const IMPOSTOR_FACTOR = 1.8;
+/** Distance at which a model switches to its hand-made LOD1. */
+const MODEL_LOD_M = 60;
 
 /** Authored tree heights (m): GLBs are normalized to these so scale stays meaningful. */
 const TREE_HEIGHT = { oak: 5.4, pine: 6.6 };
@@ -77,6 +79,8 @@ function hash01(a: number, b: number): number {
 export class Props {
   readonly group = new THREE.Group();
   readonly buildings: BuildingVisual[] = [];
+  /** Roof / upper-floor models with the interior volumes under them (DESIGN.md §13.1). */
+  private readonly layered: { obj: THREE.Object3D; over: NonNullable<StaticWorld['interiors']> }[] = [];
   private readonly treeChunks: TreeChunk[] = [];
   private readonly authoredTrees: Record<string, boolean> = {};
   private readonly lanternMats: THREE.MeshStandardMaterial[] = [];
@@ -414,20 +418,33 @@ export class Props {
     for (const m of this.world.models) {
       try {
         const gltf = await loader.loadAsync(`/assets/${m.file}`);
-        gltf.scene.position.set(m.x, m.y, m.z);
-        gltf.scene.rotation.y = m.yaw;
-        gltf.scene.scale.setScalar(m.scale);
-        gltf.scene.traverse((o) => {
+        let root: THREE.Object3D = gltf.scene;
+        if (m.lod1) {
+          // Hand-made LOD1 from Blender (DESIGN.md §13.1): the renderer picks the level.
+          const lod = new THREE.LOD();
+          lod.addLevel(gltf.scene, 0);
+          lod.addLevel((await loader.loadAsync(`/assets/${m.lod1}`)).scene, MODEL_LOD_M);
+          root = lod;
+        }
+        root.position.set(m.x, m.y, m.z);
+        root.rotation.y = m.yaw;
+        root.scale.setScalar(m.scale);
+        root.traverse((o) => {
           o.castShadow = true;
           o.receiveShadow = true;
         });
-        this.group.add(gltf.scene);
+        this.group.add(root);
         // Props have frozen world matrices (static scenery): compute this model's once.
-        gltf.scene.updateMatrixWorld(true);
-        gltf.scene.traverse((o) => {
+        root.updateMatrixWorld(true);
+        root.traverse((o) => {
           o.matrixAutoUpdate = false;
           o.matrixWorldAutoUpdate = false;
         });
+        if (m.layer) {
+          // Roofs and upper floors hide while the party is in an interior volume under them.
+          const over = (this.world.interiors ?? []).filter((v) => Math.abs(m.x - v.x) <= v.hx && Math.abs(m.z - v.z) <= v.hz);
+          if (over.length) this.layered.push({ obj: root, over });
+        }
       } catch (err) {
         console.warn('[props] model failed', m.file, err);
       }
@@ -442,6 +459,11 @@ export class Props {
       for (const m of c.hi) m.visible = tier === 0;
       for (const m of c.lo) m.visible = tier === 1;
       for (const m of c.far) m.visible = tier === 2;
+    }
+    // Interior volumes: inside one, every roof / upper-floor model over it is hidden.
+    for (const l of this.layered) {
+      const inside = l.over.some((v) => Math.abs(focus.x - v.x) <= v.hx && Math.abs(focus.z - v.z) <= v.hz && focus.y >= v.y0 - 0.5 && focus.y < v.y1);
+      l.obj.visible = !inside;
     }
     const k = 1 - Math.exp(-dt * 8);
     for (const v of this.buildings) {

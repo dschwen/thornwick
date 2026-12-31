@@ -72,6 +72,7 @@ export function flushJournals(sim: Simulation): void {
       quests: [...sim.quests.entries()].map(([id, q]) => ({ id, stage: q.stage, complete: q.complete, log: [...q.log] })),
       keywords: [...p.keywords].sort(),
       flags: { ...sim.flags },
+      playerFlags: { ...p.flags },
     });
   }
 }

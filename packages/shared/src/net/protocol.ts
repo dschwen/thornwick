@@ -92,10 +92,22 @@ export interface QuestStatus {
 
 /** Player-private messages produced by the simulation. */
 export type PlayerMsg =
-  | { t: 'dialogue'; npc: number; lines: string[]; choices: string[]; topics: string[]; ended: boolean }
+  | {
+      t: 'dialogue';
+      npc: number;
+      lines: string[];
+      choices: string[];
+      topics: string[];
+      ended: boolean;
+      /** Co-op: votes per choice from players watching (DESIGN.md §11.4). */
+      votes?: number[];
+      /** Set when this player only watches: the name of the player who is talking. */
+      watching?: string;
+      myVote?: number;
+    }
   | { t: 'shop'; shop: string; merchant: number; stock: { item: string; qty: number; price: number }[]; sellMul: number; open: boolean }
   | { t: 'craft'; station: number; kind: string; recipes: string[] }
-  | { t: 'journal'; quests: QuestStatus[]; keywords: string[]; flags: Record<string, number | string | boolean> }
+  | { t: 'journal'; quests: QuestStatus[]; keywords: string[]; flags: Record<string, number | string | boolean>; playerFlags?: Record<string, number | string | boolean> }
   | { t: 'save'; data: string }
   /** A portable character file of the player's party (DESIGN.md §17). */
   | { t: 'partyFile'; data: string }

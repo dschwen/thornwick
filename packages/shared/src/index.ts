@@ -7,6 +7,7 @@ export * from './rules/rules';
 export * from './world/terrain';
 export * from './world/navgrid';
 export * from './world/worldgen';
+export * from './world/markers';
 export * from './sim/commands';
 export * from './sim/simulation';
 export * from './sim/script';

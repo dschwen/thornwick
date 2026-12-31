@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { GameHost, type ContentDB, type ScriptRegistry } from '@world/shared';
 import type { TokenAuth } from './auth';
-import type { WorldRow, WorldStore } from './store';
+import type { Store, WorldRow } from './store';
 
 export interface WorldInfo {
   id: string;
@@ -30,7 +30,7 @@ export class WorldManager {
   private readonly timer: ReturnType<typeof setInterval>;
 
   constructor(
-    private readonly store: WorldStore,
+    private readonly store: Store,
     private readonly content: { db: ContentDB; scripts: ScriptRegistry },
     private readonly auth: TokenAuth,
     private readonly opts: { dev: boolean; defaultSeed: number },

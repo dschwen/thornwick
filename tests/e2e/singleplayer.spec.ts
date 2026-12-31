@@ -25,6 +25,17 @@ test('single-player: HUD, dialogue keywords, inventory, save and load', async ({
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.toast')).toBeVisible();
+  // Chromium has OPFS: the compressed save is a file there, not an IndexedDB blob (§17).
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('saves', { create: true });
+        const names: string[] = [];
+        for await (const [name] of dir as unknown as AsyncIterable<[string, unknown]>) names.push(name);
+        return names.filter((n) => n.endsWith('.json.gz')).length;
+      }),
+    )
+    .toBeGreaterThan(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Main Menu' }).click();
   await page.getByRole('button', { name: 'Load Game' }).click();

@@ -42,7 +42,10 @@ export function Dialogue() {
         {npc ? g.nameOf(npc)[0] : '?'}
       </div>
       <div class="dlg-main">
-        <div class="dlg-name">{npc ? g.nameOf(npc) : ''}</div>
+        <div class="dlg-name">
+          {npc ? g.nameOf(npc) : ''}
+          {d.watching && <span class="dlg-watching"> · {t('ui.watching', { name: d.watching })}</span>}
+        </div>
         <div class="dlg-lines" ref={scroll}>
           {ui.dialogueHistory.value.map((h) =>
             h.who === 'npc' ? <Line text={h.text} ask={ask} /> : <p class="pc">— {h.text}</p>,
@@ -52,17 +55,27 @@ export function Dialogue() {
           <div class="dlg-choices">
             {d.choices.map((c, i) => (
               <button
+                class={d.myVote === i ? 'voted' : ''}
+                title={d.watching ? t('ui.vote') : undefined}
                 onClick={() => {
+                  // A watcher votes; the player who is talking decides (DESIGN.md §11.4).
+                  if (d.watching) return g.send({ t: 'say', vote: i });
                   ui.dialogueHistory.value = [...ui.dialogueHistory.value, { who: 'pc', text: c }];
                   g.send({ t: 'say', choice: i });
                 }}
               >
                 {i + 1}. {c}
+                {d.votes && d.votes[i]! > 0 && <span class="votes"> ✋{d.votes[i]}</span>}
               </button>
             ))}
           </div>
         )}
-        {!d.ended && d.choices.length === 0 && (
+        {d.watching && !d.ended && (
+          <button class="bye" onClick={() => g.send({ t: 'say', bye: true })}>
+            {t('ui.close')}
+          </button>
+        )}
+        {!d.watching && !d.ended && d.choices.length === 0 && (
           <div class="dlg-topics">
             {d.topics.map((k) => (
               <button class={k === 'bye' ? 'bye' : ''} onClick={() => (k === 'bye' ? g.send({ t: 'say', bye: true }) : ask(k))}>

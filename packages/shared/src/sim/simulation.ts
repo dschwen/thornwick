@@ -34,6 +34,12 @@ export interface PlayerState {
   name: string;
   locale: string;
   keywords: Set<string>;
+  /**
+   * Per-player flags (DESIGN.md §11.5): what this player's party did or was told, as
+   * against world flags everyone shares (a door opened, a city fallen). Saved with the
+   * player and replicated only to them.
+   */
+  flags: Record<string, FlagValue>;
   /** Containers this player currently has open (their contents replicate to them). */
   open: Set<Entity>;
   autoPause: boolean;
@@ -204,6 +210,7 @@ export class Simulation {
         name,
         locale,
         keywords: new Set(['name', 'job', 'bye']),
+        flags: {},
         open: new Set(),
         autoPause: true,
         tactical: false,
@@ -254,6 +261,14 @@ export class Simulation {
     this.flags[name] = value;
     if ((name.startsWith('crystal_') && name.endsWith('_restored')) || name.startsWith('event_')) this.cosmos.syncFlags(this.flags);
     for (const p of this.players.values()) p.journalDirty = true;
+  }
+
+  /** Set a flag for one player only (DESIGN.md §11.5). */
+  setPlayerFlag(playerId: string, name: string, value: FlagValue): void {
+    const p = this.players.get(playerId);
+    if (!p) return;
+    p.flags[name] = value;
+    p.journalDirty = true;
   }
 
   learn(playerId: string, keyword: string): void {
@@ -359,7 +374,7 @@ export class Simulation {
 
   /** Stable hash of the whole dynamic state (replay verification). */
   stateHash(): string {
-    const parts: string[] = [String(this.tick), this.minutes.toFixed(4), JSON.stringify(this.flags)];
+    const parts: string[] = [String(this.tick), this.minutes.toFixed(4), JSON.stringify(this.flags), JSON.stringify([...this.players.values()].map((p) => [p.id, p.flags]))];
     const ids = [...this.world.entities].sort((a, b) => a - b);
     for (const e of ids) {
       const comps: Record<string, unknown> = {};

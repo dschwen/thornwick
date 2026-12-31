@@ -12,6 +12,22 @@ Scene layout (collections):
   NavBlocks  – any objects; their world-space bounding boxes become blocked rects
   Models     – unique set pieces, each exported as assets/<name>.glb and placed
 
+DESIGN.md §13.1 conventions, also honoured:
+  LOD0       – set pieces like Models; LOD1 holds hand-made low-detail twins named
+               `<name>_lod1` (exported as <name>.lod1.glb, used past the LOD distance)
+  ROOF, FLOOR_1, FLOOR_2…
+             – set pieces that hide while the party stands in an INTERIOR_VOLUME under them
+  INTERIOR_VOLUME – boxes: the inside of buildings
+  COL        – simple collision boxes: block nav and line of sight, keep the camera out
+  NAV_BLOCK  – same as NavBlocks
+  Custom properties on any object (markers; the object itself is not exported):
+    entity = "npc.edda_miller" | "creature.wolf" | "item.rope"   spawn from content defs
+    site = "forge"                  named site (schedules, scripts)
+    usable = "door" | "bed" | "lever" …, container = "chest_small"   usable objects
+    light = "torch" | "lantern" | "brazier" | "candle" | "crystal"
+    nav = "block" | "walk" | "door"  bounding box blocks / forces walkable / is a door
+  `def` overrides a usable's model def; `always` keeps a light lit by day.
+
 Coordinates: game X = Blender X, game Y (up) = Blender Z, game Z = −Blender Y — the
 same mapping the glTF exporter uses, so a region spans X ∈ [0, size], Y ∈ [−size, 0].
 
@@ -43,6 +59,9 @@ from mathutils.bvhtree import BVHTree
 
 MANIFEST_VERSION = 1
 COLLECTIONS = ("Terrain", "Props", "NavBlocks", "Models")
+#: DESIGN.md §13.1 collection names (created by "Create Collections" too).
+DESIGN_COLLECTIONS = ("LOD0", "LOD1", "COL", "NAV_BLOCK", "ROOF", "FLOOR_1", "INTERIOR_VOLUME")
+MARKER_KEYS = ("entity", "site", "usable", "container", "light", "nav")
 EPS = 1e-4
 RAY_NUDGES = ((0, 0), (-EPS, 0), (EPS, 0), (0, -EPS), (0, EPS), (-EPS, -EPS), (-EPS, EPS), (EPS, -EPS), (EPS, EPS))
 
@@ -130,9 +149,76 @@ def prop_kind(obj):
     return str(obj.get("kind") or obj.name.split(".")[0])
 
 
+def is_marker(obj):
+    return any(k in obj for k in MARKER_KEYS)
+
+
+def box_of(obj):
+    """World-space bounding box → game-space centre and half extents (x, y, z)."""
+    if obj.type == "EMPTY":
+        # Empties have an all-zero bound_box: use their display cube (±display size).
+        d = obj.empty_display_size
+        local = [(sx * d, sy * d, sz * d) for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)]
+    else:
+        local = obj.bound_box
+    corners = [obj.matrix_world @ Vector(c) for c in local]
+    xs = [c.x for c in corners]
+    ys = [c.z for c in corners]
+    zs = [-c.y for c in corners]
+    r3 = lambda v: round(v, 3)  # noqa: E731
+    return {
+        "x": r3((min(xs) + max(xs)) / 2), "y": r3((min(ys) + max(ys)) / 2), "z": r3((min(zs) + max(zs)) / 2),
+        "hx": r3((max(xs) - min(xs)) / 2), "hy": r3((max(ys) - min(ys)) / 2), "hz": r3((max(zs) - min(zs)) / 2),
+    }
+
+
+def rect_of(obj):
+    b = box_of(obj)
+    return {"x": b["x"], "z": b["z"], "hx": b["hx"], "hz": b["hz"]}
+
+
+def model_layers():
+    """(collection name, layer, floor) for every set-piece collection in the scene."""
+    out = [("Models", None, None), ("LOD0", None, None), ("ROOF", "roof", None)]
+    for col in bpy.data.collections:
+        if col.name.startswith("FLOOR_") and col.name[6:].isdigit():
+            out.append((col.name, "floor", int(col.name[6:])))
+    return out
+
+
+def export_markers(context):
+    """Custom-property markers on any object (DESIGN.md §13.1)."""
+    entities, sites, usables, lights, blocks, walk = [], [], [], [], [], []
+    for obj in context.scene.objects:
+        if not is_marker(obj):
+            continue
+        gx, gy, gz = to_game(obj.matrix_world.translation)
+        at = {"x": round(gx, 3), "z": round(gz, 3)}
+        yaw = round(yaw_of(obj), 4)
+        name = obj.name
+        if "entity" in obj:
+            entities.append({"name": name, "def": str(obj["entity"]), **at, "yaw": yaw})
+        if "site" in obj:
+            sites.append({"id": str(obj["site"]), **at})
+        nav = str(obj.get("nav", ""))
+        if "container" in obj:
+            usables.append({"name": name, "usable": "chest", "def": str(obj["container"]), **at, "yaw": yaw})
+        elif "usable" in obj or nav == "door":
+            kind = str(obj.get("usable", "door"))
+            usables.append({"name": name, "usable": kind, "def": str(obj.get("def", kind)), **at, "yaw": yaw})
+        if "light" in obj:
+            lights.append({"kind": str(obj["light"]), "x": at["x"], "y": round(gy, 3), "z": at["z"], "always": bool(obj.get("always", False))})
+        if nav == "block":
+            blocks.append(rect_of(obj))
+        elif nav == "walk":
+            walk.append(rect_of(obj))
+    return entities, sites, usables, lights, blocks, walk
+
+
 # --------------------------------------------------------------------------- export
 
 def export_manifest(context, path, assets_dir, size, base_height):
+    context.view_layer.update()  # world matrices of objects made by script
     depsgraph = context.evaluated_depsgraph_get()
     bvh, paint = terrain_bvh(depsgraph)
     res = size + 1
@@ -163,6 +249,8 @@ def export_manifest(context, path, assets_dir, size, base_height):
 
     props = []
     for obj in objects_in("Props"):
+        if is_marker(obj) and "kind" not in obj:
+            continue
         gx, _gy, gz = to_game(obj.matrix_world.translation)
         s = obj.matrix_world.to_scale()
         p = {"kind": prop_kind(obj), "x": round(gx, 3), "z": round(gz, 3), "yaw": round(yaw_of(obj), 4), "scale": round((s.x + s.y + s.z) / 3, 4)}
@@ -170,28 +258,47 @@ def export_manifest(context, path, assets_dir, size, base_height):
             p["radius"] = float(obj["radius"])
         props.append(p)
 
-    nav_blocks = []
-    for obj in objects_in("NavBlocks"):
-        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-        xs = [c.x for c in corners]
-        zs = [-c.y for c in corners]
-        nav_blocks.append({
-            "x": round((min(xs) + max(xs)) / 2, 3), "z": round((min(zs) + max(zs)) / 2, 3),
-            "hx": round((max(xs) - min(xs)) / 2, 3), "hz": round((max(zs) - min(zs)) / 2, 3),
-        })
+    nav_blocks = [rect_of(obj) for obj in objects_in("NavBlocks") + objects_in("NAV_BLOCK")]
+    entities, sites, usables, lights, marker_blocks, nav_walk = export_markers(context)
+    nav_blocks += marker_blocks
+    colliders = [box_of(obj) for obj in objects_in("COL")]
+    interiors = []
+    for obj in objects_in("INTERIOR_VOLUME"):
+        b = box_of(obj)
+        interiors.append({"x": b["x"], "z": b["z"], "hx": b["hx"], "hz": b["hz"], "y0": round(b["y"] - b["hy"], 3), "y1": round(b["y"] + b["hy"], 3)})
 
     models = []
     if assets_dir:
         os.makedirs(assets_dir, exist_ok=True)
-    for obj in objects_in("Models"):
-        if obj.parent is not None and obj.parent.name in collection("Models").all_objects:
-            continue  # exported with its root
-        name = bpy.path.clean_name(obj.name)
-        gx, gy, gz = to_game(obj.matrix_world.translation)
-        s = obj.matrix_world.to_scale()
-        models.append({"file": name + ".glb", "x": round(gx, 3), "y": round(gy, 3), "z": round(gz, 3), "yaw": round(yaw_of(obj), 4), "scale": round(s.x, 4)})
-        if assets_dir:
-            export_model(context, obj, os.path.join(assets_dir, name + ".glb"))
+    lod1 = {}
+    for obj in objects_in("LOD1"):
+        base = obj.name[:-5] if obj.name.endswith(("_lod1", ".lod1")) else None
+        if base and (obj.parent is None or obj.parent.name not in collection("LOD1").all_objects):
+            lod1[bpy.path.clean_name(base)] = obj
+    seen = set()
+    for col_name, layer, floor in model_layers():
+        col = collection(col_name)
+        for obj in objects_in(col_name):
+            if obj.name in seen or is_marker(obj):
+                continue
+            if obj.parent is not None and obj.parent.name in col.all_objects:
+                continue  # exported with its root
+            seen.add(obj.name)
+            name = bpy.path.clean_name(obj.name)
+            gx, gy, gz = to_game(obj.matrix_world.translation)
+            s = obj.matrix_world.to_scale()
+            md = {"file": name + ".glb", "x": round(gx, 3), "y": round(gy, 3), "z": round(gz, 3), "yaw": round(yaw_of(obj), 4), "scale": round(s.x, 4)}
+            if layer:
+                md["layer"] = layer
+            if floor is not None:
+                md["floor"] = floor
+            if name in lod1:
+                md["lod1"] = name + ".lod1.glb"
+            models.append(md)
+            if assets_dir:
+                export_model(context, obj, os.path.join(assets_dir, name + ".glb"))
+                if name in lod1:
+                    export_model(context, lod1[name], os.path.join(assets_dir, name + ".lod1.glb"))
 
     manifest = {
         "version": MANIFEST_VERSION,
@@ -200,6 +307,13 @@ def export_manifest(context, path, assets_dir, size, base_height):
         "props": props,
         "navBlocks": nav_blocks,
         "models": models,
+        "entities": entities,
+        "sites": sites,
+        "usables": usables,
+        "lights": lights,
+        "navWalk": nav_walk,
+        "colliders": colliders,
+        "interiors": interiors,
     }
     if splat is not None:
         manifest["splat"] = base64.b64encode(bytes(splat)).decode("ascii")
@@ -209,7 +323,8 @@ def export_manifest(context, path, assets_dir, size, base_height):
 
 
 def export_model(context, obj, path):
-    """Export one object hierarchy at the origin (placement lives in the manifest)."""
+    """Export one object hierarchy at the origin (placement lives in the manifest; a
+    LOD1 twin is exported at the origin too, so it lines up with its LOD0 anywhere)."""
     saved = obj.matrix_world.copy()
     prev_sel = [o for o in context.selected_objects]
     prev_active = context.view_layer.objects.active
@@ -288,14 +403,64 @@ def import_manifest(context, path):
         e.scale = (r["hx"], r["hz"], 1)
         nav_col.objects.link(e)
 
-    models_col = collection("Models", create=True)
+    collection("Models", create=True)
     for md in m.get("models", []):
+        layer = md.get("layer")
+        col_name = "ROOF" if layer == "roof" else ("FLOOR_%d" % md.get("floor", 1)) if layer == "floor" else "Models"
         e = bpy.data.objects.new(os.path.splitext(md["file"])[0], None)
         e.empty_display_type = "ARROWS"
         e.location = (md["x"], -md["z"], md["y"])
         e.rotation_euler = (0, 0, md.get("yaw", 0))
         e.scale = (md.get("scale", 1),) * 3
-        models_col.objects.link(e)
+        collection(col_name, create=True).objects.link(e)
+
+    # §13.1 markers come back as empties carrying their custom properties.
+    markers = collection("Markers", create=True)
+
+    def marker(name, x, z, y=None, yaw=0.0, display="PLAIN_AXES"):
+        e = bpy.data.objects.new(name, None)
+        e.empty_display_type = display
+        hx, hz = min(max(int(round(x)), 0), size), min(max(int(round(z)), 0), size)
+        e.location = (x, -z, heights[hz * res + hx] if y is None else y)
+        e.rotation_euler = (0, 0, yaw)
+        markers.objects.link(e)
+        return e
+
+    for en in m.get("entities", []):
+        marker(en["name"], en["x"], en["z"], yaw=en.get("yaw", 0), display="SINGLE_ARROW")["entity"] = en["def"]
+    for st in m.get("sites", []):
+        marker("site_" + st["id"], st["x"], st["z"], display="CIRCLE")["site"] = st["id"]
+    for u in m.get("usables", []):
+        e = marker(u["name"], u["x"], u["z"], yaw=u.get("yaw", 0), display="CUBE")
+        if u["usable"] == "chest" and u["def"] != "chest":
+            e["container"] = u["def"]
+        else:
+            e["usable"] = u["usable"]
+            if u["def"] != u["usable"]:
+                e["def"] = u["def"]
+    for i, li in enumerate(m.get("lights", [])):
+        e = marker("light.%03d" % i, li["x"], li["z"], y=li["y"], display="SPHERE")
+        e["light"] = li["kind"]
+        if li.get("always"):
+            e["always"] = True
+    for i, w in enumerate(m.get("navWalk", [])):
+        e = marker("walk.%03d" % i, w["x"], w["z"], y=0, display="CUBE")
+        e.scale = (w["hx"], w["hz"], 1)
+        e["nav"] = "walk"
+
+    def box(col_name, name, b, y0=None, y1=None):
+        e = bpy.data.objects.new(name, None)
+        e.empty_display_type = "CUBE"
+        cy = b["y"] if y0 is None else (y0 + y1) / 2
+        hy = b["hy"] if y0 is None else (y1 - y0) / 2
+        e.location = (b["x"], -b["z"], cy)
+        e.scale = (b["hx"], b["hz"], hy)
+        collection(col_name, create=True).objects.link(e)
+
+    for i, c in enumerate(m.get("colliders", [])):
+        box("COL", "col.%03d" % i, c)
+    for i, v in enumerate(m.get("interiors", [])):
+        box("INTERIOR_VOLUME", "interior.%03d" % i, v, v["y0"], v["y1"])
     context.scene.thornwick_size = size
     return len(m.get("props", []))
 
@@ -308,7 +473,7 @@ class THORNWICK_OT_setup(bpy.types.Operator):
     bl_description = "Create the Terrain / Props / NavBlocks / Models collections"
 
     def execute(self, context):
-        for name in COLLECTIONS:
+        for name in COLLECTIONS + DESIGN_COLLECTIONS:
             collection(name, create=True)
         return {"FINISHED"}
 

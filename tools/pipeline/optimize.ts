@@ -12,7 +12,7 @@
  * MeshoptDecoder and KTX2Loader. An `index.json` lists every optimized model so the
  * client knows which procedural stand-ins it can replace.
  */
-import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Document, Logger, NodeIO } from '@gltf-transform/core';
@@ -99,8 +99,12 @@ export async function optimizeFile(file: string, outDir = OUT): Promise<Report> 
   const tris = triangles(doc);
   await nio.write(out, doc);
 
-  const lod = await nio.read(file);
-  await optimizeDoc(lod, 0.25);
+  // A hand-made twin from Blender's LOD1 collection (`<name>.lod1.glb` beside the
+  // source, DESIGN.md §13.1) is used as is; otherwise LOD1 is simplified to 25 %.
+  const twin = join(dirname(file), `${name}.lod1${extname(file)}`);
+  const handMade = existsSync(twin);
+  const lod = await nio.read(handMade ? twin : file);
+  await optimizeDoc(lod, handMade ? 1 : 0.25);
   const lod1Triangles = triangles(lod);
   await nio.write(join(outDir, `${name}.lod1.glb`), lod);
 
@@ -114,7 +118,7 @@ function sources(dir: string): string[] {
   for (const f of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, f.name);
     if (f.isDirectory()) out.push(...sources(p));
-    else if (/\.(glb|gltf)$/i.test(f.name)) out.push(p);
+    else if (/\.(glb|gltf)$/i.test(f.name) && !/\.lod1\.(glb|gltf)$/i.test(f.name)) out.push(p);
   }
   return out;
 }

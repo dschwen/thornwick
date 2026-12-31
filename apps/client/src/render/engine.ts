@@ -33,14 +33,16 @@ export interface QualityProfile {
   ao: boolean;
   grass: number;
   pointLights: number;
+  /** Nearest local lights that cast shadows (DESIGN.md §10.2: ≤ 4). */
+  shadowLights: number;
   treeLodDistance: number;
 }
 
 export const PROFILES: Record<Quality, QualityProfile> = {
-  low: { pixelRatio: 0.75, shadowSize: 1024, csm: false, post: false, ao: false, grass: 0, pointLights: 3, treeLodDistance: 40 },
-  medium: { pixelRatio: 1, shadowSize: 2048, csm: false, post: true, ao: false, grass: 0.5, pointLights: 6, treeLodDistance: 70 },
-  high: { pixelRatio: 1.5, shadowSize: 2048, csm: false, post: true, ao: true, grass: 1, pointLights: 10, treeLodDistance: 110 },
-  ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, treeLodDistance: 160 },
+  low: { pixelRatio: 0.75, shadowSize: 1024, csm: false, post: false, ao: false, grass: 0, pointLights: 3, shadowLights: 0, treeLodDistance: 40 },
+  medium: { pixelRatio: 1, shadowSize: 2048, csm: false, post: true, ao: false, grass: 0.5, pointLights: 6, shadowLights: 1, treeLodDistance: 70 },
+  high: { pixelRatio: 1.5, shadowSize: 2048, csm: false, post: true, ao: true, grass: 1, pointLights: 10, shadowLights: 2, treeLodDistance: 110 },
+  ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, shadowLights: 4, treeLodDistance: 160 },
 };
 
 /** The saved quality setting, read without importing the settings store (no cycle). */
@@ -176,7 +178,21 @@ export class Engine {
       this.pool.push(l);
       this.scene.add(l);
     }
-    for (let i = 0; i < this.pool.length; i++) this.pool[i]!.visible = i < this.lightBudget;
+    for (let i = 0; i < this.pool.length; i++) {
+      const l = this.pool[i]!;
+      l.visible = i < this.lightBudget;
+      // The pool is filled nearest-first, so its first slots are the lights nearest the
+      // party: those cast shadows. The flag stays fixed per slot (no shader rebuilds);
+      // an idle slot just stops re-rendering its cube map (see assignLights).
+      const shadow = i < this.profile.shadowLights;
+      if (l.castShadow !== shadow) {
+        l.castShadow = shadow;
+        l.shadow.mapSize.set(512, 512);
+        l.shadow.camera.near = 0.2;
+        l.shadow.camera.far = 14;
+        l.shadow.bias = -0.002;
+      }
+    }
   }
 
   /** Whether the renderer uses clustered lighting. */
@@ -296,8 +312,10 @@ export class Engine {
       const spot = i < n ? lit[i]?.s : undefined;
       if (!spot) {
         l.intensity = 0;
+        if (l.castShadow) l.shadow.autoUpdate = false;
         continue;
       }
+      if (l.castShadow) l.shadow.autoUpdate = true;
       l.color.setHex(spot.color);
       l.position.set(spot.x, spot.y, spot.z);
       l.userData.base = spot.always ? 22 : 28 * Math.min(1, night * 1.6);

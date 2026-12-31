@@ -53,6 +53,10 @@ jobs:
           docker compose run --rm --no-deps server npm run content
           docker compose up -d
           for _ in $(seq 1 60); do curl -fs localhost:5173/ >/dev/null && curl -fs localhost:8787/healthz && break; sleep 2; done
+      - name: Postgres world store (DESIGN.md §17)
+        run: |
+          docker compose --profile postgres up -d --wait postgres
+          docker compose run --rm --no-deps -e PG_TEST_URL=postgres://thornwick:thornwick@postgres/thornwick server npx vitest run apps/server
       - name: Run Playwright
         env:
           # Frame-time tripwire for SwiftShader on 2-core hosted runners.
@@ -68,7 +72,7 @@ jobs:
           path: .data/e2e-results
       - name: Stop
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile postgres down -v
 
   blender:
     name: Blender add-on round trip + asset build (headless Blender)

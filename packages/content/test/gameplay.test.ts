@@ -77,6 +77,39 @@ describe('dialogue and quests', () => {
   });
 });
 
+describe('co-op conversations (DESIGN.md §11.4)', () => {
+  it('lets a nearby player watch along and vote, while the talker decides', () => {
+    const host = makeHost();
+    const a = join(host, 'a', 'Ada');
+    const b = join(host, 'b', 'Bo');
+    const npc = authored(host.sim, 'npc_wennick');
+    const p = host.sim.posOf(npc)!;
+    dev(b, { op: 'teleport', region: p.region, x: p.x - 3, z: p.z - 3 });
+    talkTo(host, a, 'npc_wennick');
+    say(host, a, 'barrow');
+    const seen = [...b.msgs].reverse().find((m) => m.t === 'dialogue') as Extract<ServerMsg, { t: 'dialogue' }> | undefined;
+    expect(seen?.watching).toBe('Ada');
+    expect(seen?.choices.length).toBe(2);
+    expect(seen?.topics).toEqual([]);
+    // Bo votes for the second choice; Ada sees the tally.
+    b.cmd({ t: 'say', vote: 1 });
+    run(host, 0.1);
+    expect(lastDialogue(a)!.votes).toEqual([0, 1]);
+    // Bo cannot choose for Ada; a choice from a watcher does nothing.
+    b.cmd({ t: 'say', choice: 0 });
+    run(host, 0.1);
+    expect(countItems(host.sim, host.sim.partyOf(a.playerId), 'barrow_key')).toBe(0);
+    a.cmd({ t: 'say', choice: 0 });
+    run(host, 0.1);
+    expect(countItems(host.sim, host.sim.partyOf(a.playerId), 'barrow_key')).toBe(1);
+    // Bo closes the view; the conversation goes on for Ada.
+    b.cmd({ t: 'say', bye: true });
+    run(host, 0.1);
+    expect(([...b.msgs].reverse().find((m) => m.t === 'dialogue') as { ended: boolean }).ended).toBe(true);
+    expect(host.sim.player(a.playerId)!.dialogue).not.toBeNull();
+  });
+});
+
 describe('world interaction', () => {
   it('fishes the old key out of the well with a rope (script)', () => {
     const host = makeHost();

@@ -1,5 +1,11 @@
 import * as THREE from 'three/webgpu';
 import { clamp, lerp, type StaticWorld } from '@world/shared';
+import { CameraCollision } from './camcollide';
+
+/** Steepest view the collision may lift the camera to (near straight down). */
+const MAX_PITCH = 1.45;
+
+const collide = typeof location === 'undefined' || new URLSearchParams(location.search).get('camcollide') !== '0';
 
 /**
  * Baldur's Gate–style overhead camera: orbits a ground focus point, zooms between
@@ -19,10 +25,29 @@ export class TacticalCamera {
   private readonly targetFocus = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
 
-  constructor(private world: StaticWorld) {}
+  /** Rapier camera collision for the current region (null with `?camcollide=0`). */
+  collision: CameraCollision | null;
+  /** Current pulled-in distance (eases back out after an obstacle). */
+  private reach = Infinity;
+  private readonly origin = new THREE.Vector3();
+  /** Extra pitch the collision has lifted the view by (eases back down). */
+  private lift = 0;
+
+  /** Unit vector from the focus towards the eye at `pitch` (and the current yaw). */
+  private eyeDir(pitch: number): THREE.Vector3 {
+    const c = Math.cos(pitch);
+    return this.tmp.set(Math.sin(this.yaw) * c, Math.sin(pitch), Math.cos(this.yaw) * c);
+  }
+
+  constructor(private world: StaticWorld) {
+    this.collision = collide ? new CameraCollision(world) : null;
+  }
 
   setWorld(world: StaticWorld): void {
+    if (world === this.world) return;
     this.world = world;
+    this.collision?.dispose();
+    this.collision = collide ? new CameraCollision(world) : null;
   }
 
   jumpTo(x: number, z: number): void {
@@ -96,10 +121,29 @@ export class TacticalCamera {
 
     // Lower pitch when zoomed in (see faces), steeper when zoomed out (tactical).
     const zt = (this.distance - this.minDistance) / (this.maxDistance - this.minDistance);
-    const pitch = Math.max(0.04, lerp(0.62, 1.08, Math.sqrt(zt)) - this.tiltAmount);
-    const horiz = Math.cos(pitch) * this.distance;
-    this.tmp.set(Math.sin(this.yaw) * horiz, Math.sin(pitch) * this.distance, Math.cos(this.yaw) * horiz);
-    camera.position.copy(this.focus).add(this.tmp);
+    const basePitch = Math.max(0.04, lerp(0.62, 1.08, Math.sqrt(zt)) - this.tiltAmount);
+    this.origin.set(this.focus.x, this.focus.y + 1.2, this.focus.z);
+    // Collision (Rapier): a wall or hillside between the party and the eye first lifts
+    // the camera over it (no ceilings overhead); only if it is still in the way does the
+    // camera stop short of it. Both snap in at once and ease back out.
+    let pitch = basePitch;
+    let free = Infinity;
+    if (this.collision?.ready) {
+      for (let p = basePitch; ; p = Math.min(MAX_PITCH, p + 0.12)) {
+        free = this.collision.cast(this.origin, this.eyeDir(p), this.distance) - 0.4;
+        pitch = p;
+        if (free >= this.distance - 0.4 || free >= 6 || p >= MAX_PITCH) break;
+      }
+    }
+    this.lift = pitch > this.lift + basePitch ? pitch - basePitch : lerp(this.lift, pitch - basePitch, 1 - Math.exp(-dt * 2.5));
+    pitch = Math.min(MAX_PITCH, basePitch + this.lift);
+    const dir = this.eyeDir(pitch);
+    if (this.collision?.ready) free = this.collision.cast(this.origin, dir, this.distance) - 0.4;
+    const target = Math.max(0.6, Math.min(this.distance, free));
+    this.reach = target < this.reach ? target : lerp(this.reach, target, 1 - Math.exp(-dt * 3));
+    const reach = Math.min(this.distance, this.reach);
+    // The eye sits on the ray from 1.2 m above the focus.
+    camera.position.copy(this.origin).addScaledVector(dir, reach);
     // Never dip below the terrain.
     const minY = this.world.terrain.heightAt(camera.position.x, camera.position.z) + 2;
     if (camera.position.y < minY) camera.position.y = minY;

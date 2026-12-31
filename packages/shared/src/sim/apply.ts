@@ -3,7 +3,7 @@ import { SLOTS } from '../content/schema';
 import type { Entity } from '../ecs';
 import { alive, clearIntent, heal, kill } from './combat';
 import type { Command, DevOp } from './commands';
-import { dialogueChoose, dialogueKeyword, endDialogue } from './dialogue';
+import { dialogueChoose, dialogueKeyword, dialogueVote, endDialogue, stopWatching } from './dialogue';
 import { closeContainer, consumeItem, setIntent } from './interact';
 import { REACH, giveItem, isWithin, moveItem, playerCanReach, reachDistance, rootOf, spawnItem } from './items';
 import { moveGroup, stopMoving } from './movement';
@@ -130,7 +130,9 @@ export function applyCommand(sim: Simulation, cmd: Command, player: string, opts
       if (typeof cmd.container === 'number') closeContainer(sim, player, cmd.container);
       return;
     case 'say':
-      if (cmd.bye) endDialogue(sim, player);
+      if (finite(cmd.vote)) dialogueVote(sim, player, cmd.vote!);
+      else if (cmd.bye && !sim.player(player)?.dialogue) stopWatching(sim, player);
+      else if (cmd.bye) endDialogue(sim, player);
       else if (typeof cmd.keyword === 'string' && cmd.keyword.length < 40) dialogueKeyword(sim, player, cmd.keyword);
       else if (finite(cmd.choice)) dialogueChoose(sim, player, cmd.choice!);
       return;

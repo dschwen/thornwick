@@ -243,6 +243,8 @@ export function reachDistance(sim: Simulation, actor: Entity, target: Entity): n
   if (!a || !t || a.region !== t.region) return Infinity;
   // Large usables (a city's monument, a wide gate) are reached at their edge, not their centre.
   const r = root === actor ? 0 : sim.world.get(root, 'actor')?.radius ?? Math.max(0.3, sim.world.get(root, 'usable')?.radius ?? 0);
+  // No reaching or talking through walls and closed doors (DESIGN.md §7.7, §8.4).
+  if (root !== actor && !sim.region(a.region).nav.sightClear(a, t, r)) return Infinity;
   return Math.max(0, Math.hypot(a.x - t.x, a.z - t.z) - r);
 }
 
