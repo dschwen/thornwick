@@ -7,7 +7,8 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '.',
-  timeout: 120_000,
+  // Hosted CI runners are 2-core and render on the CPU: loading a world can take ~1 min.
+  timeout: 240_000,
   expect: { timeout: 20_000 },
   workers: 1,
   reporter: [['list']],

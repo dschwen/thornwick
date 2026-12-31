@@ -12,7 +12,7 @@ export async function startNewGame(page: Page, name = 'Tester'): Promise<void> {
   await page.goto(URL);
   await page.locator('.field input').fill(name);
   await page.getByRole('button', { name: 'New Game' }).click();
-  await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 60_000 });
+  await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 150_000 });
 }
 
 export async function joinOnline(page: Page, name: string): Promise<void> {
@@ -20,7 +20,7 @@ export async function joinOnline(page: Page, name: string): Promise<void> {
   await page.locator('.field input').fill(name);
   await page.getByRole('button', { name: 'Join Online World' }).click();
   await page.locator('.save-list button.grow').first().click();
-  await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 60_000 });
+  await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 150_000 });
 }
 
 /** Order the party leader to talk to the NPC with creature def `def`. */
