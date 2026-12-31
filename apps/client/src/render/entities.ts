@@ -6,7 +6,7 @@ import { db } from '../content';
 import type { ClientEntity, ClientWorld, Pose } from '../state/clientWorld';
 import { mergeStatic } from './merge';
 import { makeSkyship, type Skyship } from './skyship';
-import { buildRig, helmMesh, playOnce, robeMesh, setBase, shieldMesh, tintTorso, weaponMesh, type Rig } from './characters';
+import { applyFootIk, buildRig, helmMesh, playOnce, robeMesh, setBase, shieldMesh, tintTorso, undoFootIk, weaponMesh, type Rig } from './characters';
 
 const RING_GEO = new THREE.RingGeometry(0.55, 0.68, 32).rotateX(-Math.PI / 2);
 const SEL_MAT = new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0.9, depthWrite: false });
@@ -30,6 +30,8 @@ const SILHOUETTE_MAT = (() => {
 })();
 /** Distant characters animate at a reduced rate (DESIGN.md §10.5): every 2nd frame past 30 m, every 4th past 60 m. */
 const ANIM_LOD: [number, number][] = [[60, 4], [30, 2]];
+/** Foot IK runs for characters this close to the camera focus (m). */
+const IK_RANGE = 25;
 
 export interface View {
   id: number;
@@ -451,6 +453,7 @@ export class EntityViews {
    * updates, culling and draws in every pass. Party members are always drawn.
    */
   private frame = 0;
+  private readonly heightAt = (x: number, z: number): number => this.world.terrain.heightAt(x, z);
 
   update(dt: number, tick: number, camera: THREE.Camera, focus?: THREE.Vector3, radius = Infinity): void {
     this.frame++;
@@ -481,10 +484,13 @@ export class EntityViews {
         v.animDt = (v.animDt ?? 0) + dt;
         const d = focus ? Math.hypot((s.x ?? 0) - focus.x, (s.z ?? 0) - focus.z) : 0;
         const every = ANIM_LOD.find(([r]) => d > r)?.[1] ?? 1;
+        undoFootIk(rig);
         if ((this.frame + v.id) % every === 0) {
           rig.mixer.update(v.animDt);
           v.animDt = 0;
         }
+        // Feet on the ground on slopes, for characters near the camera standing or walking.
+        if (d < IK_RANGE && !s.dead && s.activity !== 'sleep') applyFootIk(rig, this.heightAt, v.obj.position.y);
         // Sleeping actors lie on their bed; dead ones keep the die pose.
         v.ring!.visible = this.selected.has(v.id);
         v.ring!.material = s.hostile ? HOSTILE_MAT : SEL_MAT;

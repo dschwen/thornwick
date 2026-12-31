@@ -11,8 +11,10 @@ import { Engine } from './render/engine';
 import { crystals, EntityViews } from './render/entities';
 import { Fx, Overlays } from './render/fx';
 import { Props } from './render/props';
-import { Grass, raycastTerrain, TerrainView } from './render/terrain';
+import { raycastTerrain, TerrainView } from './render/terrain';
+import { makeGrass, type GrassField } from './render/grass';
 import { Rain } from './render/weather';
+import { InteriorProbe } from './render/probe';
 import { ShardSky } from './render/sky';
 import { VoyageFlight } from './render/voyage';
 import { writeSave } from './saves';
@@ -46,11 +48,12 @@ export class Game {
   overlays!: Overlays;
   controller!: Controller;
   highlight = false;
-  private scene: { terrain: TerrainView; props: Props; grass: Grass } | null = null;
+  private scene: { terrain: TerrainView; props: Props; grass: GrassField } | null = null;
   /** The other shards across the sky. */
   private shardSky: ShardSky | null = null;
+  private probe: InteriorProbe | null = null;
   /** A skyship crossing in progress (render/voyage.ts) and the destination being prepared for it. */
-  private voyage: { flight: VoyageFlight; to: string; from: string; prepared: { world: StaticWorld; terrain: TerrainView; props: Props; grass: Grass } | null; swapped: boolean; leftOrigin: boolean } | null = null;
+  private voyage: { flight: VoyageFlight; to: string; from: string; prepared: { world: StaticWorld; terrain: TerrainView; props: Props; grass: GrassField } | null; swapped: boolean; leftOrigin: boolean } | null = null;
   private readonly hiddenShards = new Set<string>();
   private clockShown = -1;
   private rain: Rain | null = null;
@@ -323,7 +326,7 @@ export class Game {
     }
   }
 
-  setRegion(id: string, prepared?: { terrain: TerrainView; props: Props; grass: Grass }): void {
+  setRegion(id: string, prepared?: { terrain: TerrainView; props: Props; grass: GrassField }): void {
     const world = this.region(id);
     this.world = world;
     ui.region.value = id;
@@ -331,7 +334,7 @@ export class Game {
     this.dropScene();
     const terrain = prepared?.terrain ?? new TerrainView(world);
     const props = prepared?.props ?? new Props(world, this.engine.renderer);
-    const grass = prepared?.grass ?? new Grass(world, this.engine.profile.grass);
+    const grass = prepared?.grass ?? makeGrass(world, this.engine.profile.grass, this.engine.renderer);
     scene.add(terrain, props.group, grass.group);
     // Terrain and props never move: compute their world matrices once, not every frame.
     for (const g of [terrain, props.group]) {
@@ -430,7 +433,7 @@ export class Game {
     await frame();
     const props = new Props(world, this.engine.renderer);
     await frame();
-    const grass = new Grass(world, this.engine.profile.grass);
+    const grass = makeGrass(world, this.engine.profile.grass, this.engine.renderer);
     await frame();
     if (!this.voyage || this.voyage.to !== id) return;
     this.voyage.prepared = { world, terrain, props, grass };
@@ -484,7 +487,7 @@ export class Game {
       ui.quality.value = final;
       if (this.scene) {
         this.engine.scene.remove(this.scene.grass.group);
-        this.scene.grass = new Grass(this.world, this.engine.profile.grass);
+        this.scene.grass = makeGrass(this.world, this.engine.profile.grass, this.engine.renderer);
         this.engine.scene.add(this.scene.grass.group);
       }
     }
@@ -695,6 +698,21 @@ export class Game {
   }
 
   /** Sun, sky and the other shards from the cosmos at game time `minutes` (DESIGN.md §8.7). */
+  /** Interior light probes follow the party leader into buildings (DESIGN.md §10.2). */
+  private updateProbe(minutes: number, dt: number): void {
+    if (!this.scene || this.voyage || this.world.def.kind === 'dungeon') {
+      this.engine.interior = 0;
+      return;
+    }
+    this.probe ??= new InteriorProbe(this.engine.scene);
+    const lead = this.cw.party().find((p) => !p.s.dead && p.s.region === this.world.region);
+    const x = lead?.s.x ?? 0;
+    const z = lead?.s.z ?? 0;
+    const b = lead ? this.world.buildings.find((b) => Math.abs(x - b.x) < b.hx - 0.3 && Math.abs(z - b.z) < b.hz - 0.3) : undefined;
+    const hour = db.cosmos.hourIn(this.world.region, minutes);
+    this.engine.interior = this.probe.update(this.engine.renderer, b ? { ...b, y: this.world.terrain.heightAt(b.x, b.z) } : null, hour, dt);
+  }
+
   private updateSky(minutes: number, dt: number): void {
     const cosmos = db.cosmos;
     const region = this.frameRegion;
@@ -822,6 +840,7 @@ export class Game {
     const weather = weatherAt(this.seed, minutes, this.world.def.kind !== 'dungeon');
     this.engine.setWeather(weather, dt);
     this.updateSky(minutes, dt);
+    this.updateProbe(minutes, dt);
     this.rain?.update(dt, this.cam.focus, this.engine.weather, Game.RAIN_DENSITY[this.engine.quality]);
     if (ui.weather.value !== weather.kind) ui.weather.value = weather.kind;
     this.views.update(dt, tick, this.engine.camera, this.cam.focus, 40 + this.cam.distance * 1.6);
@@ -855,6 +874,8 @@ export class Game {
     this.controller?.dispose();
     this.transport.close();
     this.layer.remove();
+    this.probe?.dispose();
+    this.engine.interior = 0;
     if (this.scene) this.engine.scene.remove(this.scene.terrain, this.scene.props.group, this.scene.grass.group);
     if (this.views) this.engine.scene.remove(this.views.group, this.fx.group, this.overlays.group);
   }

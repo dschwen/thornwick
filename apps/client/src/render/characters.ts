@@ -441,3 +441,76 @@ export function robeMesh(color: number): THREE.Object3D {
   m.castShadow = true;
   return m;
 }
+
+/** Foot IK state a rig carries between frames (what was applied, so it can be undone). */
+interface FootIk {
+  hip: number;
+  legs: [number, number, number, number]; // thighL, kneeL, thighR, kneeR (radians about x)
+}
+
+const ikRot = new THREE.Quaternion();
+const ikAxis = new THREE.Vector3(1, 0, 0);
+const ikA = new THREE.Vector3();
+const ikB = new THREE.Vector3();
+const IK_BONES = ['legL', 'kneeL', 'legR', 'kneeR'] as const;
+
+function rotateX(bone: THREE.Object3D, angle: number): void {
+  if (angle !== 0) bone.quaternion.multiply(ikRot.setFromAxisAngle(ikAxis, angle));
+}
+
+/**
+ * Take last frame's foot IK back out of the pose. Call before the mixer updates, so
+ * bones the current clip doesn't animate return to their pose instead of drifting.
+ */
+export function undoFootIk(rig: Rig): void {
+  const ik = (rig as Rig & { ik?: FootIk }).ik;
+  if (!ik) return;
+  rig.joints.hips!.position.y -= ik.hip;
+  IK_BONES.forEach((n, i) => rotateX(rig.joints[n]!, -ik.legs[i]!));
+  delete (rig as Rig & { ik?: FootIk }).ik;
+}
+
+/**
+ * Foot placement on slopes (DESIGN.md §10.5): after the clip has posed the legs, the
+ * hips drop to the lower foot's ground and each leg is re-solved as a two-bone chain
+ * (law of cosines), shortening it by exactly how far its ground lies above, so both
+ * feet meet the terrain. `ground` is the terrain height; `rootY` is where the
+ * character stands. Bipeds only; lying poses are left alone.
+ */
+export function applyFootIk(rig: Rig, ground: (x: number, z: number) => number, rootY: number): void {
+  if (rig.kind !== 'biped') return;
+  const j = rig.joints;
+  const footL = j.footL!;
+  const footR = j.footR!;
+  rig.root.updateWorldMatrix(true, true);
+  footL.getWorldPosition(ikA);
+  footR.getWorldPosition(ikB);
+  const eL = ground(ikA.x, ikA.z) - rootY;
+  const eR = ground(ikB.x, ikB.z) - rootY;
+  if (Math.abs(eL) < 0.02 && Math.abs(eR) < 0.02) return;
+  const hip = Math.max(-0.4, Math.min(0, eL, eR));
+  const legs: FootIk['legs'] = [0, 0, 0, 0];
+  ([['L', eL], ['R', eR]] as const).forEach(([side, e], k) => {
+    const rise = Math.min(0.45, e - hip);
+    if (rise < 0.01) return;
+    const leg = j[`leg${side}`]!;
+    const knee = j[`knee${side}`]!;
+    const foot = j[`foot${side}`]!;
+    const a = knee.position.length();
+    const b = foot.position.length();
+    leg.getWorldPosition(ikA);
+    foot.getWorldPosition(ikB);
+    const L = Math.min(a + b - 1e-4, ikA.distanceTo(ikB));
+    const L2 = Math.max(0.4 * (a + b), L - rise);
+    const flex = (len: number): number => Math.acos(Math.max(-1, Math.min(1, (len * len - a * a - b * b) / (2 * a * b))));
+    const t1 = flex(L);
+    const t2 = flex(L2);
+    const alpha = (t: number, len: number): number => Math.asin(Math.max(-1, Math.min(1, (b * Math.sin(t)) / len)));
+    // The knee bends further (shin back), the thigh swings forward to keep the foot below.
+    legs[k * 2] = -(alpha(t2, L2) - alpha(t1, L));
+    legs[k * 2 + 1] = t2 - t1;
+  });
+  j.hips!.position.y += hip;
+  IK_BONES.forEach((n, i) => rotateX(j[n]!, legs[i]!));
+  (rig as Rig & { ik?: FootIk }).ik = { hip, legs };
+}

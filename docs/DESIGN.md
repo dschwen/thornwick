@@ -526,8 +526,16 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
 - Hemisphere ambient lerped day ↔ night, plus fog colour matched to sky (M1).
 - **Many local lights** (torches, hearths, spells): three.js WebGPU's clustered lighting
   via TSL. Budget: ≤ 64 visible local lights, ≤ 4 shadow-casting point lights (nearest to
-  party). Lanterns already light at dusk in M1.
-- Interiors: light probes baked in Blender (M7) to avoid flat interiors.
+  party). Lanterns already light at dusk in M1. The renderer uses `ClusteredLighting`
+  (Forward+, 32 px tiles × 24 depth slices; it works on the WebGL2 backend too), and the
+  nearest lights are lit from a pool of 8 / 24 / 48 / 64 by tier (`?clustered=0` falls
+  back to the plain pool of 3–16).
+- Interiors: light probes, so interiors are not flat. *Built at runtime, not in
+  Blender* (`render/probe.ts`): one `LightProbeGrid` of 3×2×3 L2 SH probes moves to the
+  building the party leader is in and is baked there, capturing hearth and lamp light,
+  daylight through the door and the wall colours. It is re-baked each game hour while the
+  party stays. Inside, it takes over most of the hemisphere ambient (eased). Baking in the
+  engine sees the live lights and time of day, which a Blender bake could not.
 
 ### 10.3 Materials
 
@@ -557,7 +565,12 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   - Lighting: the fragment shader lights the baked albedo with the baked normal, so
     impostors follow the day cycle.
 - Grass: GPU-instanced blades generated in a compute pass around the camera (WebGPU only;
-  WebGL2 gets cards).
+  WebGL2 gets cards). `render/grass.ts`: a toroidal grid of slots (72 m tile, ~26k blades
+  at high) follows the focus. When the focus moves a slot, a compute pass gives every slot
+  its world cell, with a jitter, turn and height hashed from that cell, ground height from a
+  terrain texture and growth from a density map, and fades blades out at the tile's
+  edge. The vertex stage adds wind sway. WebGL2 keeps the merged blade cards per chunk
+  (`?grass=gpu|cards` overrides).
 
 ### 10.5 Characters
 
@@ -567,6 +580,10 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   swapped at runtime when gear changes (visible equipment is a must).
 - Animation graph: locomotion blend space (idle/walk/run by speed), upper-body layer for
   actions (attack, cast, use), additive hit reactions, IK foot placement on slopes.
+  Foot IK (`applyFootIk`) runs after the mixer for bipeds within 25 m of the focus: the
+  hips drop to the lower foot's ground, then each leg is re-solved as a two-bone chain
+  (law of cosines) so both feet meet the terrain. It is undone before the next mixer
+  update, so poses never drift.
 - Crowd budget: ≤ 60 animated characters on screen. Distant characters animate at reduced
   rate (every 2nd/4th frame).
 

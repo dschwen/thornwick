@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { CLEAR, type Weather } from '@world/shared';
 import { dot, float, mix, mrt, normalView, output, pass, renderOutput, screenUV, uniform, vec3, vec4 } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
@@ -42,6 +43,9 @@ export const PROFILES: Record<Quality, QualityProfile> = {
   ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, treeLodDistance: 160 },
 };
 
+/** Local-light budget per tier with clustered shading (DESIGN.md §10.2: ≤ 64 visible). */
+const CLUSTERED_LIGHTS: Record<Quality, number> = { low: 8, medium: 24, high: 48, ultra: 64 };
+
 /**
  * Owns the renderer, scene, camera, global lighting, post-processing and the light
  * budget. WebGPU where available, WebGL2 otherwise (`?webgl` forces it).
@@ -62,6 +66,8 @@ export class Engine {
   /** 0 = night, 1 = full day. */
   daylight = 1;
   indoor = false;
+  /** 0..1: how far the party is inside a probe-lit building (render/probe.ts). */
+  interior = 0;
   profile: QualityProfile = PROFILES.medium;
   quality: Quality = 'medium';
   private pipeline: THREE.RenderPipeline | null = null;
@@ -107,6 +113,16 @@ export class Engine {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     await renderer.init();
+    // Many local lights (DESIGN.md §10.2): Forward+ clustered shading, so each fragment
+    // evaluates only the lights whose range reaches its cluster. `?clustered=0` opts out.
+    const clustered = new URLSearchParams(location.search).get('clustered') !== '0';
+    if (clustered) {
+      try {
+        renderer.lighting = new ClusteredLighting(128, 32, 24, 32);
+      } catch (err) {
+        console.warn('[engine] clustered lighting unavailable', err);
+      }
+    }
     container.appendChild(renderer.domElement);
     const engine = new Engine(renderer);
     addEventListener('resize', () => engine.resize());
@@ -141,12 +157,22 @@ export class Engine {
       this.csm = null;
     }
     this.buildPipeline();
-    while (this.pool.length < p.pointLights) {
+    while (this.pool.length < this.lightBudget) {
       const l = new THREE.PointLight(0xffb060, 0, 14, 1.6);
       this.pool.push(l);
       this.scene.add(l);
     }
-    for (let i = 0; i < this.pool.length; i++) this.pool[i]!.visible = i < p.pointLights;
+    for (let i = 0; i < this.pool.length; i++) this.pool[i]!.visible = i < this.lightBudget;
+  }
+
+  /** Whether the renderer uses clustered lighting. */
+  get clustered(): boolean {
+    return this.renderer.lighting instanceof ClusteredLighting;
+  }
+
+  /** Local lights lit at once: the tier's pool, or up to 64 with clustered shading. */
+  get lightBudget(): number {
+    return this.clustered ? CLUSTERED_LIGHTS[this.quality] : this.profile.pointLights;
   }
 
   private buildPipeline(): void {
@@ -250,7 +276,7 @@ export class Engine {
       .filter((s) => s.always || night > 0.15)
       .map((s) => ({ s, d: (s.x - f.x) ** 2 + (s.z - f.z) ** 2 }))
       .sort((a, b) => a.d - b.d);
-    const n = this.profile.pointLights;
+    const n = this.lightBudget;
     for (let i = 0; i < this.pool.length; i++) {
       const l = this.pool[i]!;
       const spot = i < n ? lit[i]?.s : undefined;
@@ -348,6 +374,8 @@ export class Engine {
       this.fog.near = 90 - 75 * w.fog - 35 * w.rain;
       this.fog.far = 260 - 190 * w.fog - 90 * w.rain;
       this.hemi.intensity *= 1 - 0.3 * w.cloud;
+      // Inside a probed building the baked irradiance stands in for most of the sky light.
+      this.hemi.intensity *= 1 - 0.6 * this.interior;
       this.hemi.color.lerp(OVERCAST, w.cloud * 0.6);
       if (this.flash > 0) {
         this.hemi.intensity += 3.5 * this.flash;
