@@ -736,6 +736,8 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
   build → typecheck → unit tests → client/server builds), smoke-tests the image
   (`/healthz`, `/api/worlds`, static client), runs the Playwright suite against the dev
   stack, and syntax-checks the Blender add-on. Pushing to GHCR is left to the deployment.
+  Jobs run on GitHub-hosted runners by default; the repo variable `CI_RUNNER=self-hosted`
+  moves them to a self-hosted runner (verified green: run 52995003334).
 - Services: `content` (bundle watcher), `server` (dev mode, writes worlds to `.data/`),
   `client` (Vite), `game` (prod profile, `/data` volume), `e2e` (Playwright profile).
 - **Hosting:** any container host (Fly.io, a VPS with Caddy for TLS). WebSockets need
