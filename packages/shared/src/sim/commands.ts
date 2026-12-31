@@ -10,7 +10,7 @@ export type Formation = 'v' | 'line' | 'column' | 'wedge' | 'loose';
  */
 export type Command =
   // movement & party
-  | { t: 'move'; ids: number[]; x: number; z: number; facing?: number; formation?: Formation }
+  | { t: 'move'; ids: number[]; x: number; z: number; facing?: number; formation?: Formation; queue?: boolean }
   | { t: 'stop'; ids: number[] }
   | { t: 'setAi'; ids: number[]; ai: AiPreset }
   | { t: 'setLeader'; id: number }
@@ -39,6 +39,7 @@ export type Command =
   | { t: 'options'; autoPause: boolean }
   // persistence
   | { t: 'save' }
+  | { t: 'exportParty' }
   // developer / editor (rejected unless the host runs in dev mode)
   | { t: 'dev'; op: DevOp };
 

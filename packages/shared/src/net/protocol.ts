@@ -44,6 +44,7 @@ export interface EntityState {
   mp?: number;
   maxMp?: number;
   abilities?: string[];
+  talents?: string[];
   cooldowns?: Record<string, number>;
   ai?: AiPreset;
   load?: number;
@@ -96,6 +97,8 @@ export type PlayerMsg =
   | { t: 'craft'; station: number; kind: string; recipes: string[] }
   | { t: 'journal'; quests: QuestStatus[]; keywords: string[]; flags: Record<string, number | string | boolean> }
   | { t: 'save'; data: string }
+  /** A portable character file of the player's party (DESIGN.md §17). */
+  | { t: 'partyFile'; data: string }
   | { t: 'export'; region: string; data: string }
   | { t: 'opened'; container: number };
 

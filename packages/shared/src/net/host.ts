@@ -3,7 +3,7 @@ import type { Entity } from '../ecs';
 import { applyCommand } from '../sim/apply';
 import type { Command } from '../sim/commands';
 import { rootOf } from '../sim/items';
-import { loadSave, restoreParty, serializeSave, storeParty, type SaveGame } from '../sim/save';
+import { importParty, loadSave, restoreParty, serializeSave, storeParty, type SaveGame } from '../sim/save';
 import type { ScriptRegistry } from '../sim/script';
 import { DT, Simulation, TICK_RATE } from '../sim/simulation';
 import { spawnParty } from '../sim/spawn';
@@ -22,6 +22,8 @@ export interface HostOptions {
   dev?: boolean;
   world?: string;
   save?: Record<string, unknown>;
+  /** A character file (exportParty) the first player to join starts with instead of the default party. */
+  party?: unknown;
   /** Map a client token to a stable player id (server: HMAC-signed; worker: fixed). */
   auth?: (token: string | undefined, name: string) => { playerId: string; token: string } | null;
   /** Keep parties of players who leave (server worlds) instead of deleting them. */
@@ -167,7 +169,9 @@ export class GameHost {
     const locale = typeof msg.locale === 'string' && this.sim.db.bundle.locale[msg.locale] ? msg.locale : 'en';
     this.sim.ensurePlayer(auth.playerId, name, locale);
     if (!restoreParty(this.sim, auth.playerId) && this.sim.partyOf(auth.playerId).length === 0) {
-      spawnParty(this.sim, auth.playerId, this.playerCount - 1);
+      const imported = this.opts.party !== undefined && importParty(this.sim, auth.playerId, this.opts.party);
+      if (this.opts.party !== undefined) delete this.opts.party;
+      if (!imported) spawnParty(this.sim, auth.playerId, this.playerCount - 1);
     }
     const regionHashes: Record<string, string> = {};
     for (const [id, r] of this.sim.regions) regionHashes[id] = r.hash;

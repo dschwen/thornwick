@@ -182,6 +182,13 @@ export function Inventory() {
               ))}
             </tbody>
           </table>
+          {!!s.talents?.length && (
+            <ul class="talents">
+              {s.talents.map((id) => (
+                <li title={t(`talent.${id}.desc`)}>★ {t(`talent.${id}`)}</li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </div>

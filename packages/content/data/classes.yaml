@@ -5,6 +5,7 @@
   growth: [might, vigor, finesse]
   defaultAi: aggressive
   abilities: [{ level: 1, ability: power_strike }, { level: 3, ability: cleave }, { level: 5, ability: rally }]
+  talents: [{ level: 2, talent: shield_wall }, { level: 4, talent: veteran }]
 - id: ranger
   hpPerLevel: 8
   mpPerLevel: 0
@@ -12,6 +13,7 @@
   growth: [finesse, vigor, might]
   defaultAi: ranged
   abilities: [{ level: 1, ability: aimed_shot }, { level: 3, ability: volley }]
+  talents: [{ level: 2, talent: keen_eye }, { level: 4, talent: wayfinder }]
 - id: priest
   hpPerLevel: 7
   mpPerLevel: 6
@@ -19,6 +21,7 @@
   growth: [spirit, vigor, presence]
   defaultAi: healer
   abilities: [{ level: 1, ability: heal }, { level: 2, ability: bless }, { level: 3, ability: smite }]
+  talents: [{ level: 2, talent: devout }, { level: 4, talent: steadfast }]
 - id: mage
   hpPerLevel: 5
   mpPerLevel: 8
@@ -26,3 +29,4 @@
   growth: [intellect, spirit, finesse]
   defaultAi: defend
   abilities: [{ level: 1, ability: firebolt }, { level: 2, ability: frost_ward }, { level: 3, ability: flame_burst }]
+  talents: [{ level: 2, talent: arcane_focus }, { level: 4, talent: scholar }]

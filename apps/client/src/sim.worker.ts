@@ -10,9 +10,12 @@ const post = (m: FromWorker): void => postMessage(m);
 const link: ClientLink = { send: (msg) => post({ t: 'server', msg }) };
 let host: GameHost | null = null;
 
-function startReplay(log: LogEntry[], ticks: number, seed: number, dev: boolean, speed: number, save?: string): void {
+/** The character file this game started with: part of its replay. */
+let party: string | undefined;
+
+function startReplay(log: LogEntry[], ticks: number, seed: number, dev: boolean, speed: number, save?: string, partyFile?: string): void {
   const { db, scripts } = createContent();
-  host = new GameHost({ seed, db, scripts, dev, save: save ? (JSON.parse(save) as Record<string, unknown>) : undefined, auth: () => ({ playerId: 'local', token: 'local' }) });
+  host = new GameHost({ seed, db, scripts, dev, save: save ? (JSON.parse(save) as Record<string, unknown>) : undefined, party: partyFile ? (JSON.parse(partyFile) as unknown) : undefined, auth: () => ({ playerId: 'local', token: 'local' }) });
   host.recording = false;
   const sink: ClientLink = { send: () => {} };
   let first: string | null = null;
@@ -54,7 +57,7 @@ onmessage = (ev: MessageEvent<ToWorker>) => {
   const d = ev.data;
   try {
     if (d.t === 'init') {
-      if (d.mode === 'replay') return startReplay(d.log, d.ticks, d.seed, d.dev, d.speed, d.save);
+      if (d.mode === 'replay') return startReplay(d.log, d.ticks, d.seed, d.dev, d.speed, d.save, d.party);
       const { db, scripts } = createContent();
       host = new GameHost({
         seed: d.seed,
@@ -62,12 +65,14 @@ onmessage = (ev: MessageEvent<ToWorker>) => {
         scripts,
         dev: d.dev,
         save: d.save ? (JSON.parse(d.save) as Record<string, unknown>) : undefined,
+        party: d.party ? (JSON.parse(d.party) as unknown) : undefined,
         auth: () => ({ playerId: 'local', token: 'local' }),
       });
+      party = d.party;
       host.connect('local', link);
       host.start();
     } else if (d.t === 'client') host?.receive('local', d.msg);
-    else if (d.t === 'getLog' && host) post({ t: 'log', log: host.log, ticks: host.netTick });
+    else if (d.t === 'getLog' && host) post({ t: 'log', log: host.log, ticks: host.netTick, party });
   } catch (err) {
     post({ t: 'error', message: (err as Error).message });
   }

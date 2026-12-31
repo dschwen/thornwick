@@ -39,6 +39,20 @@
 "Rocks and bones, north-east. Brannoc ran from there yesterday screaming about his hammer."
 -> END
 
+=== topic_come ===
+{
+- quest("q_wolves") != 100 or not flag("w_tam"):
+    "Come where? There's wolves, and there's wheat, and there's me."
+- else:
+    He looks past you at the rim, where the sky drops away. "You're going after the one I saw on the barrow hill. I've a rake and a strong back, and nobody's ever asked me off this rock before." He sets the rake against the fence.
+    { recruit("warrior"):
+        "Lead on."
+    - else:
+        "Looks like you've no room for a farmer. Ask me again if that changes."
+    }
+}
+-> END
+
 === topic_bye ===
 "Mind the furrows."
 -> END
@@ -51,6 +65,9 @@
 { flag("crystal_oljaer_seen") or flag("w_tam"):
     "Now you ask it — aye. A week back I was up before dawn with a ewe lambing, and I saw someone come down off the barrow hill. Small, hooded, quick on their feet. There was a light in their hands, violet, like a coal that's the wrong colour. Then the lights over the barrow started, every night since."
     ~ setFlag("w_tam", true)
+    { quest("q_wolves") == 100:
+        "If you're going after them, I'd [[come]]. Somebody ought to."
+    }
 - else:
     "Strangers? Only you lot."
 }

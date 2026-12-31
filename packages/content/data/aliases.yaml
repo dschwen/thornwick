@@ -1,0 +1,6 @@
+# Renamed content ids (DESIGN.md §17): saves from before a rename load with the new id.
+regions:
+  valley: oljaer
+items: {}
+creatures: {}
+quests: {}

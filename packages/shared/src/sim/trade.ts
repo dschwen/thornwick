@@ -2,12 +2,23 @@ import type { Entity } from '../ecs';
 import { canFit, defOf, giveItem, goldOf, playerCanReach, rootOf, takeItems, countItems } from './items';
 import type { Simulation } from './simulation';
 
+/** Key in a shop's stock record holding the game day it last restocked. */
+const RESTOCK_KEY = '~day';
+
+/**
+ * A shop's current stock (DESIGN.md §11.7). Every new game day the merchant restocks
+ * each line back up to its listed quantity; whatever the party sold them stays.
+ */
 function stockOf(sim: Simulation, shopId: string): Record<string, number> {
+  const day = Math.floor(sim.minutes / (24 * 60));
   let s = sim.shopStock[shopId];
   if (!s) {
-    s = {};
+    s = { [RESTOCK_KEY]: day };
     for (const it of sim.db.shops.get(shopId)?.stock ?? []) s[it.item] = it.qty;
     sim.shopStock[shopId] = s;
+  } else if ((s[RESTOCK_KEY] ?? -1) < day) {
+    for (const it of sim.db.shops.get(shopId)?.stock ?? []) s[it.item] = Math.max(s[it.item] ?? 0, it.qty);
+    s[RESTOCK_KEY] = day;
   }
   return s;
 }
@@ -38,7 +49,7 @@ export function openShop(sim: Simulation, player: string, merchant: Entity, shop
     merchant,
     open,
     sellMul: def.sellMul,
-    stock: Object.entries(stock).map(([item, qty]) => ({ item, qty, price: priceOf(sim, shopId, item, true) })),
+    stock: Object.entries(stock).filter(([item]) => item !== RESTOCK_KEY).map(([item, qty]) => ({ item, qty, price: priceOf(sim, shopId, item, true) })),
   });
   if (!open) sim.message(player, 'msg.shop_closed');
 }

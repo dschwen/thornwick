@@ -50,8 +50,9 @@ async function begin(make: (e: Engine) => Game | Promise<Game>): Promise<void> {
   }
 }
 
-export function newGame(name: string): Promise<void> {
-  return begin((e) => new Game(e, workerTransport({ t: 'init', mode: 'new', dev: DEV, seed: SEED }), { name, saveName: name }));
+/** A new single-player game; `party` is a character file to start with (DESIGN.md §17). */
+export function newGame(name: string, party?: string): Promise<void> {
+  return begin((e) => new Game(e, workerTransport({ t: 'init', mode: 'new', dev: DEV, seed: SEED, ...(party ? { party } : {}) }), { name, saveName: name }));
 }
 
 export async function loadGame(id: string, name: string): Promise<void> {
@@ -91,9 +92,9 @@ export async function openToCoop(worldName: string, playerName: string): Promise
 }
 
 export function playReplay(text: string): Promise<void> {
-  const r = JSON.parse(text) as { seed: number; ticks: number; log: LogEntry[] };
+  const r = JSON.parse(text) as { seed: number; ticks: number; log: LogEntry[]; party?: string };
   return begin((e) => {
-    const g = new Game(e, workerTransport({ t: 'init', mode: 'replay', log: r.log, ticks: r.ticks, dev: false, seed: r.seed, speed: ui.replaySpeed.value }), { name: 'Replay' });
+    const g = new Game(e, workerTransport({ t: 'init', mode: 'replay', log: r.log, ticks: r.ticks, dev: false, seed: r.seed, speed: ui.replaySpeed.value, ...(r.party ? { party: r.party } : {}) }), { name: 'Replay' });
     log(t('ui.replay'), 'system');
     return g;
   });

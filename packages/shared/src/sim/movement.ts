@@ -8,9 +8,15 @@ import type { Simulation } from './simulation';
 import { doorAtCell, setDoorNav } from './spawn';
 
 /** Queue a path request; it is computed within the per-tick A* budget. */
-export function requestMove(sim: Simulation, e: Entity, goal: Vec2, speedCap?: number): void {
+export function requestMove(sim: Simulation, e: Entity, goal: Vec2, speedCap?: number, queue = false): void {
   const m = sim.world.get(e, 'mover');
   if (!m) return;
+  const busy = m.index < m.path.length || m.pending !== null;
+  if (queue && busy) {
+    if ((m.queue ??= []).length < 16) m.queue.push({ x: goal.x, z: goal.z, ...(speedCap !== undefined ? { cap: speedCap } : {}) });
+    return;
+  }
+  if (!queue) delete m.queue;
   if (m.pending === null) sim.pathQueue.push(e);
   m.pending = { x: goal.x, z: goal.z };
   if (speedCap !== undefined) m.speedCap = speedCap;
@@ -24,6 +30,7 @@ export function stopMoving(sim: Simulation, e: Entity): void {
   m.path = [];
   m.index = 0;
   m.pending = null;
+  delete m.queue;
   if (wasMoving) sim.markDirty(e);
 }
 
@@ -104,6 +111,14 @@ export function movementSystem(sim: Simulation, dt: number, active: Set<string>)
     if (m.index >= m.path.length) {
       m.path = [];
       m.index = 0;
+      // Arrived: walk on to the next queued waypoint, if any.
+      const next = m.queue?.shift();
+      if (next) {
+        if (!m.queue!.length) delete m.queue;
+        const rest = m.queue;
+        requestMove(sim, e, next, next.cap, true);
+        m.queue = rest;
+      }
     }
     sim.markDirty(e);
   }
@@ -187,7 +202,7 @@ export function formationSlot(f: Formation, i: number): [number, number] {
 }
 
 /** Move several actors to a target in formation. `facing` overrides travel direction (right-drag). */
-export function moveGroup(sim: Simulation, ids: Entity[], target: Vec2, formation: Formation, facing?: number): void {
+export function moveGroup(sim: Simulation, ids: Entity[], target: Vec2, formation: Formation, facing?: number, queue = false): void {
   if (!ids.length) return;
   const region = sim.world.get(ids[0]!, 'transform')!.region;
   let cx = 0;
@@ -227,6 +242,6 @@ export function moveGroup(sim: Simulation, ids: Entity[], target: Vec2, formatio
     const px = target.x + rx * side - fx * back;
     const pz = target.z + rz * side - fz * back;
     const slot = (nav.walkable(px, pz) ? { x: px, z: pz } : null) ?? nav.nearestWalkable(px, pz) ?? nav.nearestWalkable(target.x, target.z);
-    if (slot) requestMove(sim, id, slot, Number.isFinite(cap) && cap > 0 ? cap : undefined);
+    if (slot) requestMove(sim, id, slot, Number.isFinite(cap) && cap > 0 ? cap : undefined, queue);
   });
 }

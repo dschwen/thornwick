@@ -147,6 +147,15 @@ export class Game {
       case 'opened':
         if (!ui.openContainers.value.includes(m.container)) ui.openContainers.value = [...ui.openContainers.value, m.container];
         return;
+      case 'partyFile': {
+        const names = this.cw.party().map((p) => p.s.name ?? '').filter(Boolean);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([m.data], { type: 'application/json' }));
+        a.download = `party-${(names[0] ?? 'party').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        return;
+      }
       case 'save':
         if (this.saveWaiter) {
           this.saveWaiter(m.data);
@@ -540,10 +549,10 @@ export class Game {
     return (party.sort((a, b) => (b.s.skills?.lockpicking ?? 0) - (a.s.skills?.lockpicking ?? 0))[0] ?? party[0])!.id;
   }
 
-  moveSelection(x: number, z: number, facing?: number): void {
+  moveSelection(x: number, z: number, facing?: number, queue = false): void {
     const ids = this.selectedAlive();
     if (!ids.length) return;
-    this.send({ t: 'move', ids, x, z, facing, formation: this.controller.formation });
+    this.send({ t: 'move', ids, x, z, facing, formation: this.controller.formation, ...(queue ? { queue: true } : {}) });
     this.fx.marker(x, z);
     // Path preview from the leader (client-side A* on the same nav grid).
     const lead = this.cw.get(ids[0]!);
@@ -857,8 +866,8 @@ export class Game {
   /** Replay viewer: the command log of this local session. */
   async exportLog(): Promise<string | null> {
     if (!this.transport.requestLog) return null;
-    const { log: entries, ticks } = await this.transport.requestLog();
-    return JSON.stringify({ v: 1, seed: this.seed, ticks, log: entries });
+    const { log: entries, ticks, party } = await this.transport.requestLog();
+    return JSON.stringify({ v: 1, seed: this.seed, ticks, log: entries, ...(party ? { party } : {}) });
   }
 
   /** Patch for UI components that read a single entity. */

@@ -1,3 +1,4 @@
+import { recruit } from './spawn';
 import { Story } from 'inkjs';
 import { sail } from './voyage';
 import type { Entity } from '../ecs';
@@ -41,6 +42,7 @@ export const INK_EXTERNALS = [
   'script(id)',
   'kills(creature)',
   'sail(route)',
+  'recruit(cls)',
 ] as const;
 
 const KEYWORD = /\[\[([a-z_]+)\]\]/g;
@@ -92,6 +94,13 @@ function bindExternals(sim: Simulation, s: DialogueSession): void {
     return r === 'sailed';
   });
   bind('kills', (creature: string) => sim.kills[String(creature)] ?? 0);
+  // The speaker joins the party (DESIGN.md §11.1); false when it is already full.
+  bind('recruit', (cls: string) => {
+    const r = recruit(sim, player, s.npc, String(cls));
+    if (r === 'joined') sim.message(player, 'msg.joined', { creature: sim.world.get(s.npc, 'actor')!.def });
+    else if (r === 'full') sim.message(player, 'msg.party_full');
+    return r === 'joined';
+  });
 }
 
 function collect(sim: Simulation, s: DialogueSession): string[] {

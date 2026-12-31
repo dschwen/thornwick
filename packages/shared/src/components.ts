@@ -48,6 +48,8 @@ export interface Stats {
   /** Defense before armour and effects. */
   defense: number;
   abilities: string[];
+  /** Permanent class perks (DESIGN.md §11.3); absent in saves from before talents. */
+  talents?: string[];
   /** ability id → sim time when ready again. */
   cooldowns: Record<string, number>;
   natural: { damage: string; speed: number; range: number } | null;
@@ -65,6 +67,8 @@ export interface Mover {
   pending: Vec2 | null;
   /** Group moves: speed limit (m/s) so the party keeps formation at the slowest pace. */
   speedCap?: number;
+  /** Queued waypoints (Shift-click), walked in order after the current move (DESIGN.md §11.2). */
+  queue?: { x: number; z: number; cap?: number }[];
 }
 
 export interface ScheduleEntry {

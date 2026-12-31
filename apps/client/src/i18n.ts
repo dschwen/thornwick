@@ -36,6 +36,7 @@ export function tl(text: LocText): string {
     else if (k === 'recipe') p[k] = t(`recipe.${v}`);
     else if (k === 'skill') p[k] = t(`skill.${v}`);
     else if (k === 'creature') p[k] = t(`creature.${v}`);
+    else if (k === 'talent') p[k] = t(`talent.${v}`);
     else p[k] = v;
   }
   return t(text.key, p);

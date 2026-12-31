@@ -3,7 +3,7 @@ import type {
   ClassDef,
   ContentBundle,
   CreatureDef,
-  EffectDef,
+  EffectDef, TalentDef,
   FactionDef,
   ItemDef,
   LootTableDef,
@@ -21,6 +21,7 @@ const index = <T extends { id: string }>(list: T[]): Map<string, T> => new Map(l
 export class ContentDB {
   readonly items: Map<string, ItemDef>;
   readonly effects: Map<string, EffectDef>;
+  readonly talents: Map<string, TalentDef>;
   readonly abilities: Map<string, AbilityDef>;
   readonly classes: Map<string, ClassDef>;
   readonly creatures: Map<string, CreatureDef>;
@@ -37,6 +38,7 @@ export class ContentDB {
   constructor(readonly bundle: ContentBundle) {
     this.items = index(bundle.items);
     this.effects = index(bundle.effects);
+    this.talents = index(bundle.talents);
     this.abilities = index(bundle.abilities);
     this.classes = index(bundle.classes);
     this.creatures = index(bundle.creatures);

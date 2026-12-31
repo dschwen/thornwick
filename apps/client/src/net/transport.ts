@@ -7,17 +7,17 @@ export interface Transport {
   onClose(cb: (reason: string) => void): void;
   close(): void;
   /** Local only: fetch the command log of this session for the replay viewer. */
-  requestLog?(): Promise<{ log: LogEntry[]; ticks: number }>;
+  requestLog?(): Promise<{ log: LogEntry[]; ticks: number; party?: string }>;
   /** Replay only: playback speed multiplier. */
   setSpeed?(speed: number): void;
 }
 
 export type WorkerInit =
-  | { t: 'init'; mode: 'new' | 'load'; save?: string; dev: boolean; seed: number }
-  | { t: 'init'; mode: 'replay'; log: LogEntry[]; ticks: number; dev: boolean; seed: number; speed: number; save?: string };
+  | { t: 'init'; mode: 'new' | 'load'; save?: string; dev: boolean; seed: number; party?: string }
+  | { t: 'init'; mode: 'replay'; log: LogEntry[]; ticks: number; dev: boolean; seed: number; speed: number; save?: string; party?: string };
 
 export type ToWorker = WorkerInit | { t: 'client'; msg: ClientMsg } | { t: 'getLog' } | { t: 'replaySpeed'; speed: number };
-export type FromWorker = { t: 'server'; msg: ServerMsg } | { t: 'log'; log: LogEntry[]; ticks: number } | { t: 'error'; message: string };
+export type FromWorker = { t: 'server'; msg: ServerMsg } | { t: 'log'; log: LogEntry[]; ticks: number; party?: string } | { t: 'error'; message: string };
 
 /** Single-player: the authoritative host runs in a Web Worker (DESIGN.md §6.1). */
 export function workerTransport(init: WorkerInit): Transport {

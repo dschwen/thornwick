@@ -7,7 +7,7 @@ import { bakeProxies, ContentBundle, CosmosDef, Hasher, INK_EXTERNALS, RegionDef
 
 export const CONTENT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const DATA_FILES = ['items', 'effects', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions', 'routes'] as const;
+const DATA_FILES = ['items', 'effects', 'talents', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions', 'routes'] as const;
 
 function readYaml(file: string): unknown {
   return parse(readFileSync(file, 'utf8'));
@@ -162,7 +162,8 @@ export function buildBundle(root = CONTENT_ROOT): Bundle {
   } catch (err) {
     throw new Error(`Shard proxies: ${(err as Error).message}`);
   }
-  const draft = { version: 1, hash: '', ...data, regions, manifests, cosmos, proxies, dialogue, topics, locale, startRegion: 'oljaer' };
+  const aliases = readYaml(join(root, 'data', 'aliases.yaml'));
+  const draft = { version: 1, hash: '', ...data, regions, manifests, cosmos, proxies, aliases, dialogue, topics, locale, startRegion: 'oljaer' };
   const parsed = ContentBundle.safeParse(draft);
   if (!parsed.success) {
     const lines = parsed.error.issues.slice(0, 30).map((i) => `  ${i.path.join('.')}: ${i.message}`);

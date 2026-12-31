@@ -38,6 +38,20 @@ export function Menu() {
     const f = (e.target as HTMLInputElement).files?.[0];
     if (f) void f.text().then(playReplay);
   };
+  const partyFile = (e: Event): void => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (!f) return;
+    void f.text().then((text) => {
+      try {
+        if ((JSON.parse(text) as { kind?: string }).kind !== 'thornwick-party') throw new Error();
+      } catch {
+        ui.error.value = t('ui.party_invalid');
+        return;
+      }
+      remember();
+      void newGame(name, text);
+    });
+  };
   const createWorld = async (): Promise<void> => {
     const r = await fetch('/api/worlds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: newWorld }) });
     const d = (await r.json()) as WorldInfo & { error?: string };
@@ -60,6 +74,10 @@ export function Menu() {
             {saves[0] && <button onClick={() => (remember(), void loadGame(saves[0]!.id, saves[0]!.name))}>{t('ui.continue')} <small>{saves[0].name} · {clock(saves[0].minutes)}</small></button>}
             <button onClick={() => setTab('load')}>{t('ui.load_game')}</button>
             <button onClick={() => setTab('online')}>{t('ui.join_online')}</button>
+            <label class="button">
+              {t('ui.import_party')}
+              <input type="file" accept=".json" style="display:none" onChange={partyFile} />
+            </label>
             <label class="button">
               {t('ui.replay')}…
               <input type="file" accept=".json" style="display:none" onChange={replayFile} />

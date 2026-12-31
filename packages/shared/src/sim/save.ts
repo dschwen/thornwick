@@ -103,9 +103,29 @@ function restoreEntity(sim: Simulation, id: Entity, c: Partial<Components>): voi
   if (a) sim.authoredIndex.set(a.id, id);
 }
 
+/**
+ * Content ids renamed since the save (bundle.aliases): regions, item and creature defs,
+ * and quest ids are mapped to their new names before anything is restored.
+ */
+function applyAliases(sim: Simulation, s: SaveGame): void {
+  const a = sim.db.bundle.aliases;
+  const re = (m: Record<string, string>, id: string): string => m[id] ?? id;
+  const fix = (c: Partial<Components>): void => {
+    if (c.transform) c.transform.region = re(a.regions, c.transform.region);
+    if (c.usable?.portal) c.usable.portal.region = re(a.regions, c.usable.portal.region);
+    if (c.item) c.item.def = re(a.items, c.item.def);
+    if (c.actor) c.actor.def = re(a.creatures, c.actor.def);
+  };
+  for (const e of s.entities) fix(e.c);
+  for (const party of Object.values(s.stored ?? {})) for (const e of party) fix(e.c);
+  s.quests = s.quests.map(([id, q]) => [re(a.quests, id), q]);
+  if (s.navOverrides) s.navOverrides = Object.fromEntries(Object.entries(s.navOverrides).map(([r, o]) => [re(a.regions, r), o]));
+}
+
 /** Load a save into a freshly constructed Simulation (same seed & content). */
 export function loadSave(sim: Simulation, raw: Record<string, unknown>): void {
   const s = migrate(raw);
+  applyAliases(sim, s);
   if (s.content !== sim.db.hash) console.warn(`[save] content changed since save (${s.content} → ${sim.db.hash}); loading anyway`);
   sim.time = s.time;
   sim.tick = s.tick;
@@ -179,6 +199,64 @@ export function storeParty(sim: Simulation, playerId: string): void {
 }
 
 /** Re-create a stored party with fresh entity ids. Returns true if there was one. */
+/** Format tag of a portable character file. */
+export const PARTY_FILE = 'thornwick-party';
+
+export interface PartyFile {
+  kind: typeof PARTY_FILE;
+  v: 1;
+  content: string;
+  entities: SavedEntity[];
+}
+
+/**
+ * The player's party with everything it carries, as a portable character file
+ * (DESIGN.md §17). Nothing in the world changes.
+ */
+export function exportParty(sim: Simulation, playerId: string): PartyFile {
+  const all: Entity[] = [];
+  const visit = (e: Entity): void => {
+    all.push(e);
+    for (const c of sim.childrenOf(e)) visit(c);
+  };
+  sim.partyOf(playerId).forEach(visit);
+  return {
+    kind: PARTY_FILE,
+    v: 1,
+    content: sim.db.hash,
+    entities: all.map((e) => {
+      const c = dump(sim, e);
+      delete c.intent;
+      delete c.authored;
+      return { id: e, c };
+    }),
+  };
+}
+
+/**
+ * Bring a character file's party into this world for `playerId`: ownership moves to the
+ * new player, the adventurers arrive at the world's spawn, and anything the file names
+ * that this content doesn't know is left behind. Returns false for a file that isn't one.
+ */
+export function importParty(sim: Simulation, playerId: string, file: unknown): boolean {
+  const f = file as Partial<PartyFile>;
+  if (!f || f.kind !== PARTY_FILE || f.v !== 1 || !Array.isArray(f.entities) || f.entities.length > 400) return false;
+  const known = (c: Partial<Components>): boolean =>
+    (!c.item || sim.db.items.has(c.item.def)) && (!c.actor || sim.db.creatures.has(c.actor.def) || !!c.owner);
+  const entities = f.entities.filter((e) => e && typeof e.id === 'number' && e.c && known(e.c));
+  const leaders = entities.filter((e) => e.c.owner);
+  if (!leaders.length || leaders.length > 6) return false;
+  const region = sim.startRegion;
+  const spawn = sim.db.regions.get(region)!.spawn;
+  leaders.forEach((e, i) => {
+    e.c.owner = { ...e.c.owner!, playerId };
+    if (e.c.transform) e.c.transform = { ...e.c.transform, region, x: spawn.x + (i % 2) * 1.2, z: spawn.z + Math.floor(i / 2) * 1.2 };
+  });
+  for (const e of entities) if (!e.c.owner && e.c.transform) e.c.transform = { ...e.c.transform, region };
+  sim.storedParties[playerId] = clone(entities);
+  return restoreParty(sim, playerId);
+}
+
 export function restoreParty(sim: Simulation, playerId: string): boolean {
   const stored = sim.storedParties[playerId];
   if (!stored?.length) return false;

@@ -8,7 +8,7 @@ import { closeContainer, consumeItem, setIntent } from './interact';
 import { REACH, giveItem, isWithin, moveItem, playerCanReach, reachDistance, rootOf, spawnItem } from './items';
 import { moveGroup, stopMoving } from './movement';
 import { setQuestStage } from './quests';
-import { serializeSave } from './save';
+import { exportParty, serializeSave } from './save';
 import type { Simulation } from './simulation';
 import { blockUsable, spawnCreature } from './spawn';
 import { craft, buy, sell } from './trade';
@@ -37,12 +37,13 @@ export function applyCommand(sim: Simulation, cmd: Command, player: string, opts
     case 'move': {
       const list = ids(cmd.ids);
       if (!list.length || !finite(cmd.x, cmd.z)) return;
+      const queue = cmd.queue === true;
       for (const e of list) {
-        clearIntent(sim, e);
+        if (!queue) clearIntent(sim, e);
         const c = sim.world.get(e, 'combatant');
         if (c) c.manualUntil = sim.time + 3;
       }
-      moveGroup(sim, list, { x: cmd.x, z: cmd.z }, cmd.formation ?? p.formation, finite(cmd.facing) ? cmd.facing : undefined);
+      moveGroup(sim, list, { x: cmd.x, z: cmd.z }, cmd.formation ?? p.formation, finite(cmd.facing) ? cmd.facing : undefined, queue);
       if (cmd.formation && ['v', 'line', 'column', 'wedge', 'loose'].includes(cmd.formation)) p.formation = cmd.formation;
       return;
     }
@@ -154,6 +155,9 @@ export function applyCommand(sim: Simulation, cmd: Command, player: string, opts
     case 'pause':
     case 'tactical':
       return; // handled by the host (votes / slow motion)
+    case 'exportParty':
+      sim.send(player, { t: 'partyFile', data: JSON.stringify(exportParty(sim, player)) });
+      return;
     case 'save':
       if (opts.soloTime) sim.send(player, { t: 'save', data: JSON.stringify(serializeSave(sim)) });
       return;

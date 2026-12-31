@@ -1,5 +1,8 @@
 ui:
   open_coop: Für Koop öffnen
+  export_party: Export party
+  import_party: New game with a party file…
+  party_invalid: That is not a party file.
   coop_opened: "{world} ist offen: Freunde können über das Hauptmenü beitreten."
   tactical_hold: Taktik-Taste halten für Zeitlupe
   help_hint: "H für Hilfe, Esc für Menü und Optionen."
@@ -183,6 +186,8 @@ creature:
   skeleton: Skelett
   hollow_warden: der Hohle Wächter
 msg:
+  joined: "{creature} schließt sich der Gruppe an."
+  party_full: "Die Gruppe ist voll (höchstens sechs)."
   intro: "Du und deine Gefährten erwacht in Oljaer, einem stillen Dorf auf einem kleinen Splitter, der um die Sonne treibt. Es muss einen Weg von diesem Felsen geben. Sprich mit den Leuten über ihre Arbeit und die Neuigkeiten."
   crystal_oljaer: "Hinter der Halle des Wächters ragt ein Kristall aus dem Fels, groß wie ein Kind. Er sollte strahlen; stattdessen kriecht ein mattes Violett durch ihn, und der Stein ist kalt. Jemand hat ihn ausgesogen — und das vor nicht langer Zeit."
   crystal_oljaer_again: Der Herzstein von Oljaer flackert schwach, violett und kalt.

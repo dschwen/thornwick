@@ -52,6 +52,7 @@ export function GameMenu() {
             {t('ui.replay')} ⤓
           </button>
         )}
+        <button onClick={() => g.send({ t: 'exportParty' })}>{t('ui.export_party')} ⤓</button>
         <details>
           <summary>{t('ui.options')}</summary>
           <Options />

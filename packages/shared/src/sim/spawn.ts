@@ -1,6 +1,7 @@
 import type { PartyMemberDef, Placement } from '../content/schema';
 import type { Entity } from '../ecs';
 import { DOOR_CLOSED, DOOR_LOCKED, DOOR_OPEN } from '../world/navgrid';
+import { levelUp } from './combat';
 import { equipmentOf, giveItem, moveItem, spawnItem } from './items';
 import { baseDefense, carryCapacity, maxHpFor, maxMpFor } from '../rules/rules';
 import type { Simulation } from './simulation';
@@ -132,6 +133,58 @@ export function spawnPartyMember(sim: Simulation, def: PartyMemberDef, playerId:
   }
   sim.markDirty(e);
   return e;
+}
+
+/** Party size limit per player (DESIGN.md §11.1). */
+export const MAX_PARTY = 6;
+
+/**
+ * An NPC joins a player's party as a member of `clsId` (DESIGN.md §11.1): they keep their
+ * name, look, attributes and gear, take the party's average level, and leave their
+ * schedule and conversation behind.
+ */
+export function recruit(sim: Simulation, playerId: string, npc: Entity, clsId: string): 'joined' | 'full' | 'invalid' {
+  const actor = sim.world.get(npc, 'actor');
+  const st = sim.world.get(npc, 'stats');
+  const cls = sim.db.classes.get(clsId);
+  if (!actor || !st || !cls || actor.dead || sim.world.has(npc, 'owner')) return 'invalid';
+  const party = sim.partyOf(playerId);
+  if (party.length >= MAX_PARTY) return 'full';
+  const levels = party.map((e) => sim.world.get(e, 'stats')!.level);
+  const level = Math.max(1, Math.round(levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length)));
+  // Party members carry a plain name like the starting four (the creature's English name).
+  actor.name = sim.db.bundle.locale.en?.[`creature.${actor.def}`]?.split(' the ')[0] ?? actor.name;
+  actor.kind = 'pc';
+  actor.faction = 'player';
+  actor.speed = 4.2;
+  actor.activity = 'idle';
+  actor.talkingTo = null;
+  st.cls = clsId;
+  st.level = 1;
+  st.xp = 0;
+  st.natural = null;
+  st.defense = baseDefense(st.attrs);
+  st.abilities = cls.abilities.filter((a) => a.level <= 1).map((a) => a.ability);
+  st.talents = [];
+  st.maxHp = maxHpFor(cls, 1, st.attrs);
+  st.maxMp = maxMpFor(cls, 1, st.attrs);
+  sim.world.add(npc, 'owner', { playerId });
+  sim.world.remove(npc, 'schedule');
+  sim.world.remove(npc, 'talker');
+  sim.world.remove(npc, 'authored');
+  const c = sim.world.get(npc, 'combatant');
+  if (c) {
+    c.ai = cls.defaultAi;
+    c.aggro = 12;
+    c.xp = 0;
+    c.loot = null;
+  }
+  while (st.level < level) levelUp(sim, npc);
+  st.xp = Math.max(...party.map((e) => sim.world.get(e, 'stats')!.xp), 0);
+  st.hp = st.maxHp;
+  st.mp = st.maxMp;
+  sim.markDirty(npc);
+  return 'joined';
 }
 
 /** Spawn a fresh party for a player around the start region's spawn point. */

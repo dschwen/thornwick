@@ -1,0 +1,9 @@
+# Permanent class perks (DESIGN.md §11.3), granted at the levels classes.yaml names.
+- { id: shield_wall, defense: 2 }
+- { id: veteran, hp: 8, attack: 1 }
+- { id: keen_eye, attack: 2 }
+- { id: wayfinder, skills: { survival: 1, lockpicking: 1 } }
+- { id: devout, hp: 4, skills: { lore: 1 } }
+- { id: steadfast, defense: 1, hp: 4 }
+- { id: arcane_focus, damage: 2 }
+- { id: scholar, skills: { lore: 2 } }

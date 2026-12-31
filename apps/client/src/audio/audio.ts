@@ -92,7 +92,8 @@ export class Audio {
     const ctx = this.ctx!;
     if (x === undefined || z === undefined) return this.sfx;
     const p = ctx.createPanner();
-    p.panningModel = 'equalpower';
+    // HRTF (DESIGN.md §16): sounds sit in front of, behind and around the listener.
+    p.panningModel = 'HRTF';
     p.distanceModel = 'inverse';
     p.refDistance = 8;
     p.rolloffFactor = 1.2;

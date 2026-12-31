@@ -38,6 +38,13 @@ export function isHostile(sim: Simulation, a: Entity, b: Entity): boolean {
 
 export function effectMods(sim: Simulation, e: Entity): { attack: number; defense: number; damage: number; speedMul: number } {
   const out = { attack: 0, defense: 0, damage: 0, speedMul: 1 };
+  for (const id of sim.world.get(e, 'stats')?.talents ?? []) {
+    const t = sim.db.talents.get(id);
+    if (!t) continue;
+    out.attack += t.attack;
+    out.defense += t.defense;
+    out.damage += t.damage;
+  }
   for (const fx of sim.world.get(e, 'effects')?.list ?? []) {
     const d = sim.db.effects.get(fx.id);
     if (!d) continue;
@@ -433,8 +440,16 @@ export function levelUp(sim: Simulation, e: Entity): void {
     const attr = cls.growth[(st.level - 2) % cls.growth.length]!;
     st.attrs[attr]++;
     for (const a of cls.abilities) if (a.level === st.level && !st.abilities.includes(a.ability)) st.abilities.push(a.ability);
+    for (const t of cls.talents) {
+      const def = sim.db.talents.get(t.talent);
+      if (t.level !== st.level || !def || st.talents?.includes(t.talent)) continue;
+      (st.talents ??= []).push(t.talent);
+      for (const [k, v] of Object.entries(def.skills)) st.skills[k] = (st.skills[k] ?? 0) + v;
+      const owner = sim.world.get(e, 'owner')?.playerId;
+      if (owner) sim.message(owner, 'msg.talent', { name: sim.world.get(e, 'actor')?.name ?? '', talent: t.talent });
+    }
   }
-  st.maxHp = maxHpFor(cls, st.level, st.attrs);
+  st.maxHp = maxHpFor(cls, st.level, st.attrs) + (st.talents ?? []).reduce((n, id) => n + (sim.db.talents.get(id)?.hp ?? 0), 0);
   st.maxMp = maxMpFor(cls, st.level, st.attrs);
   st.hp = st.maxHp;
   st.mp = st.maxMp;

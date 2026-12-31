@@ -616,6 +616,10 @@ benchmark at first launch.
 ### 11.1 Party & control
 
 - Up to 6 party members per player; one leader (followed when no orders are given).
+  A party starts with four; companions met on the way join through dialogue
+  (`recruit(cls)` in Ink: Tam on Oljaer, Brisk the sellsword on Aumen's dock). A recruit
+  keeps their look, attributes and gear, takes a class and the party's average level,
+  and leaves their schedule behind; a seventh is refused (`MAX_PARTY`).
 - Selection: click, Shift-click, box drag, 1–6 hotkeys, select-all (M1).
 - Per-member **AI script presets** (BG-style): *Passive*, *Defend leader*, *Ranged
   support*, *Healer (heal < 40 %)*, *Aggressive*. Editable as small TS rule lists later.
@@ -625,7 +629,9 @@ benchmark at first launch.
 
 - Built on **rounds** of 6 game seconds, subdivided into an initiative order; actions take
   a number of *segments*. That gives BG's feel: real-time motion, discrete action cadence.
-- Pause (solo) / tactical slow-mo (co-op) at any time; orders are queued per member.
+- Pause (solo) / tactical slow-mo (co-op) at any time; orders are queued per member:
+  Shift-click (or Shift-drag) adds a move after the current one (`mover.queue`, up to 16
+  waypoints), and a plain order replaces the queue.
 - Auto-pause options: enemy sighted, member low HP, spell finished, round end.
 - Deterministic resolution in `rules/` using the sim's seeded RNG; all rolls logged to a
   combat log the UI displays.
@@ -635,6 +641,8 @@ benchmark at first launch.
 A pure, swappable module (`packages/shared/src/rules/`, M5):
 
 - Six attributes, derived stats, skills, levels, classes-as-templates, feats/talents.
+  Talents (`data/talents.yaml`) are permanent perks each class grants at set levels
+  (attack, defense, damage, hit points, skill ranks), shown on the character sheet.
 - `check(actor, skill, difficulty)`, `attack(attacker, defender, weapon)`,
   `applyEffect(target, effect)`; effects are data (duration, stacking, modifiers).
 - **License note:** use an original ruleset or the SRD 5.1 (CC-BY-4.0) with attribution.
@@ -665,7 +673,9 @@ components and scripts.
 
 ### 11.7 Economy, crafting, survival-lite
 
-- Shops with schedules (open hours) and per-merchant stock that restocks over time.
+- Shops with schedules (open hours) and per-merchant stock that restocks over time:
+  each game day every listed line refills to its listed quantity, while goods the party
+  sold the merchant stay on the shelf.
 - Simple crafting from world objects (flour + water at an oven → bread) via recipes on
   usable objects.
 - Food matters lightly (well-fed buff, not starvation micromanagement); configurable per
@@ -862,7 +872,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 ## 16. Audio
 
 - Web Audio graph: master → {music, ambience, sfx, voice} buses with per-bus volume.
-- Spatial `PannerNode` (HRTF) for SFX at world positions; distance culling.
+- Spatial `PannerNode` (`panningModel: 'HRTF'`) for SFX at world positions; distance culling.
 - **Ambience by region × time-of-day × weather** (birds by day, crickets at night, rain).
 - Music: layered stems crossfaded by state (explore / town / tension / combat).
 - Assets: Opus in WebM/Ogg, with AAC fallback for Safari if needed.
@@ -876,10 +886,16 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 - Format: JSON → gzip (CompressionStream) → IndexedDB/OPFS (single-player) or SQLite rows
   per world (server; Postgres when hosted).
 - `saveVersion` + **migration functions** per version bump. Content ID renames are
-  handled via an alias table.
+  handled via an alias table (`data/aliases.yaml`: old → new region, item, creature and
+  quest ids, applied before a save is restored; the original village region `valley` is
+  now `oljaer`).
 - Single-player save/load is just "serialise the worker's sim". In co-op the host world
   persists continuously (autosave every 5 game minutes and on last player leaving), and
-  each player's party can also be exported as a portable character file.
+  each player's party can also be exported as a portable character file. The pause menu's
+  **Export party** downloads the party with its gear and levels (`exportParty`);
+  **New game with a party file…** on the main menu starts a world with that party at the
+  start spawn (`importParty`), dropping anything the content no longer knows. A party
+  file is part of a replay, so replays of such games stay exact.
 
 ## 18. Docker, build & deployment
 
@@ -976,7 +992,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 **Open questions**
 
 1. ~~Target group size for co-op~~ Decided for now: at most **6 players per world, each
-   with a party of up to 4** (24 adventurers), as §2 already set. `MAX_PLAYERS` in the
+   with a party of four that can grow to six** (§11.1). `MAX_PLAYERS` in the
    host turns a seventh player away; players rejoining with their token are always let
    back in. Raise it after measuring the network and tick budgets (§20) at that size.
 2. ~~Ruleset~~ Decided: original *Hearth & Steel* rules (§11.3), so there are no licensing ties.

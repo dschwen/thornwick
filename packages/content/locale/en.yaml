@@ -1,5 +1,8 @@
 ui:
   open_coop: Open to co-op
+  export_party: Export party
+  import_party: New game with a party file…
+  party_invalid: That is not a party file.
   coop_opened: "{world} is open: friends can join it from the main menu."
   tactical_hold: Hold the tactical key for slow motion
   help_hint: "Press H for help, Esc for the menu and options."
@@ -352,6 +355,7 @@ item:
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
+  brisk: Brisk the Sellsword
   hesk: Captain Hesk
   pell: Pell
   ithren: Ithren the Lamplighter
@@ -450,6 +454,8 @@ sign:
 dlg:
   unknown: "\"I don't know anything about that.\""
 bark:
+  brisk:
+    idle1: Quiet sky. I hate a quiet sky.
   hesk:
     work1: Long run today. Long run every day.
   ithren:
@@ -493,7 +499,27 @@ bark:
   wennick:
     idle1: The crows are restless.
     idle2: Hmph.
+talent:
+  shield_wall: Shield Wall
+  shield_wall.desc: +2 defense.
+  veteran: Veteran
+  veteran.desc: +8 hit points, +1 to hit.
+  keen_eye: Keen Eye
+  keen_eye.desc: +2 to hit.
+  wayfinder: Wayfinder
+  wayfinder.desc: +1 survival, +1 lockpicking.
+  devout: Devout
+  devout.desc: +4 hit points, +1 lore.
+  steadfast: Steadfast
+  steadfast.desc: +1 defense, +4 hit points.
+  arcane_focus: Arcane Focus
+  arcane_focus.desc: +2 damage.
+  scholar: Scholar
+  scholar.desc: +2 lore.
 msg:
+  joined: "{creature} joins the party."
+  party_full: "The party is full (six at most)."
+  talent: "{name} gains a talent: {talent}."
   intro: "You and your companions wake in Oljaer, a quiet village on a small shard adrift around the sun. There must be a way off this rock. Talk to the villagers — ask about their job and the local news."
   crystal_oljaer: "Behind the Warden's hall a crystal the size of a child rises from the rock, veined like ice. It should blaze; instead a faint violet glow crawls inside it, and the stone is cold. Scratches ring its base, as if something was fastened there. Someone drained it — and not long ago."
   crystal_oljaer_again: The heart-stone of Oljaer flickers weakly, violet and cold.

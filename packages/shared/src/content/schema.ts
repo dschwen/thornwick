@@ -66,6 +66,17 @@ export const EffectDef = z.object({
 });
 export type EffectDef = z.infer<typeof EffectDef>;
 
+/** A permanent class perk granted at a level (DESIGN.md §11.3). */
+export const TalentDef = z.object({
+  id,
+  attack: z.number().default(0),
+  defense: z.number().default(0),
+  damage: z.number().default(0),
+  hp: z.number().int().default(0),
+  skills: z.record(z.string(), z.number().int()).default({}),
+});
+export type TalentDef = z.infer<typeof TalentDef>;
+
 export const AbilityDef = z.object({
   id,
   kind: z.enum(['martial', 'spell']),
@@ -95,6 +106,7 @@ export const ClassDef = z.object({
   /** Attribute that rises on each level-up. */
   growth: z.array(z.enum(ATTRS)).min(1),
   abilities: z.array(z.object({ level: z.number().int(), ability: id })),
+  talents: z.array(z.object({ level: z.number().int(), talent: id })).default([]),
   defaultAi: z.enum(['passive', 'defend', 'ranged', 'healer', 'aggressive']),
 });
 export type ClassDef = z.infer<typeof ClassDef>;
@@ -390,9 +402,11 @@ export const ContentBundle = z.object({
   hash: z.string(),
   items: z.array(ItemDef),
   effects: z.array(EffectDef),
+  talents: z.array(TalentDef).default([]),
   abilities: z.array(AbilityDef),
   classes: z.array(ClassDef),
-  party: z.array(PartyMemberDef),
+  /** A player's party: one to six members (DESIGN.md §11.1). */
+  party: z.array(PartyMemberDef).min(1).max(6),
   creatures: z.array(CreatureDef),
   loot: z.array(LootTableDef),
   shops: z.array(ShopDef),
@@ -403,6 +417,13 @@ export const ContentBundle = z.object({
   manifests: z.record(z.string(), RegionManifest).default({}),
   cosmos: CosmosDef,
   routes: z.array(RouteDef).default([]),
+  /** Renamed ids: old → new, applied when loading older saves (DESIGN.md §17). */
+  aliases: z.object({
+    regions: z.record(z.string(), z.string()).default({}),
+    items: z.record(z.string(), z.string()).default({}),
+    creatures: z.record(z.string(), z.string()).default({}),
+    quests: z.record(z.string(), z.string()).default({}),
+  }).default({ regions: {}, items: {}, creatures: {}, quests: {} }),
   /** shard id → baked proxy */
   proxies: z.record(z.string(), ShardProxy).default({}),
   /** Compiled Ink stories by id, per locale: dialogue[locale][storyId] = ink JSON string. */

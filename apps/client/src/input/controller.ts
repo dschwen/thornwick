@@ -132,7 +132,7 @@ export class Controller {
       this.game.overlays.hideFormation();
       const start = this.pickAt(d.x, d.y).ground;
       const end = this.pickAt(e.clientX, e.clientY).ground;
-      if (start && end) this.game.moveSelection(start.x, start.z, Math.atan2(end.x - start.x, end.z - start.z));
+      if (start && end) this.game.moveSelection(start.x, start.z, Math.atan2(end.x - start.x, end.z - start.z), d.shift);
       return;
     }
     const hit = this.pickAt(e.clientX, e.clientY);
@@ -146,7 +146,8 @@ export class Controller {
     if (ui.panels.value.has('editor') && ui.editTool.value) return this.editorClick(hit.entity, hit.ground);
     if (ui.targeting.value) return this.resolveTargeting(hit.entity, hit.ground);
     if (hit.entity) return this.defaultAction(hit.entity, d.shift);
-    if (hit.ground) this.game.moveSelection(hit.ground.x, hit.ground.z);
+    // Shift-click queues the move after the current orders (DESIGN.md §11.2).
+    if (hit.ground) this.game.moveSelection(hit.ground.x, hit.ground.z, undefined, d.shift);
   };
 
   /** F1 editor tools: place, select, move, nav paint (all via dev commands). */

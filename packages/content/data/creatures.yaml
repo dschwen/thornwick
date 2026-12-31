@@ -321,6 +321,22 @@
     - { hour: 0, place: dock, activity: work, roam: 3 }
   barks:
     work: [bark.hesk.work1]
+- id: brisk
+  kind: npc
+  model: human
+  color: 0x8a3a2a
+  faction: villager
+  level: 3
+  attrs: { might: 12, finesse: 14, vigor: 12, intellect: 10, spirit: 9, presence: 11 }
+  skills: { ranged: 2, melee: 1, survival: 1 }
+  hp: 20
+  speed: 2.2
+  dialogue: brisk
+  gear:
+    - { item: short_bow, equip: true }
+    - { item: leather_armor, equip: true }
+  barks:
+    idle: [bark.brisk.idle1]
 - id: pell
   kind: npc
   model: human
