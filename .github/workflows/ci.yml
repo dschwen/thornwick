@@ -30,7 +30,7 @@ jobs:
       - name: Smoke-test the production image
         run: |
           docker run -d --name game -p 8787:8080 thornwick:ci
-          for i in $(seq 1 30); do curl -fs localhost:8787/healthz && break; sleep 1; done
+          for _ in $(seq 1 30); do curl -fs localhost:8787/healthz && break; sleep 1; done
           curl -fs localhost:8787/api/worlds | grep -q thornwick
           curl -fs localhost:8787/ | grep -q '<div id="ui">'
           docker logs game
@@ -42,13 +42,15 @@ jobs:
     needs: build
     steps:
       - uses: actions/checkout@v4
+      # Dev containers run as uid 1000; the runner checks out as another uid.
+      - run: chmod -R a+rwX .
       - name: Start dev stack
         run: |
           docker compose build
           docker compose run --rm --no-deps server npm ci --no-audit --no-fund
           docker compose run --rm --no-deps server npm run content
           docker compose up -d
-          for i in $(seq 1 60); do curl -fs localhost:5173/ >/dev/null && curl -fs localhost:8787/healthz && break; sleep 2; done
+          for _ in $(seq 1 60); do curl -fs localhost:5173/ >/dev/null && curl -fs localhost:8787/healthz && break; sleep 2; done
       - name: Run Playwright
         run: docker compose --profile e2e run --rm e2e
       - name: Logs on failure
@@ -68,6 +70,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Dev containers run as uid 1000; the runner checks out as another uid.
+      - run: chmod -R a+rwX .
       - run: python3 -m py_compile tools/blender/*.py
       - name: Images and deps
         run: |
@@ -76,3 +80,8 @@ jobs:
           docker compose run --rm --no-deps server npm ci --no-audit --no-fund
       - name: Region add-on import → edit → export → verify
         run: tools/blender/test_addon.sh
+      - name: Generate assets in Blender and optimize them (meshopt, KTX2, budgets)
+        run: |
+          docker compose --profile tools run --rm blender
+          docker compose run --rm --no-deps server npm run pipeline -- --check
+          docker compose run --rm --no-deps server npx tsx tools/pipeline/inspect.ts apps/client/public/assets/character_human.glb
