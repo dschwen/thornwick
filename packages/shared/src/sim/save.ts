@@ -124,6 +124,24 @@ export function loadSave(sim: Simulation, raw: Record<string, unknown>): void {
   }
   for (const se of s.entities) restoreEntity(sim, se.id, se.c);
   sim.world.nextEntityId = s.nextId;
+  // A region renamed or removed since the save: carry whatever stood there to the start.
+  const start = sim.db.regions.get(sim.startRegion)!.spawn;
+  for (const e of sim.world.query('transform')) {
+    const t = sim.world.get(e, 'transform')!;
+    if (sim.db.regions.has(t.region)) continue;
+    const id = sim.world.get(e, 'authored')?.id;
+    const home = id === undefined ? undefined : [...sim.db.regions.values()].map((r) => ({ r, p: r.placements.find((p) => p.id === id) })).find((h) => h.p);
+    console.warn(`[save] region '${t.region}' no longer exists; moving entity ${e} to ${home?.r.id ?? sim.startRegion}`);
+    if (home?.p) {
+      t.region = home.r.id;
+      t.x = home.p.x;
+      t.z = home.p.z;
+    } else {
+      t.region = sim.startRegion;
+      t.x = start.x + (e % 5) * 0.8;
+      t.z = start.z + (Math.floor(e / 5) % 5) * 0.8;
+    }
+  }
   for (const [region, ov] of Object.entries(s.navOverrides ?? {})) {
     const r = sim.regions.get(region);
     if (!r) continue;

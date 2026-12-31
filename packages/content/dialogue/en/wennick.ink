@@ -20,7 +20,7 @@
     "You have the key. The [[lever]] in the east hall opens the [[warden]]'s gate."
     -> END
 }
-"So Agathe sent you. Good. The barrow is the tomb of the [[warden]], who guarded this shard a thousand years ago. Something has woken him."
+"So Agathe sent you. Good. The barrow is the tomb of the [[warden]], laid there to guard the shard's [[crystal]] when the world broke. Something has woken him."
 Wennick fumbles in his coat and holds out a green-bronze key.
 * [Take the key]
     ~ give("barrow_key", 1)
@@ -51,4 +51,24 @@ Wennick fumbles in his coat and holds out a green-bronze key.
 
 === topic_unknown ===
 Wennick stares into the fire and says nothing.
+-> END
+
+=== topic_crystal ===
+"Every shard has one. A heart-stone, the old wizards called it. When the world broke — the [[splintering]], a hundred years gone — every wizard alive worked a year without sleep to sink a stone into every shard that was left. The stones hold us on our paths round the sun. Big shards, big stones. Ours is small, and hidden — the Warden was laid in the barrow to guard it."
+-> END
+
+=== topic_splintering ===
+"Before my grandmother's time the world was one, and then in one night it wasn't. Nobody agrees why. The wizards caught the pieces, set the [[crystal]]s, and the shards have kept their courses ever since. Until [[lately]]."
+-> END
+
+=== topic_lately ===
+"The crows notice what folk don't. Three little rocks out past the pier struck each other last winter — you can see the rubble glitter at dusk. Shards don't wander. Not unless something is wrong with their [[crystal]]s."
+-> END
+
+=== topic_stranger ===
+{ flag("crystal_oljaer_seen"):
+    "Dimmed, you say? Then the lights over the barrow were never the Warden. The Warden woke because someone came for what he guards. Find out who came. Tam keeps the latest hours in the village; ask him. And whoever it was left this shard somehow — there's only one way off."
+- else:
+    "Strangers come on the ferry and go on the ferry. That's all Oljaer knows of strangers."
+}
 -> END

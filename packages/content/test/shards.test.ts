@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRegion, ContentDB, eccentricAnomaly, goldOf, MIN_PER_DAY, type GameHost, type ServerMsg, type V3 } from '@world/shared';
+import { buildRegion, ContentDB, eccentricAnomaly, goldOf, MIN_PER_DAY, serializeSave, type GameHost, type ServerMsg, type V3 } from '@world/shared';
 import { buildBundle } from '../src/build';
 import { authored, join, makeHost, run, until, type TestClient } from './helpers';
 
@@ -79,13 +79,14 @@ describe('cosmos (DESIGN.md §8.5)', () => {
     expect(day('aumen')).toBeCloseTo(21, 0);
   });
 
-  it('never lets two shards touch within a year', () => {
+  it('never lets two shards touch within a year (the rubble of the last collision aside)', () => {
     const ids = [...cosmos.shards.keys()];
+    const debris = (id: string): boolean => cosmos.shards.get(id)!.kind === 'debris';
     const radius = (id: string): number => bundle.proxies[id]!.radius * 1.15;
     let worst = Infinity;
     for (let t = 0; t < 365 * MIN_PER_DAY; t += 120) {
       const pos = ids.map((id) => cosmos.position(id, t));
-      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) worst = Math.min(worst, dist(pos[i]!, pos[j]!) - radius(ids[i]!) - radius(ids[j]!));
+      for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (!(debris(ids[i]!) && debris(ids[j]!))) worst = Math.min(worst, dist(pos[i]!, pos[j]!) - radius(ids[i]!) - radius(ids[j]!));
     }
     expect(worst).toBeGreaterThan(40);
   });
@@ -180,5 +181,66 @@ describe('skyship ferries', () => {
     // Aumen keeps its own clock: its people follow Aumen's hours.
     expect(sim.hourIn('aumen')).toBe(Math.floor(cosmos.localTime('aumen', sim.minutes).hour));
     expect(sim.hourIn('aumen')).not.toBe(sim.hourIn('oljaer'));
+  });
+
+  it('follows the thief of light from Oljaer’s crystal to Aumen’s ledger', () => {
+    const host = makeHost();
+    const c = join(host, 'c1');
+    const sim = host.sim;
+    const party = sim.partyOf(c.playerId);
+    const quest = (): number => sim.quests.get('q_shadow')?.stage ?? 0;
+    const go = (id: string): number => {
+      const e = authored(sim, id);
+      const p = sim.posOf(e)!;
+      dev(c, { op: 'teleport', region: p.region, x: p.x + 1.4, z: p.z + 1.4 });
+      run(host, 0.2);
+      return e;
+    };
+    const talk = (id: string, ...words: string[]): void => {
+      const npc = go(id);
+      c.cmd({ t: 'talk', id: party[0]!, target: npc });
+      expect(until(host, () => !!sim.player(c.playerId)!.dialogue, 20), id).toBe(true);
+      run(host, 0.1);
+      for (const w of words) say(host, c, w);
+      say(host, c, 'bye');
+      run(host, 0.3);
+    };
+    const examine = (id: string): void => {
+      const e = go(id);
+      c.cmd({ t: 'use', id: party[0]!, target: e });
+      expect(until(host, () => sim.flags[`crystal_${id.split('_')[0]}_seen`] === true, 30), id).toBe(true);
+    };
+    // Oljaer: the drained heart-stone in the barrow, then the witnesses.
+    examine('oljaer_crystal');
+    expect(quest()).toBe(20);
+    talk('npc_tam', 'stranger');
+    expect(sim.flags.w_tam).toBe(true);
+    talk('maelis', 'stranger');
+    run(host, 1);
+    expect(quest()).toBe(30);
+    // Aumen: the dark monument, the guard, and Odric's ledger.
+    dev(c, { op: 'give', item: 'gold', qty: 200 });
+    talk('maelis', 'sail');
+    expect(sim.posOf(party[0]!)!.region).toBe('aumen');
+    examine('aumen_crystal');
+    run(host, 1);
+    expect(quest()).toBe(40);
+    talk('monument_guard', 'monument', 'stranger');
+    talk('odric', 'stranger');
+    run(host, 1);
+    expect(quest()).toBe(50);
+    expect(sim.player(c.playerId)!.keywords.has('far_lantern')).toBe(true);
+  });
+
+  it('loads a save from before a region was renamed, putting everyone back somewhere real', () => {
+    const host = makeHost();
+    const c = join(host, 'c1');
+    run(host, 0.5);
+    const save = serializeSave(host.sim) as unknown as { entities: { c: { transform?: { region: string } } }[] };
+    for (const e of save.entities) if (e.c.transform?.region === 'oljaer') e.c.transform.region = 'valley';
+    const again = makeHost({ save: save as unknown as Record<string, unknown> });
+    const tam = again.sim.posOf(authored(again.sim, 'npc_tam'))!;
+    expect(tam.region).toBe('oljaer');
+    for (const e of again.sim.partyOf(c.playerId)) expect(again.sim.posOf(e)!.region).toBe('oljaer');
   });
 });

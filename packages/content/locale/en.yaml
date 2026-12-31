@@ -339,6 +339,7 @@ item:
 creature:
   edda: Edda the Miller
   maelis: Captain Maelis
+  monument_guard: Monument Guard
   odric: Odric the Dockmaster
   saffa: Saffa the Trader
   aumen_citizen: Citizen of Aumen
@@ -356,6 +357,11 @@ creature:
   skeleton_archer: skeleton archer
   hollow_warden: the Hollow Warden
 quest:
+  q_shadow: The Thief of Light
+  q_shadow.20: Oljaer's crystal lies drained in the barrow — the Warden woke because someone came for it. I should ask the villagers about a stranger.
+  q_shadow.30: A hooded young woman drained the crystal and sailed for Aumen on the Wyrmwind. I must follow her there.
+  q_shadow.40: Aumen's great crystal has gone dark as well — she has been here too. Someone in the city must have seen her.
+  q_shadow.50: She signed Odric's ledger 'S. Vey' and sailed for Far Lantern. She buys remedies for the wasting sickness and pays in raw crystal. Who is she trying to save? No ferry I can take flies to Far Lantern — yet.
   q_passage: A Way Off Oljaer
   q_passage.10: Captain Maelis flies a skyship from the sky-pier on Oljaer's southern edge. I should ask her about passage.
   q_passage.20: Passage to Aumen costs 150 crowns for the party. I need to earn the fare.
@@ -450,6 +456,10 @@ bark:
     idle2: Hmph.
 msg:
   intro: "You and your companions wake in Oljaer, a quiet village on a small shard adrift around the sun. There must be a way off this rock. Talk to the villagers — ask about their job and the local news."
+  crystal_oljaer: "Behind the Warden's hall a crystal the size of a child rises from the rock, veined like ice. It should blaze; instead a faint violet glow crawls inside it, and the stone is cold. Scratches ring its base, as if something was fastened there. Someone drained it — and not long ago."
+  crystal_oljaer_again: The heart-stone of Oljaer flickers weakly, violet and cold.
+  crystal_aumen: "The monument of Aumen: a pillar of crystal four times a man's height on a ring of carved stone. Its heart is dark. On the plinth, small handprints are seared into the stone, and the air still tastes of lightning. She was here."
+  crystal_aumen_again: The great crystal of Aumen stands dark over the plaza.
   voyage: "The Wyrmwind's wings beat, and the shard falls away beneath you. {hours} hours across the drift."
   sail_no_fare: You cannot pay the fare.
   sail_not_here: Your party must be at the docks to sail.

@@ -292,3 +292,18 @@
     - { hour: 0, place: plaza, activity: work, roam: 30 }
   barks:
     work: [bark.aumen.guard1]
+- id: monument_guard
+  kind: npc
+  model: human
+  color: 0x3a4a8a
+  faction: villager
+  level: 5
+  attrs: { might: 15, finesse: 12, vigor: 14, intellect: 10, spirit: 10, presence: 11 }
+  hp: 34
+  speed: 2.3
+  dialogue: guard
+  gear: [{ item: long_sword, equip: true }, { item: chainmail, equip: true }]
+  schedule:
+    - { hour: 0, place: plaza, activity: work, roam: 4 }
+  barks:
+    work: [bark.aumen.guard1]

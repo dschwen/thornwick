@@ -27,3 +27,12 @@
 === topic_bye ===
 "Come back richer!"
 -> END
+
+=== topic_stranger ===
+{ flag("crystal_aumen_seen") or flag("w_guard"):
+    "Oh, I remember her. She bought every root of moonwort I had, and heartsease, and a vial of grave-salt — remedies for the wasting sickness, every one. Paid in raw crystal, still warm to the touch. I didn't ask; I'm a trader, not a magister. Whoever she's buying for, they're very sick."
+    ~ setFlag("w_saffa", true)
+- else:
+    "I see a thousand faces a day, friend. Be specific."
+}
+-> END

@@ -56,7 +56,7 @@
 -> END
 
 === topic_shards ===
-"Once it was all one world, the old songs say. Then it broke, and the pieces kept falling round the [[sun]] together. Oljaer's one of the small ones. Some are no bigger than a cottage; some have never had a soul on them."
+"Once it was all one world, the old songs say. Then it broke, and the pieces kept falling round the [[sun]] together. Oljaer's one of the small ones. Some are no bigger than a cottage; some have never had a soul on them. Lately a few of the little ones have strayed — there were [[collisions]]."
 -> END
 
 === topic_sun ===
@@ -69,4 +69,17 @@
 
 === topic_bye ===
 "Fair winds."
+-> END
+
+=== topic_stranger ===
+{ flag("crystal_oljaer_seen") or flag("w_rook") or flag("w_tam"):
+    "The hooded girl? I carried her to [[aumen]] five days back. Paid double to sail at night. She sat in the stern the whole crossing holding a satchel that hummed like a hive, and she said one thing to me, when we docked: 'Tell no one I came home.' Home, she said. To Aumen."
+    ~ setFlag("trail_oljaer", true)
+- else:
+    "I carry who pays. I don't ask names."
+}
+-> END
+
+=== topic_collisions ===
+"You'll have heard the little rocks struck each other, out in the drift. I flew past the rubble last month. Forty years and I've never seen shards stray. Something's wrong with the stones that hold them."
 -> END

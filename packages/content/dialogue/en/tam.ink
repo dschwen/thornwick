@@ -46,3 +46,12 @@
 === topic_unknown ===
 "Couldn't tell you."
 -> END
+
+=== topic_stranger ===
+{ flag("crystal_oljaer_seen") or flag("w_tam"):
+    "Now you ask it — aye. A week back I was up before dawn with a ewe lambing, and I saw someone come down off the barrow hill. Small, hooded, quick on their feet. There was a light in their hands, violet, like a coal that's the wrong colour. Then the lights over the barrow started, every night since."
+    ~ setFlag("w_tam", true)
+- else:
+    "Strangers? Only you lot."
+}
+-> END

@@ -56,3 +56,11 @@
     - { id: 20, objective: { type: have, item: gold, qty: 150 }, next: 30 }
     - { id: 30 }
     - { id: 100, complete: true, reward: { xp: 150 } }
+- id: q_shadow
+  # The main thread (DESIGN.md §12.5): someone is draining the shards' crystals,
+  # always a step ahead. Each shard: find its crystal, then the witnesses.
+  stages:
+    - { id: 20, objective: { type: flag, flag: trail_oljaer }, next: 30 }
+    - { id: 30, objective: { type: flag, flag: crystal_aumen_seen }, next: 40 }
+    - { id: 40, objective: { type: flag, flag: trail_aumen }, next: 50 }
+    - { id: 50 }

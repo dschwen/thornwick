@@ -307,7 +307,8 @@ export const ShardDef = z.object({
   id,
   /** Visitable region on the shard; scenery-only shards have none. */
   region: z.string().optional(),
-  kind: z.enum(['village', 'city', 'wild', 'barren']),
+  /** debris: rubble from shards that collided (the orbits are failing, DESIGN.md §12.5). */
+  kind: z.enum(['village', 'city', 'wild', 'barren', 'debris']),
   /** Mean radius; taken from the region's island when it has one. */
   radius: z.number().positive().optional(),
   /** Depth of the rocky underside below the surface (default 0.8 × radius). */

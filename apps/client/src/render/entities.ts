@@ -175,6 +175,28 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       anim = ship.group;
       break;
     }
+    case 'crystal_small':
+    case 'crystal_large': {
+      // A shard's heart-stone: a cluster of hexagonal spars. Drained: a faint violet pulse.
+      const big = def === 'crystal_large';
+      const k = big ? 2.6 : 0.8;
+      if (big) {
+        mesh(new THREE.CylinderGeometry(3.4, 3.8, 0.9, 12), 0xb8b0a0, root, 0, 0.45, 0);
+        mesh(new THREE.CylinderGeometry(2.6, 3.0, 0.6, 12), 0x9a9284, root, 0, 1.2, 0);
+      } else mesh(new THREE.DodecahedronGeometry(0.9, 0), 0x5a544c, root, 0, 0.2, 0);
+      const heart = new THREE.Group();
+      heart.position.y = big ? 1.5 : 0.4;
+      const glow = { color: 0x4a4658, emissive: new THREE.Color(0x5a3a8a), emissiveIntensity: 0.4, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.9 };
+      mesh(new THREE.CylinderGeometry(0.45 * k, 0.55 * k, 3.2 * k, 6).translate(0, 1.6 * k, 0), 0x3a3048, heart, 0, 0, 0, glow);
+      mesh(new THREE.ConeGeometry(0.45 * k, 0.9 * k, 6).translate(0, 3.65 * k, 0), 0x3a3048, heart, 0, 0, 0, glow);
+      for (const [x, z, h, tilt] of [[0.55, 0.2, 1.6, 0.35], [-0.5, 0.3, 1.2, -0.4], [0.1, -0.6, 1.9, 0.25]] as const) {
+        const spar = mesh(new THREE.CylinderGeometry(0.2 * k, 0.26 * k, h * k, 6).translate(0, (h * k) / 2, 0), 0x3a3048, heart, x * k, 0, z * k, glow);
+        spar.rotation.set(z * tilt, 0, -x * tilt);
+      }
+      root.add(heart);
+      anim = heart;
+      break;
+    }
     case 'lever': {
       mesh(new THREE.BoxGeometry(0.4, 0.3, 0.3), 0x3a3c40, root, 0, 0.15, 0, { metalness: 0.8 });
       const h = new THREE.Group();
@@ -189,7 +211,7 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), kind === 'station' ? 0x7a6a5a : 0x8a7a6a, root, 0, 0.3, 0);
   }
   mergeStatic(root, anim);
-  if (anim && !(anim as THREE.Mesh).isMesh && def !== 'skyship') mergeStatic(anim);
+  if (anim && !(anim as THREE.Mesh).isMesh && def !== 'skyship' && !def.startsWith('crystal')) mergeStatic(anim);
   return { root, anim };
 }
 
@@ -430,7 +452,15 @@ export class EntityViews {
           else if (s.def === 'barrow_door') v.anim.position.x = v.openT * 1.4;
           else if (s.def === 'millstone') v.anim.rotation.y += dt * 0.6;
           else if (s.def === 'bell') v.anim.rotation.z = Math.sin(performance.now() / 300) * 0.05;
-          else if (s.def === 'skyship') {
+          else if (s.def === 'crystal_small' || s.def === 'crystal_large') {
+            // The drained glow gutters, never steady.
+            const t = performance.now() / 1000;
+            const k = 0.22 + 0.14 * Math.sin(t * 1.3) + 0.08 * Math.sin(t * 7.1 + 2);
+            v.anim.traverse((o) => {
+              const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+              if (m?.emissive) m.emissiveIntensity = k;
+            });
+          } else if (s.def === 'skyship') {
             const t = performance.now() / 1000;
             v.anim.position.y = -0.4 + Math.sin(t * 0.7) * 0.25;
             v.anim.rotation.z = Math.sin(t * 0.5) * 0.02;

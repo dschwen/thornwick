@@ -21,8 +21,8 @@ export function sceneryRegion(s: ShardDef): RegionDef {
     water: -1000,
     island: {
       radius: r,
-      wobble: s.kind === 'barren' ? 0.16 : 0.1,
-      relief: Math.max(2, r * (s.kind === 'barren' ? 0.18 : 0.1)),
+      wobble: s.kind === 'debris' ? 0.3 : s.kind === 'barren' ? 0.16 : 0.1,
+      relief: Math.max(2, r * (s.kind === 'debris' ? 0.5 : s.kind === 'barren' ? 0.18 : 0.1)),
       plateau: s.kind === 'village' ? r * 0.45 : 0,
       trees: s.kind === 'wild' ? 1.2 : s.kind === 'village' ? 0.7 : 0,
       town: s.kind === 'village' ? { seed: s.seed, radius: r * 0.38, lot: 14 } : undefined,

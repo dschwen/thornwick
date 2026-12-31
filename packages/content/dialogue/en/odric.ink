@@ -43,3 +43,16 @@
 === topic_bye ===
 "Mind the edge."
 -> END
+
+=== topic_stranger ===
+{ flag("crystal_aumen_seen") or flag("w_guard") or flag("w_saffa"):
+    "A young woman, hooded, the night the monument went dark? Let me see the ledger." He runs an inky finger down the page. "Here. Off the Wyrmwind from Oljaer, five days ago. And out again four nights back, on the Lantern packet, one passenger, signed 'S. Vey'. Bound for [[far_lantern]]."
+    ~ setFlag("trail_aumen", true)
+- else:
+    "Every soul through these docks is in my ledger. Who are you looking for?"
+}
+-> END
+
+=== topic_far_lantern ===
+"Far Lantern, out on the long orbit — you'll see it some nights, a speck of lights. The Lantern packet runs there when it pleases, and none of my ships do. If you mean to follow her, you'll need another way."
+-> END

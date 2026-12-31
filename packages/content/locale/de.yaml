@@ -182,6 +182,10 @@ creature:
   hollow_warden: der Hohle Wächter
 msg:
   intro: "Du und deine Gefährten erwacht in Oljaer, einem stillen Dorf auf einem kleinen Splitter, der um die Sonne treibt. Es muss einen Weg von diesem Felsen geben. Sprich mit den Leuten über ihre Arbeit und die Neuigkeiten."
+  crystal_oljaer: "Hinter der Halle des Wächters ragt ein Kristall aus dem Fels, groß wie ein Kind. Er sollte strahlen; stattdessen kriecht ein mattes Violett durch ihn, und der Stein ist kalt. Jemand hat ihn ausgesogen — und das vor nicht langer Zeit."
+  crystal_oljaer_again: Der Herzstein von Oljaer flackert schwach, violett und kalt.
+  crystal_aumen: "Das Denkmal von Aumen: eine Kristallsäule, viermal mannshoch. Ihr Herz ist dunkel. Auf dem Sockel sind kleine Handabdrücke in den Stein gebrannt. Sie war hier."
+  crystal_aumen_again: Der große Kristall von Aumen steht dunkel über dem Platz.
   voyage: "Die Schwingen der Wyrmwind schlagen, und der Splitter fällt unter euch zurück. {hours} Stunden über die Drift."
   sail_no_fare: Ihr könnt die Überfahrt nicht bezahlen.
   sail_not_here: Deine Gruppe muss zum Segeln am Anleger sein.

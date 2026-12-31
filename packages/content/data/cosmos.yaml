@@ -74,6 +74,27 @@ shards:
     orbit: { a: 6000, e: 0.026, i: -2.2, node: 250, peri: -250, m0: -12 }
     spin: { day: 12, latitude: 45, phase: 4 }
 
+  # The rubble of three little shards that struck each other last winter — the
+  # first sign that the crystals holding the orbits are failing.
+  - id: rubble_a
+    kind: debris
+    radius: 7
+    seed: 51
+    orbit: { a: 6000, e: 0.0205, i: 0.35, node: 150, peri: -150, m0: 5.6 }
+    spin: { day: 3, latitude: 70, phase: 1 }
+  - id: rubble_b
+    kind: debris
+    radius: 5
+    seed: 52
+    orbit: { a: 6000, e: 0.0207, i: 0.37, node: 152, peri: -152, m0: 5.75 }
+    spin: { day: 2, latitude: 10, phase: 7 }
+  - id: rubble_c
+    kind: debris
+    radius: 4
+    seed: 53
+    orbit: { a: 6000, e: 0.0203, i: 0.33, node: 148, peri: -148, m0: 5.5 }
+    spin: { day: 4, latitude: 40, phase: 13 }
+
   # Far shards: specks of light across the sky.
   - id: far_lantern
     kind: village

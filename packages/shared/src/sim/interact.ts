@@ -18,7 +18,9 @@ export function setIntent(sim: Simulation, e: Entity, intent: Partial<Intent> & 
 
 function rangeFor(sim: Simulation, e: Entity, intent: Intent): number {
   const ar = sim.world.get(e, 'actor')!.radius;
-  const tr = intent.target !== null ? sim.world.get(rootOf(sim, intent.target), 'actor')?.radius ?? 0.3 : 0;
+  const root = intent.target !== null ? rootOf(sim, intent.target) : null;
+  // Large usables (a monument, a wide gate) are reached at their edge.
+  const tr = root !== null ? sim.world.get(root, 'actor')?.radius ?? Math.max(0.3, sim.world.get(root, 'usable')?.radius ?? 0) : 0;
   switch (intent.type) {
     case 'attack':
       return weaponOf(sim, e).range + ar + tr;

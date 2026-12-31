@@ -5,8 +5,8 @@ test('single-player: HUD, dialogue keywords, inventory, save and load', async ({
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await startNewGame(page);
-  await expect(page.locator('.hud-top')).toContainText('Thornwick Vale');
-  await expect(page.locator('.log-lines')).toContainText('Thornwick');
+  await expect(page.locator('.hud-top')).toContainText('Oljaer');
+  await expect(page.locator('.log-lines')).toContainText('Oljaer');
 
   // Conversation: asking about the job teaches new keywords.
   await talkTo(page, 'edda');

@@ -106,3 +106,12 @@
     ~ setQuest("q_passage", 10)
 }
 -> END
+
+=== topic_stranger ===
+{ flag("crystal_oljaer_seen") or flag("w_rook"):
+    "There was a girl. Young — younger than you — took the guest bed for three nights, paid in Aumen silver and never once took her hood down. Asked me about the old barrow, and about the Warden's stone, like she'd read about it in a book. Coughed into her sleeve when she thought no one was listening. Left without settling for her last ale, now I think of it. Ask Maelis; nobody leaves Oljaer but by her ship."
+    ~ setFlag("w_rook", true)
+- else:
+    "Plenty of strangers in a tavern. Which one?"
+}
+-> END

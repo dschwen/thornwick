@@ -36,7 +36,7 @@ Call log:
      |              ^ Error: page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL
   13 |   await page.locator('.field input').fill(name);
   14 |   await page.getByRole('button', { name: 'New Game' }).click();
-  15 |   await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 60_000 });
+  15 |   await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 150_000 });
   16 | }
   17 | 
   18 | export async function joinOnline(page: Page, name: string): Promise<void> {
@@ -44,7 +44,7 @@ Call log:
   20 |   await page.locator('.field input').fill(name);
   21 |   await page.getByRole('button', { name: 'Join Online World' }).click();
   22 |   await page.locator('.save-list button.grow').first().click();
-  23 |   await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 60_000 });
+  23 |   await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 150_000 });
   24 | }
   25 | 
   26 | /** Order the party leader to talk to the NPC with creature def `def`. */

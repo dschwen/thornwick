@@ -111,7 +111,7 @@ export function proxyGeometry(p: ShardProxy, kind: string, seed: number): THREE.
   // Top: rings of heights from the centre out to the edge.
   const pos: number[] = [];
   const col: number[] = [];
-  const top = kind === 'barren' ? BARE : GRASS;
+  const top = kind === 'barren' || kind === 'debris' ? BARE : GRASS;
   const pt = (k: number, j: number): [number, number, number] => {
     const a = (j / A) * Math.PI * 2;
     const r = (k / p.rings) * p.outline[j % A]!;
@@ -123,7 +123,7 @@ export function proxyGeometry(p: ShardProxy, kind: string, seed: number): THREE.
       // Counter-clockwise seen from above (angles run from +X towards +Z).
       for (const [a, b, c] of [[0, 1, 2], [1, 3, 2]] as const) {
         pos.push(...q[a]!, ...q[b]!, ...q[c]!);
-        const t = top.clone().lerp(kind === 'barren' ? ROCK_HI : MOSS, rand(k, j, seed));
+        const t = top.clone().lerp(kind === 'barren' || kind === 'debris' ? ROCK_HI : MOSS, rand(k, j, seed));
         for (let i = 0; i < 3; i++) col.push(t.r, t.g, t.b);
       }
     }

@@ -95,7 +95,30 @@ const shrine: ScriptFn = (ctx, { player }) => {
   return true;
 };
 
+/**
+ * A shard's heart-stone (DESIGN.md §12.5): every one the player reaches has just
+ * been drained. Examining it starts or advances the hunt for whoever did it.
+ */
+const crystal =
+  (shard: string, stage: number): ScriptFn =>
+  (ctx, { player, target }) => {
+    if (!player) return false;
+    const seen = `crystal_${shard}_seen`;
+    ctx.message(player, ctx.flag(seen) ? `msg.crystal_${shard}_again` : `msg.crystal_${shard}`);
+    if (!ctx.flag(seen)) {
+      ctx.setFlag(seen, true);
+      ctx.learn(player, 'stranger');
+      ctx.learn(player, 'crystal');
+      if (ctx.quest('q_shadow') < stage) ctx.setQuest('q_shadow', stage);
+      const pos = target !== undefined ? ctx.position(target) : null;
+      if (pos) ctx.fx(pos.region, 'dust', pos.x, pos.z, 1.2);
+    }
+    return true;
+  };
+
 export const handlers: Record<string, ScriptFn> = {
+  crystal_oljaer: crystal('oljaer', 20),
+  crystal_aumen: crystal('aumen', 30),
   read,
   well_use: wellUse,
   bell_use: bellUse,
