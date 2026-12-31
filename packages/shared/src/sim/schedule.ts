@@ -1,3 +1,4 @@
+import { hashOf } from './space';
 import type { Entity } from '../ecs';
 import type { Vec2 } from '../math';
 import { isMoving, requestMove } from './movement';
@@ -85,7 +86,7 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
     if (actor.dead || actor.talkingTo || !active.has(t.region) || sim.time < tk.nextBark) continue;
     const lines = tk.barks[actor.activity] ?? tk.barks.any;
     if (!lines?.length) continue;
-    const nearPc = sim.hashes.get(t.region)?.query(t.x, t.z, 9).some((o) => sim.world.get(o, 'actor')?.kind === 'pc');
+    const nearPc = hashOf(sim, t)?.query(t.x, t.z, 9).some((o) => sim.world.get(o, 'actor')?.kind === 'pc');
     if (!nearPc) continue;
     tk.nextBark = sim.time + 25 + sim.rng.next() * 35;
     sim.emit({ k: 'say', region: t.region, id: e, text: sim.rng.pick(lines) });

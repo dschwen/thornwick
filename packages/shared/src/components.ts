@@ -9,6 +9,8 @@ export interface Transform {
   x: number;
   z: number;
   yaw: number;
+  /** Nav layer (DESIGN.md §8.6): absent or 0 = ground, 1 = first floor… */
+  level?: number;
 }
 
 export type ActorKind = 'pc' | 'npc' | 'monster';
@@ -85,7 +87,7 @@ export interface Schedule {
   roamCooldown: number;
 }
 
-export type IntentType = 'attack' | 'cast' | 'use' | 'take' | 'talk' | 'useWith' | 'pick' | 'push' | 'follow';
+export type IntentType = 'attack' | 'cast' | 'use' | 'take' | 'talk' | 'useWith' | 'pick' | 'push' | 'follow' | 'chop';
 
 /** What an actor is trying to do; movement brings it into range, then it acts. */
 export interface Intent {
@@ -153,7 +155,7 @@ export interface Usable {
   keyId: string | null;
   lockDC: number;
   station: string | null;
-  portal: { region: string; x: number; z: number } | null;
+  portal: { region: string; x: number; z: number; level?: number } | null;
   /** Locale key for signs / look text. */
   text: string | null;
   script: string | null;

@@ -1,3 +1,4 @@
+import { hashOf, navOf } from './space';
 import { rangedPenalty, sightFactor } from '../world/weather';
 import type { Combatant, Intent } from '../components';
 import type { AbilityDef } from '../content/schema';
@@ -93,10 +94,10 @@ export function clearIntent(sim: Simulation, e: Entity): void {
 
 function nearestHostile(sim: Simulation, e: Entity, radius: number, filter?: (o: Entity) => boolean): Entity | null {
   const t = sim.world.get(e, 'transform')!;
-  const nav = sim.region(t.region).nav;
+  const nav = navOf(sim, t);
   let best: Entity | null = null;
   let bestD = Infinity;
-  for (const o of sim.hashes.get(t.region)?.query(t.x, t.z, radius) ?? []) {
+  for (const o of hashOf(sim, t)?.query(t.x, t.z, radius) ?? []) {
     if (o === e || !alive(sim, o) || !isHostile(sim, e, o)) continue;
     if (filter && !filter(o)) continue;
     const ot = sim.world.get(o, 'transform')!;
@@ -249,7 +250,7 @@ function reviveCheck(sim: Simulation, e: Entity, c: Combatant): void {
     return;
   }
   // Downed members get back up once no enemy is near for 10 s.
-  const threat = sim.hashes.get(t.region)?.query(t.x, t.z, 20).some((o) => alive(sim, o) && isHostile(sim, e, o));
+  const threat = hashOf(sim, t)?.query(t.x, t.z, 20).some((o) => alive(sim, o) && isHostile(sim, e, o));
   if (threat) {
     c.downedAt = sim.time;
     return;
@@ -318,7 +319,7 @@ export function performAbility(sim: Simulation, e: Entity, abilityId: string, ta
   let victims: Entity[];
   const friendly = ab.target === 'ally' || ab.target === 'self';
   if (ab.radius > 0) {
-    victims = (sim.hashes.get(at.region)?.query(tp.x, tp.z, ab.radius) ?? []).filter((o) => alive(sim, o) && (friendly ? !isHostile(sim, e, o) : isHostile(sim, e, o)));
+    victims = (hashOf(sim, at)?.query(tp.x, tp.z, ab.radius) ?? []).filter((o) => alive(sim, o) && (friendly ? !isHostile(sim, e, o) : isHostile(sim, e, o)));
   } else victims = target !== null ? [target] : [];
 
   const power = mod(st.attrs[ab.attr]) + (st.skills[ab.skill] ?? 0);

@@ -6,7 +6,7 @@
 - { id: long_sword, kind: weapon, slot: mainhand, weight: 3, bulk: 3, value: 50, look: { shape: sword, color: 0xd4d8e0 }, weapon: { damage: 1d8, speed: 6, range: 1.6, skill: melee, attr: might } }
 - { id: steel_sword, kind: weapon, slot: mainhand, weight: 3, bulk: 3, value: 120, look: { shape: sword, color: 0xeef2ff }, weapon: { damage: 1d10, speed: 6, range: 1.6, skill: melee, attr: might } }
 - { id: rusty_sword, kind: weapon, slot: mainhand, weight: 3, bulk: 3, value: 3, look: { shape: sword, color: 0x8a6a4a }, weapon: { damage: 1d6-1, speed: 6, range: 1.5, skill: melee, attr: might } }
-- { id: war_axe, kind: weapon, slot: mainhand, weight: 5, bulk: 3, value: 60, look: { shape: axe, color: 0xa0a4ac }, weapon: { damage: 1d10, speed: 7, range: 1.5, skill: melee, attr: might } }
+- { id: war_axe, kind: weapon, slot: mainhand, weight: 5, bulk: 3, value: 60, tool: axe, look: { shape: axe, color: 0xa0a4ac }, weapon: { damage: 1d10, speed: 7, range: 1.5, skill: melee, attr: might } }
 - { id: mace, kind: weapon, slot: mainhand, weight: 4, bulk: 2, value: 30, look: { shape: mace, color: 0x9a9ea6 }, weapon: { damage: 1d6+1, speed: 6, range: 1.4, skill: melee, attr: might } }
 - { id: staff, kind: weapon, slot: mainhand, weight: 3, bulk: 3, value: 10, look: { shape: staff, color: 0x7a5a3a }, weapon: { damage: 1d6, speed: 6, range: 1.7, skill: melee, attr: might } }
 - { id: short_bow, kind: weapon, slot: mainhand, weight: 2, bulk: 3, value: 30, look: { shape: bow, color: 0x8a6a3a }, weapon: { damage: 1d6, speed: 6, range: 18, ranged: true, skill: ranged, attr: finesse } }
@@ -29,6 +29,8 @@
 # containers & tools
 - { id: backpack, kind: container, weight: 1, bulk: 2, value: 10, look: { shape: bag, color: 0x6a4a2a }, container: { maxWeight: 30, maxBulk: 15 } }
 - { id: pouch, kind: container, weight: 0.2, bulk: 0.5, value: 3, look: { shape: pouch, color: 0x8a6a4a }, container: { maxWeight: 5, maxBulk: 3 } }
+- { id: hatchet, kind: tool, tool: axe, weight: 2, bulk: 2, value: 12, look: { shape: axe, color: 0x8a8e94 } }
+- { id: log, kind: misc, stackable: true, weight: 6, bulk: 3, value: 2, look: { shape: log, color: 0x7a5a36 } }
 - { id: rope, kind: tool, weight: 2, bulk: 1, value: 5, look: { shape: rope, color: 0xb89a6a } }
 - { id: lockpick, kind: tool, weight: 0.05, bulk: 0.05, value: 5, stackable: true, look: { shape: pick, color: 0x8a8a8a } }
 - { id: empty_flask, kind: misc, weight: 0.2, bulk: 0.5, value: 1, stackable: true, look: { shape: flask, color: 0xc8d0d8 } }

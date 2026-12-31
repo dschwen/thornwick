@@ -1,3 +1,4 @@
+import { hashOf, levelOfSpace, navOf, regionOfSpace, sameSpace, spaceOf } from './space';
 import type { Entity } from '../ecs';
 import { angleLerp, type Vec2 } from '../math';
 import { DOOR_CLOSED, DOOR_LOCKED, NavGrid } from '../world/navgrid';
@@ -46,7 +47,7 @@ export function processPathQueue(sim: Simulation, budget: number): void {
     const m = sim.world.get(e, 'mover');
     const t = sim.world.get(e, 'transform');
     if (!m || !t || !m.pending) continue;
-    const nav = sim.region(t.region).nav;
+    const nav = navOf(sim, t);
     // Big creatures keep their clearance from walls and cannot use narrow gaps.
     const need = NavGrid.needFor(sim.world.get(e, 'actor')?.radius ?? 0);
     const goal = nav.walkable(m.pending.x, m.pending.z, true, need) ? m.pending : nav.nearestWalkable(m.pending.x, m.pending.z, 6 + need, need);
@@ -78,7 +79,7 @@ export function movementSystem(sim: Simulation, dt: number, active: Set<string>)
     if (m.index >= m.path.length) continue;
     const t = sim.world.get(e, 'transform')!;
     if (!active.has(t.region)) continue;
-    const nav = sim.region(t.region).nav;
+    const nav = navOf(sim, t);
     let budget = Math.min(effectiveSpeed(sim, e), m.speedCap ?? Infinity) * dt;
     let desiredYaw = t.yaw;
     while (budget > 0 && m.index < m.path.length) {
@@ -132,7 +133,7 @@ export function openDoor(sim: Simulation, door: Entity, open: boolean): boolean 
   // Don't close a door on someone standing in it.
   const t = sim.world.get(door, 'transform')!;
   if (!open) {
-    for (const e of sim.hashes.get(t.region)?.query(t.x, t.z, 0.9 + u.radius) ?? []) if (!sim.world.get(e, 'actor')?.dead) return false;
+    for (const e of hashOf(sim, t)?.query(t.x, t.z, 0.9 + u.radius) ?? []) if (!sim.world.get(e, 'actor')?.dead) return false;
   }
   u.open = open;
   setDoorNav(sim, door);
@@ -143,13 +144,12 @@ export function openDoor(sim: Simulation, door: Entity, open: boolean): boolean 
 
 /** Agent separation using the per-region spatial hash. */
 export function separationSystem(sim: Simulation, active: Set<string>): void {
-  for (const region of active) {
-    const hash = sim.hashes.get(region);
-    if (!hash) continue;
-    const nav = sim.region(region).nav;
+  for (const [space, hash] of sim.hashes) {
+    if (!active.has(regionOfSpace(space))) continue;
+    const nav = navOf(sim, { region: regionOfSpace(space), level: levelOfSpace(space) });
     for (const e of sim.world.query('actor', 'transform')) {
       const a = sim.world.get(e, 'transform')!;
-      if (a.region !== region) continue;
+      if (spaceOf(a) !== space) continue;
       const aa = sim.world.get(e, 'actor')!;
       if (aa.dead) continue;
       for (const o of hash.query(a.x, a.z, 1.2)) {
@@ -204,7 +204,9 @@ export function formationSlot(f: Formation, i: number): [number, number] {
 /** Move several actors to a target in formation. `facing` overrides travel direction (right-drag). */
 export function moveGroup(sim: Simulation, ids: Entity[], target: Vec2, formation: Formation, facing?: number, queue = false): void {
   if (!ids.length) return;
-  const region = sim.world.get(ids[0]!, 'transform')!.region;
+  const t0 = sim.world.get(ids[0]!, 'transform')!;
+  // Only those in the leader's space walk together (others are on another floor).
+  ids = ids.filter((id) => sameSpace(sim.world.get(id, 'transform')!, t0));
   let cx = 0;
   let cz = 0;
   for (const id of ids) {
@@ -233,7 +235,7 @@ export function moveGroup(sim: Simulation, ids: Entity[], target: Vec2, formatio
   }
   const rx = fz;
   const rz = -fx;
-  const nav = sim.region(region).nav;
+  const nav = navOf(sim, t0);
   // Keep formation: everyone walks at the pace of the slowest living member.
   let cap = Infinity;
   if (ids.length > 1) for (const id of ids) if (sim.world.get(id, 'actor') && !sim.world.get(id, 'actor')!.dead) cap = Math.min(cap, effectiveSpeed(sim, id));

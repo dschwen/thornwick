@@ -24,6 +24,7 @@ export function buildEntityState(sim: Simulation, e: Entity, viewer: string | nu
     s.x = q(t.x);
     s.z = q(t.z);
     s.yaw = Math.round(t.yaw * 1000) / 1000;
+    s.lv = t.level ?? 0;
   } else s.region = null;
 
   if (actor) {

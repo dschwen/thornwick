@@ -178,6 +178,15 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
     case 'stairs':
       for (let i = 0; i < 4; i++) mesh(new THREE.BoxGeometry(1.4, 0.2, 0.5), 0x6a645c, root, 0, 0.1 + i * 0.22, -i * 0.45);
       break;
+    case 'stairs_up':
+      // A steep wooden flight up to the next level (3 m), rising along +z.
+      for (let i = 0; i < 10; i++) mesh(new THREE.BoxGeometry(0.9, 0.08, 0.3), 0x7a5a36, root, 0, 0.3 + i * 0.3, i * 0.25);
+      for (const x of [-0.48, 0.48]) mesh(new THREE.BoxGeometry(0.08, 0.12, 3.2), 0x5a3b22, root, x, 1.6, 1.1, {}).rotation.x = -Math.atan2(3, 2.5);
+      break;
+    case 'stairs_down':
+      // The top of the flight: an opening in the floor with a dark drop.
+      mesh(new THREE.BoxGeometry(0.9, 0.02, 0.9), 0x1a1410, root, 0, 0.01, 0);
+      break;
     case 'pier': {
       // Planks out over the edge on two posts; the far end hangs over the void.
       mesh(new THREE.BoxGeometry(2.4, 0.18, 16), 0x7a5a36, root, 0, 0.35, 4);
@@ -262,7 +271,7 @@ function itemMesh(def: string): THREE.Group {
   const g = new THREE.Group();
   const color = d?.look.color ?? 0xcccccc;
   const shape = d?.look.shape ?? 'box';
-  if (d && (d.kind === 'weapon')) {
+  if (d && (d.kind === 'weapon' || d.look.shape === 'axe')) {
     const w = weaponMesh(d);
     w.rotation.set(0, 0, Math.PI / 2);
     w.position.y = 0.05;
@@ -277,6 +286,7 @@ function itemMesh(def: string): THREE.Group {
     : shape === 'key' ? new THREE.TorusGeometry(0.06, 0.02, 4, 8)
     : shape === 'ore' ? new THREE.DodecahedronGeometry(0.14, 0)
     : shape === 'sheaf' ? new THREE.CylinderGeometry(0.06, 0.1, 0.45, 6)
+    : shape === 'log' ? new THREE.CylinderGeometry(0.16, 0.18, 1.1, 8).rotateZ(Math.PI / 2)
     : new THREE.BoxGeometry(0.25, 0.18, 0.25);
   const emissive = shape === 'flower' ? new THREE.Color(color) : new THREE.Color(0);
   mesh(geo, color, g, 0, 0.1, 0, { emissive, emissiveIntensity: shape === 'flower' ? 1.4 : 0, metalness: shape === 'coins' || shape === 'key' ? 0.8 : 0 });
@@ -415,9 +425,18 @@ export class EntityViews {
     this.views.delete(id);
   }
 
+  /** Floor height under an entity: the ground, or its level's floor (DESIGN.md §8.6). */
+  private floorY(v: View, x: number, z: number): number {
+    const lv = v.e.s.lv;
+    return lv ? (this.world.levels.find((l) => l.id === lv)?.y ?? this.world.terrain.heightAt(x, z)) : this.world.terrain.heightAt(x, z);
+  }
+
+  /** Levels hidden this frame (the party is below them inside their building). */
+  hiddenLevels: ReadonlySet<number> = new Set();
+
   private place(v: View, snap = false): void {
     const p = snap ? { x: v.e.s.x ?? 0, z: v.e.s.z ?? 0, yaw: v.e.s.yaw ?? 0 } : v.pose;
-    v.obj.position.set(p.x, this.world.terrain.heightAt(p.x, p.z), p.z);
+    v.obj.position.set(p.x, this.floorY(v, p.x, p.z), p.z);
     v.obj.rotation.y = p.yaw;
   }
 
@@ -459,6 +478,11 @@ export class EntityViews {
     this.frame++;
     for (const v of this.views.values()) {
       const s = v.e.s;
+      if (s.lv && this.hiddenLevels.has(s.lv)) {
+        v.obj.visible = false;
+        continue;
+      }
+      if (s.owner) v.obj.visible = true;
       if (focus && !s.owner) {
         const far = Math.hypot((s.x ?? 0) - focus.x, (s.z ?? 0) - focus.z) > radius;
         v.obj.visible = !far;
@@ -490,7 +514,7 @@ export class EntityViews {
           v.animDt = 0;
         }
         // Feet on the ground on slopes, for characters near the camera standing or walking.
-        if (d < IK_RANGE && !s.dead && s.activity !== 'sleep') applyFootIk(rig, this.heightAt, v.obj.position.y);
+        if (d < IK_RANGE && !s.dead && s.activity !== 'sleep') applyFootIk(rig, s.lv ? () => v.obj.position.y : this.heightAt, v.obj.position.y);
         // Sleeping actors lie on their bed; dead ones keep the die pose.
         v.ring!.visible = this.selected.has(v.id);
         v.ring!.material = s.hostile ? HOSTILE_MAT : SEL_MAT;

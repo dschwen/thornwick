@@ -1,3 +1,4 @@
+import { applyFelled } from '../world/felling';
 import { rebuildRegionStates } from './story';
 import { COMPONENT_NAMES, type Components } from '../components';
 import type { Entity } from '../ecs';
@@ -133,6 +134,8 @@ export function loadSave(sim: Simulation, raw: Record<string, unknown>): void {
   sim.minutes = s.minutes;
   sim.rng.state = s.rng;
   sim.flags = clone(s.flags);
+  // Felled trees (DESIGN.md §8.1) are static-world changes kept as flags.
+  for (const r of sim.regions.values()) applyFelled(r, sim.flags);
   sim.cosmos.syncFlags(sim.flags);
   rebuildRegionStates(sim);
   sim.quests = new Map(clone(s.quests));

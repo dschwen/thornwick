@@ -1,3 +1,4 @@
+import { applyFelled } from '../world/felling';
 import type { RegionDef, StoryEventDef } from '../content/schema';
 import type { ContentDB } from '../content/db';
 import type { Entity } from '../ecs';
@@ -90,6 +91,7 @@ export function setRegionState(sim: Simulation, id: string, state: string): void
   }
   for (const k of [...sim.doorCells.keys()]) if (k.startsWith(`${id}:`)) sim.doorCells.delete(k);
   sim.regions.set(id, buildRegion(def, sim.seed, sim.db.bundle.manifests));
+  applyFelled(sim.region(id), sim.flags);
   sim.hashes.delete(id);
   const before = new Set<Entity>(sim.world.entities);
   spawnRegionContent(sim, id);
@@ -118,5 +120,6 @@ export function rebuildRegionStates(sim: Simulation): void {
     if (!def || !sim.regions.has(id)) continue;
     for (const k of [...sim.doorCells.keys()]) if (k.startsWith(`${id}:`)) sim.doorCells.delete(k);
     sim.regions.set(id, buildRegion(def, sim.seed, sim.db.bundle.manifests));
+    applyFelled(sim.region(id), sim.flags);
   }
 }

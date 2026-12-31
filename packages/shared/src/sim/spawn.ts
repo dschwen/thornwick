@@ -1,3 +1,4 @@
+import { navOf } from './space';
 import type { PartyMemberDef, Placement } from '../content/schema';
 import type { Entity } from '../ecs';
 import { DOOR_CLOSED, DOOR_LOCKED, DOOR_OPEN } from '../world/navgrid';
@@ -8,18 +9,18 @@ import type { Simulation } from './simulation';
 
 const doorKey = (region: string, x: number, z: number): string => `${region}:${Math.floor(x)}:${Math.floor(z)}`;
 
-function addCommon(sim: Simulation, e: Entity, region: string, x: number, z: number, yaw: number): void {
-  const nav = sim.region(region).nav;
+function addCommon(sim: Simulation, e: Entity, region: string, x: number, z: number, yaw: number, level = 0): void {
+  const nav = navOf(sim, { region, level });
   const p = nav.walkable(x, z) ? { x, z } : nav.nearestWalkable(x, z) ?? { x, z };
-  sim.world.add(e, 'transform', { region, x: p.x, z: p.z, yaw });
+  sim.world.add(e, 'transform', { region, x: p.x, z: p.z, yaw, ...(level ? { level } : {}) });
   sim.world.add(e, 'mover', { path: [], index: 0, pending: null });
   sim.world.add(e, 'effects', { list: [] });
 }
 
-export function spawnCreature(sim: Simulation, defId: string, region: string, x: number, z: number, yaw = 0): Entity {
+export function spawnCreature(sim: Simulation, defId: string, region: string, x: number, z: number, yaw = 0, level = 0): Entity {
   const def = sim.db.creature(defId);
   const e = sim.world.create();
-  addCommon(sim, e, region, x, z, yaw);
+  addCommon(sim, e, region, x, z, yaw, level);
   sim.world.add(e, 'actor', {
     name: defId,
     kind: def.kind,
@@ -212,7 +213,7 @@ export function doorFootprint(x: number, z: number, radius: number): { x: number
 export function setDoorNav(sim: Simulation, door: Entity): void {
   const u = sim.world.get(door, 'usable')!;
   const t = sim.world.get(door, 'transform')!;
-  const nav = sim.region(t.region).nav;
+  const nav = navOf(sim, t);
   const state = u.open ? DOOR_OPEN : u.locked ? DOOR_LOCKED : DOOR_CLOSED;
   for (const c of doorFootprint(t.x, t.z, u.radius)) nav.setDoor(c.x, c.z, state);
 }
@@ -220,8 +221,10 @@ export function setDoorNav(sim: Simulation, door: Entity): void {
 /** Recompute dynamic nav (doors, blocking furniture) for every region — after loading a save. */
 export function rebuildDynamicNav(sim: Simulation): void {
   for (const r of sim.regions.values()) {
-    r.nav.dyn.fill(0);
-    r.nav.door.fill(0);
+    for (const nav of [r.nav, ...r.levels.map((l) => l.nav)]) {
+      nav.dyn.fill(0);
+      nav.door.fill(0);
+    }
   }
   // Door cells too: doors restored from a save may never have been spawned here.
   sim.doorCells.clear();
@@ -242,7 +245,7 @@ export function rebuildDynamicNav(sim: Simulation): void {
 export function blockUsable(sim: Simulation, e: Entity, delta: number): void {
   const u = sim.world.get(e, 'usable')!;
   const t = sim.world.get(e, 'transform')!;
-  const nav = sim.region(t.region).nav;
+  const nav = navOf(sim, t);
   if (u.radius <= 0) {
     nav.addDynamic(t.x, t.z, delta);
     return;
@@ -257,7 +260,7 @@ export function blockUsable(sim: Simulation, e: Entity, delta: number): void {
 
 export function spawnUsable(sim: Simulation, p: Placement, region: string): Entity {
   const e = sim.world.create();
-  sim.world.add(e, 'transform', { region, x: p.x, z: p.z, yaw: p.yaw });
+  sim.world.add(e, 'transform', { region, x: p.x, z: p.z, yaw: p.yaw, ...(p.level ? { level: p.level } : {}) });
   const kind = p.usable ?? 'misc';
   sim.world.add(e, 'usable', {
     kind,
@@ -290,9 +293,11 @@ export function spawnUsable(sim: Simulation, p: Placement, region: string): Enti
 
 export function spawnPlacement(sim: Simulation, p: Placement, region: string): Entity {
   let e: Entity;
-  if (p.type === 'creature') e = spawnCreature(sim, p.def, region, p.x, p.z, p.yaw);
-  else if (p.type === 'item') e = spawnItem(sim, p.def, p.qty, { region, x: p.x, z: p.z });
-  else return spawnUsable(sim, p, region);
+  if (p.type === 'creature') e = spawnCreature(sim, p.def, region, p.x, p.z, p.yaw, p.level ?? 0);
+  else if (p.type === 'item') {
+    e = spawnItem(sim, p.def, p.qty, { region, x: p.x, z: p.z });
+    if (p.level) sim.world.get(e, 'transform')!.level = p.level;
+  } else return spawnUsable(sim, p, region);
   sim.world.add(e, 'authored', { id: p.id, hours: p.hours ?? null });
   sim.authoredIndex.set(p.id, e);
   return e;

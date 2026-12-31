@@ -1,3 +1,4 @@
+import { navOf, sameSpace } from './space';
 import type { ItemDef, Slot } from '../content/schema';
 import type { Entity } from '../ecs';
 import type { Simulation } from './simulation';
@@ -240,11 +241,11 @@ export function reachDistance(sim: Simulation, actor: Entity, target: Entity): n
   const a = sim.world.get(actor, 'transform');
   const root = rootOf(sim, target);
   const t = sim.world.get(root, 'transform');
-  if (!a || !t || a.region !== t.region) return Infinity;
+  if (!a || !t || !sameSpace(a, t)) return Infinity;
   // Large usables (a city's monument, a wide gate) are reached at their edge, not their centre.
   const r = root === actor ? 0 : sim.world.get(root, 'actor')?.radius ?? Math.max(0.3, sim.world.get(root, 'usable')?.radius ?? 0);
   // No reaching or talking through walls and closed doors (DESIGN.md §7.7, §8.4).
-  if (root !== actor && !sim.region(a.region).nav.sightClear(a, t, r)) return Infinity;
+  if (root !== actor && !navOf(sim, a).sightClear(a, t, r)) return Infinity;
   return Math.max(0, Math.hypot(a.x - t.x, a.z - t.z) - r);
 }
 

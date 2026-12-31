@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { formationSlot, type Formation } from '@world/shared';
+import { formationSlot, treeAt, type Formation } from '@world/shared';
 import { t } from '../i18n';
 import { actionFor, settings } from '../settings';
 import { isOpen, log, togglePanel, ui, type ContextAction } from '../state/store';
@@ -146,6 +146,7 @@ export class Controller {
         ui.targeting.value = null;
         this.game.overlays.hideAoe();
       } else if (hit.entity) this.contextMenu(hit.entity, e.clientX, e.clientY);
+      else if (hit.ground) this.treeMenu(hit.ground, e.clientX, e.clientY);
       return;
     }
     if (ui.panels.value.has('editor') && ui.editTool.value) return this.editorClick(hit.entity, hit.ground);
@@ -218,6 +219,16 @@ export class Controller {
     if (actor === null) return;
     if (e.s.t === 'item') this.game.send({ t: 'take', id: actor, item: e.id });
     else this.game.send({ t: 'use', id: actor, target: e.id });
+  }
+
+  /** Right-click on a tree: fell it (DESIGN.md §8.1). */
+  private treeMenu(ground: THREE.Vector3, x: number, y: number): void {
+    const w = this.game.world;
+    const i = treeAt(w, ground.x, ground.z, 1.2);
+    const actor = this.game.selectedAlive()[0];
+    if (i === null || actor === undefined) return;
+    const p = w.props[i]!;
+    ui.context.value = { x, y, title: t('ui.tree'), actions: [{ label: t('ui.chop'), run: () => this.game.send({ t: 'chop', id: actor, x: p.x, z: p.z }) }] };
   }
 
   contextMenu(e: ClientEntity, x: number, y: number): void {

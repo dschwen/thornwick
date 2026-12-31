@@ -87,13 +87,13 @@ Aumen) drive and validate every system. All names, art and lore are original.
 | Renderer | **three.js `WebGPURenderer`** (r188+) | WebGPU with automatic WebGL2 fallback. Shaders in **TSL** compile to WGSL *and* GLSL. Babylon.js is more batteries-included but less flexible. A raw WebGPU engine is too much yak-shaving |
 | Simulation | Own **ECS** in `@world/shared` | Plain-object components → trivial save/replicate. Storage can be swapped for SoA later |
 | Navigation | Own **grid A\*** (sim) | Deterministic and patchable at runtime. Recast optional, client-side only (§9) |
-| Physics | None: analytic arcs, grid collision | Projectile arcs are closed-form, pushables move on the nav grid, and the overhead camera has nothing to collide with. Rapier stays the choice if rigid bodies are ever needed; nothing has asked for them yet |
+| Physics | **Rapier** (WASM), *when needed* | Only for projectile arcs, thrown items and camera collision. The sim does not depend on rigid-body physics. Camera collision needed it: `render/camcollide.ts` loads `@dimforge/rapier3d-compat` on demand (off the start-up path) and builds a static world per region (terrain trimesh, sight-blocking wall cells, Blender `COL` boxes); the camera lifts over a wall, then pulls in. Projectile arcs stay closed-form and hits are decided by the sim's line of sight |
 | Server | **Node 22** + **ws** | Same `GameHost` class as the single-player worker |
 | UI | **DOM overlay**. Plain DOM in M1, **Preact + signals** from M2 | Inventory/dialogue/journals are far better in HTML/CSS than in WebGL |
 | Dialogue | **Ink** (inkjs) | Proven narrative scripting; keyword layer on top (§11.4) |
 | Assets | **glTF 2.0** + **KTX2/Basis** + **Meshopt** | Via `gltf-transform` in the pipeline |
 | Audio | Web Audio API | Spatial panner nodes, music stems |
-| Persistence | **IndexedDB** (client), **SQLite** (server) | Diff-based saves (§17). Gzipped saves are tens of KB, so IndexedDB is enough without OPFS. One SQLite file per server serves ≤ 6-player worlds; Postgres is the path only for a hosted service (§7.8) |
+| Persistence | **IndexedDB/OPFS** (client), **SQLite** → Postgres (server) | Diff-based saves (§17). Save data goes to OPFS where the browser has it (IndexedDB holds the metadata and is the fallback); the server uses SQLite, or Postgres when `DATABASE_URL` is set (`apps/server/src/pgstore.ts`, compose profile `postgres`) |
 | Tests | **Vitest** (unit/sim), **Playwright** (visual/e2e) | Both run in Docker |
 | Containers | **Docker** + **Compose** | dev / build / prod targets from one Dockerfile |
 
@@ -281,7 +281,7 @@ S→C  error { message }
 | M1 (now) | Full snapshot on join; per-tick delta of dirty entities (whole `EntityState`) to every client |
 | M3 | Per-component deltas; quantised positions (cm, uint16 yaw); **binary encoding** (DataView schema, or msgpack as an interim) |
 | M3 | **Interest management:** clients receive entities within their parties' region cells (≈ 96 m radius) plus "global" entities (party, quest NPCs). Entering/leaving interest ⇒ spawn/despawn messages |
-| M5 | Priority accumulator per client for bandwidth caps (combat > nearby NPCs > ambient) |
+| M5 | Priority accumulator per client for bandwidth caps (combat > nearby NPCs > ambient). Done: each delta has a byte budget (`byteBudget`, default 2 KB per tick); updates are sent by accumulated priority (party 8, fighting 6, within 30 m 4, the rest 1), and an update that does not fit waits and gains priority until it goes |
 
 Bandwidth target: **< 10 KB/s per client** in a busy town scene after M3.
 
@@ -335,7 +335,13 @@ region-cell structure in §8.2 is designed so this stays possible, but it's not 
 
 Static objects can become dynamic when the player interacts with them: chopping a
 tree spawns logs and patches the nav grid. Doing that sends a small "static override"
-record that is saved and replicated like any other state.
+record that is saved and replicated like any other state. Trees do this today:
+- A party member with an axe (`tool: axe`, a hatchet from the smith or a war axe) can
+  *Fell tree* from the right-click menu.
+- The tree becomes a stump and two logs, and its trunk cells open in the nav grid.
+- The override is the flag `felled:<region>:<prop index>` (`world/felling.ts`). It is
+  saved, replicated through the journal, and re-applied whenever that region's static
+  world is built, on the host and on every client.
 
 ### 8.2 Space & streaming
 
@@ -402,11 +408,30 @@ with a radial context menu for alternatives (look, take, talk, use with…).
 - Each building has a **roof group** (and upper-floor groups). When a party member is
   inside the building's interior volume, the client fades/cuts away the roof and upper
   floors (dithered alpha to avoid sorting issues). Already tagged in M1 (`userData.roof`).
-- Levels are **separate regions** joined by portals (stairs, ladders, trapdoors), each
-  with its own nav grid and lighting mode: barrow ↔ crypt, the crater ↔ the Deeps ↔ the
-  Founders' Temple. The design first planned stacked nav layers with a `level` field
-  on positions; regions and portals gave the same play with nothing new in the sim,
-  saves or protocol (decision log).
+- Houses have **windows**: real openings in the walls, one row per floor, spaced along
+  each wall clear of the corners and the door.
+  - Each has a frame (mullion, transom, head, sill) and shutters in a colour per house,
+    and many have a flower box.
+  - The glass is one merged mesh per house that glows warm from inside at night.
+  - **Dressing**, deterministic per building: a stone plinth, a timber band under the
+    eaves (and between floors), a door frame and step, and outside a bench, a woodpile
+    or barrels. The tavern and the smithy get hanging signs.
+- Navigation supports multiple **nav layers** (ground, floor 1, cellar) linked by
+  stair/ladder/door **portals**. Positions gain a `level` field.
+  - A region's `levels` list adds layers over its ground. Each is an ascii map in 1 m
+    cells (`.` floor, `#` wall, `=` railing, ` ` open air) at a height above the floor of
+    the building it belongs to. Oljaer's tavern has a loft (level 1) up a flight in its
+    corner.
+  - `Transform.level` (absent = ground) is replicated as `lv` and saved with the entity.
+    Placements take a `level`, and a portal's destination can name one, so stairs inside
+    a region are portals too.
+  - The sim works per **space** (`region#level`, `sim/space.ts`): each space has its own
+    nav grid and spatial hash, and pathing, separation, reach, line of sight and dialogue
+    range all stay within one space.
+  - The client draws a level's floors, inner walls and railings. While the party is below
+    a level, inside its building, the level and everything on it hide with the roof.
+    Clicks land on the level's floor, and the camera follows the leader's floor height.
+- Dungeons are separate regions reached through portals (no seamless caves at first).
 
 ### 8.7 The shattered world: cosmos, shards & ferries
 
@@ -502,7 +527,7 @@ cosmetic paths) but is not used in the authoritative sim.
 |---|---|---|
 | Doors | Cell state `CLOSED` (pathable, not walkable) / `LOCKED` (blocked) / `OPEN`; a door may cover a footprint of cells (`radius`) so wide gates seal their opening. Movement auto-opens unlocked doors on the way and keeps them open while occupied | ✅ |
 | Larger maps | **HPA\*** (`world/hpa.ts`): 16 m clusters, one transition per walkable border run, exact intra-cluster costs; paths longer than 48 cells search the abstract graph and refine per hop. Doors/blockers dirty their cluster, which is rebuilt lazily. Tested against flat A* (same reachability, ≤ 1.3× length). Plus the per-tick path budget | ✅ |
-| Multi-level | Separate regions joined by portals (barrow entrance ↔ crypt exit), each with its own grid | ✅ |
+| Multi-level | Nav layers within a region (`levels`, spaces `region#level`, §8.6: the tavern loft) and separate regions joined by portals (barrow entrance ↔ crypt exit), each with its own grid | ✅ |
 | Dynamic obstacles | Stacked dynamic blocks (crates, carts) over the static grid | ✅ |
 | Crowds | `SpatialHash` for separation and interest queries | ✅ |
 | Clearance | Lazy Chebyshev distance field to static obstacles; `needFor(radius)` margin cells. Creatures with radius > 0.5 m (the Hollow Warden) path only where they fit, keep off walls and cannot pass 2 m doorways | ✅ |
@@ -538,7 +563,9 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   nearest lights are lit from a pool of 24 / 48 / 64 at medium / high / ultra. A game
   that starts at low quality keeps plain forward lights (a pool of 3): at that count
   the cluster pass costs more than it saves, and on CPU rasterizers its shaders stall
-  start-up. `?clustered=0|1` overrides either way.
+  start-up. `?clustered=0|1` overrides either way. The pool fills nearest-first, and its
+  first slots cast shadows (512² cube maps): 0 / 1 / 2 / 4 point-light shadows at low /
+  medium / high / ultra. Idle slots stop re-rendering their maps.
 - Interiors: light probes, so interiors are not flat. *Built at runtime, not in
   Blender* (`render/probe.ts`): one `LightProbeGrid` of 3×2×3 L2 SH probes moves to the
   building the party leader is in and is baked there, capturing hearth and lamp light,
@@ -688,12 +715,17 @@ A pure, swappable module (`packages/shared/src/rules/`, M5):
   party has *learned* (global `knownKeywords`) appear as clickable words; others can be
   typed. Ink scripts can `~ learn("bandits")`.
 - Dialogue runs server-side (authoritative quest flags); the client renders text and
-  choices. In co-op, the conversing player chooses, and others can watch and vote.
+  choices. In co-op, the conversing player chooses, and others can watch and vote:
+  players whose leader is within 12 m see the conversation as it goes (marked
+  *watching*, without the topic list). Their choice buttons cast votes, the talker sees
+  the tally on each choice, and votes reset with every new set of choices.
 - Bark system for ambient one-liners triggered by schedule/activity/context.
 
 ### 11.5 Quests, flags & journal
 
-- Global and per-player flag stores (`int | bool | string`), readable from Ink and scripts.
+- Global and per-player flag stores (`int | bool | string`), readable from Ink and scripts
+  (`flag`/`setFlag`, `pflag`/`setPflag` in Ink; `flag`, `playerFlag`, `setPlayerFlag` in
+  scripts). Per-player flags are saved with the player and replicated in their journal.
 - Quests as data: stages, conditions, rewards; the journal auto-writes entries from stage
   text. No mandatory quest markers. Hints come from dialogue and the journal (Ultima spirit),
   with an accessibility option to show markers.
@@ -887,6 +919,26 @@ build rejects an id used twice across all regions and states.
      placement goes into the manifest).
   3. Writes `packages/content/regions/<id>.manifest.json`; a region YAML uses it with
      `generator: manifest`. **Import** loads a manifest back for editing.
+  4. The §13.1 conventions are honoured as written:
+     - Custom properties on any object are markers, not exported as props:
+       - `entity` (`npc.x`, `creature.x`, `item.x`);
+       - `site`;
+       - `usable` (`def` overrides its model) and `container`;
+       - `light` (`torch`, `lantern`, `brazier`, `candle`, `crystal`; `always`);
+       - `nav` (`block` / `walk` / `door`).
+
+       The content build folds them into the region's placements (ids
+       `<region>_<object>`), sites, lights and nav overrides (`world/markers.ts`).
+     - `LOD0` holds set pieces like `Models`. In `LOD1`, a twin named `<name>_lod1` is
+       exported as `<name>.lod1.glb`. The pipeline uses it instead of simplifying, and the
+       client switches to it at 60 m.
+     - `COL` boxes block nav and sight and keep the camera out (§3). `NAV_BLOCK` is
+       `NavBlocks`.
+     - `ROOF` and `FLOOR_<n>` set pieces hide while the party is in an `INTERIOR_VOLUME`
+       box under them.
+     - Import brings every marker and collection back. The headless test
+       (`tools/blender/test_addon.sh`, run in CI) places one of each, exports, re-imports, exports again and
+       checks the result from the Node side.
 - `npm run export-region -- valley` bakes a procedural region into a manifest (the
   starting point for hand-authoring it in Blender). A test proves the round trip: a
   baked valley rebuilds through the manifest loader to identical heights, props and nav.
@@ -993,8 +1045,14 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
   entities that differ from their authored state, static overrides, player parties }`.
   Unchanged authored entities are not stored, so saves stay small (tens of KB) even in
   huge worlds.
-- Format: JSON → gzip (CompressionStream) → IndexedDB (single-player) or SQLite rows
-  per world (server).
+- Format: JSON → gzip (CompressionStream) → IndexedDB/OPFS (single-player) or SQLite rows
+  per world (server; Postgres when hosted).
+  - Single-player save data is a file `saves/<id>.json.gz` in the Origin Private File
+    System; IndexedDB keeps the metadata the load menu lists and is the fallback where
+    OPFS writes are missing. Saves written before OPFS still load.
+  - The server store is SQLite by default. With `DATABASE_URL` it is Postgres: rows are
+    loaded at start, reads stay synchronous, and writes go behind in order and are
+    flushed on shutdown.
 - `saveVersion` + **migration functions** per version bump. Content ID renames are
   handled via an alias table (`data/aliases.yaml`: old → new region, item, creature and
   quest ids, applied before a save is restored; the original village region `valley` is
@@ -1077,11 +1135,11 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 |---|---|---|---|
 | **M1** | **Foundation** | Monorepo, Docker dev/build/prod, shared sim (ECS, terrain, nav grid, A*), GameHost in worker *and* server, protocol v1, snapshot interpolation, WebGPU renderer with fallback, chunked terrain, instanced props, village, day/night & lanterns, tactical camera, selection & formation moves, NPC daily schedules, HUD, nav debug overlay, tests | ✅ |
 | **M2** | **Characters & UI** | Animated procedural rigs (AnimationMixer clips, skinned single-draw bodies), Preact UI shell, dev console, golden + e2e tests in CI, per-player party colours | ✅ |
-| **M3** | **Living objects** | Item/container/equipment model, use/take/drop/use-with, doors in nav, hollow buildings with roof dither fade, region portals, binary protocol + interest management, save/load (IndexedDB + SQLite) | ✅ |
-| **M4** | **Conversation** | Ink integration, keyword topics, flags, quests & journal, barks, shops | ✅ |
-| **M5** | **Combat** | Hearth & Steel rules, RTwP, abilities/spells with AoE decals, party AI presets, auto-pause, co-op pause voting, token identities, world lobby | ✅ |
-| **M6** | **Pipeline & editor** | Blender region add-on (heightfield, props, nav blocks, models; import + export), gltf-transform/meshopt pipeline with LODs, in-engine editor with write-back to YAML | ✅ |
-| **M7** | **Presentation** | CSM (ultra), pooled point lights, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, weather (clear/overcast/rain/storm/fog with lightning, rain streaks, wind, rain and thunder audio), procedural audio and music, quality tiers with auto-benchmark | ✅ |
+| **M3** | **Living objects** | Item/container/equipment model, use/take/drop/use-with, doors in nav, hollow buildings with roof dither fade, region portals, nav layers within a region (the tavern loft), binary protocol + interest management, save/load (IndexedDB/OPFS + SQLite/Postgres) | ✅ |
+| **M4** | **Conversation** | Ink integration, keyword topics, global and per-player flags, quests & journal, barks, shops, co-op watching and choice votes | ✅ |
+| **M5** | **Combat** | Hearth & Steel rules, RTwP, abilities/spells with AoE decals, party AI presets, auto-pause, co-op pause voting, token identities, world lobby, line of sight for reach, per-client bandwidth caps (priority accumulator) | ✅ |
+| **M6** | **Pipeline & editor** | Blender region add-on (heightfield, props, nav blocks, models, §13.1 markers and collections; import + export), gltf-transform/meshopt pipeline with LODs (hand-made LOD1 honoured), in-engine editor with write-back to YAML | ✅ |
+| **M7** | **Presentation** | CSM (ultra), pooled point lights with up to 4 point-light shadows, Rapier camera collision, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, weather (clear/overcast/rain/storm/fog with lightning, rain streaks, wind, rain and thunder audio), procedural audio and music, quality tiers with auto-benchmark | ✅ |
 | **M8** | **Vertical slice** | Oljaer village shard (village, forest, bandit camp, wolf den, hermit) + barrow crypt; 10 quests, 7 NPCs with schedules, EN + partial DE | ✅ |
 | **M9** | **Shattered world** | Cosmos (Kepler orbits, per-shard spin and local solar time), island terrain and nav, baked shard proxies, sky dome, skyship ferries with a streamed voyage transition, the city shard of Aumen, shard crystals and the first two legs of the main quest | ✅ |
 | **M10** | **The trail** | Far Lantern shard (the Lantern tower, the Vey house), the Lantern packet route, orbital decay of drained shards and their repair, the sorceress reveal, and the alternative-cure finale | ✅ |
@@ -1094,7 +1152,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | Scope explosion ("general engine") | Every feature must ship in the reference setting first; the engine is extracted from real use | ✅ every engine feature since M9 (cosmos, islands, proxies, voyages, decay) was built for the shattered-world story and is exercised by its quests |
 | Content production cost (art) | Strong conventions, modular kits, instancing; art direction tolerant of stylisation | ✅ procedural and headless-Blender assets, merged static meshes, instanced trees and impostors |
 | Co-op pacing (pause, dialogue, rest) | Decided early (§7.6); prototype with two players in M5 | ✅ pause voting covered by `coop.spec.ts` |
-| JSON replication cost | Binary protocol + interest management in M3, before content scales | ✅ MessagePack codec (`net/codec.ts`), interest radius; 4.9–6 KB/s per client measured |
+| JSON replication cost | Binary protocol + interest management in M3, before content scales | ✅ MessagePack codec (`net/codec.ts`), interest radius, priority accumulator under a per-tick byte budget; 4.9–6 KB/s per client measured |
 | Static world drift between client/server | Determinism rules (§6.3) + static-world hash in `welcome` (M2) | ✅ `regionHashes` in welcome, checked as each region is built lazily; shard terrain ignores the world seed so proxies match |
 | Large worlds & memory | Regions joined by portals, 64 m render chunks with LOD; HPA* if regions outgrow 256 m | ✅ HPA* in `navgrid.ts` (Aumen is 448 m); regions built only when first visited |
 | Frame rate unverified on real GPUs | §20 targets are measured on reference hardware | ⏳ open: this machine's NVIDIA driver needs a reboot (library 580.196 vs. the loaded kernel module) before Chrome can use it |
@@ -1149,7 +1207,8 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Orbital decay grows eccentricity, never the period | Drained shards visibly wander yet stay reachable; a period change would drift neighbours apart and strand ferry routes |
 | 2026-12-31 | Orbital changes and city ruins are story events, not simulation | Collisions are the plot's biggest beats: scripting them makes them land on cue, replicate as flags, and stay deterministic |
 | 2026-12-31 | Region states replace a region under its own id | Portals, saves, routes and scripts keep working; the static world is rebuilt from seed and verified by hash like any other |
-| 2026-12-31 | No physics engine (Rapier deferred) | Arcs are analytic and collision is on the nav grid; a WASM physics engine would add load time and a second source of truth to keep deterministic |
-| 2026-12-31 | IndexedDB without OPFS; SQLite without Postgres | Saves are small and worlds are small: the simpler store meets every budget, and both sit behind one save interface |
+| 2026-12-31 | Rapier only on the client, only for the camera, loaded lazily | Camera collision is presentation: the sim stays deterministic on its grid, and the WASM costs nothing until a region is shown |
+| 2026-12-31 | Postgres store reads from memory, writes behind | Keeps the store interface synchronous like SQLite's, so the world manager is the same over either; a server's worlds fit in memory |
+| 2026-12-31 | Nav layers as spaces `region#level` | Every system that asked "same region?" now asks "same space?"; region-wide things (interest, story, saves) are unchanged |
 | 2026-12-31 | One Cosmos per Simulation, driven by replicated flags | Crystal repair is world state: one server's worlds don't share a sky, and clients agree via the journal |
 | 2026-12-31 | Open to co-op by uploading the save | Reuses save/load and token identities; no live migration protocol is needed, and the server validates the save before it becomes a world |

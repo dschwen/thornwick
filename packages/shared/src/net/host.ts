@@ -115,6 +115,16 @@ export class GameHost {
     return n;
   }
 
+  /** Player states of the connected players. */
+  private online(): NonNullable<ReturnType<Simulation['player']>>[] {
+    const out: NonNullable<ReturnType<Simulation['player']>>[] = [];
+    for (const s of this.sessions.values()) {
+      const p = s.playerId ? this.sim.player(s.playerId) : undefined;
+      if (p) out.push(p);
+    }
+    return out;
+  }
+
   get playerNames(): string[] {
     return [...this.sessions.values()].filter((s) => s.playerId).map((s) => s.name);
   }
@@ -216,13 +226,14 @@ export class GameHost {
         else {
           p.pauseVote = !!cmd.paused;
           if (!cmd.paused) for (const o of this.sim.players.values()) o.pauseVote = false;
-          this.sim.paused = [...this.sim.players.values()].every((o) => o.pauseVote);
+          // Only connected players vote: those restored from a save may be offline.
+          this.sim.paused = this.online().every((o) => o.pauseVote);
         }
         continue;
       }
       if (cmd.t === 'tactical') {
         p.tactical = !!cmd.on;
-        this.sim.speed = [...this.sim.players.values()].some((o) => o.tactical) ? 0.25 : 1;
+        this.sim.speed = this.online().some((o) => o.tactical) ? 0.25 : 1;
         continue;
       }
       try {
@@ -380,7 +391,7 @@ export class GameHost {
       gone,
       ev: events.filter((ev) => this.eventVisible(ev, playerId, regions)),
       players: this.playerCount,
-      pauseVotes: [...this.sim.players.values()].filter((p) => p.pauseVote).length,
+      pauseVotes: this.online().filter((p) => p.pauseVote).length,
       combat: !!this.sim.player(playerId)?.inCombat,
     };
   }

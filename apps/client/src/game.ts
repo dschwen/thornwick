@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { activeRegionDef, buildRegion, PROTOCOL_VERSION, type CutsceneShot, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
+import { activeRegionDef, applyFelled, buildRegion, PROTOCOL_VERSION, type CutsceneShot, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
 import { audio } from './audio/audio';
 import { bundle, db } from './content';
 import { itemName, locale, t, tl } from './i18n';
@@ -222,6 +222,11 @@ export class Game {
       if (k.startsWith('region_') && flags[k] !== this.flags[k]) changed.add(k.slice(7));
     this.flags = { ...flags };
     db.cosmos.syncFlags(flags);
+    // Felled trees (DESIGN.md §8.1): patch the built static worlds and the scene.
+    for (const [id, w] of this.regions) {
+      const felled = applyFelled(w, flags);
+      if (id === this.world?.region) for (const i of felled) this.scene?.props.fell(i);
+    }
     const states: Record<string, string> = {};
     for (const [k, v] of Object.entries(flags)) if (k.startsWith('region_') && typeof v === 'string') states[k.slice(7)] = v;
     if (this.shardSky) this.shardSky.states = states;
@@ -249,6 +254,7 @@ export class Game {
     const def = activeRegionDef(db, id, this.flags);
     if (!def) throw new Error(`Unknown region ${id}`);
     w = buildRegion(def, this.seed, bundle.manifests);
+    applyFelled(w, this.flags);
     // The welcome's hashes hold for the states regions were in then.
     const sameState = (this.welcome?.regionStates?.[id] ?? undefined) === (typeof this.flags[`region_${id}`] === 'string' ? this.flags[`region_${id}`] : undefined);
     const expect = sameState ? this.welcome?.regionHashes[id] : undefined;
@@ -526,7 +532,34 @@ export class Game {
   }
 
   groundRay(ray: THREE.Ray): THREE.Vector3 | null {
+    // On an upper level, clicks land on its floor where it has one (DESIGN.md §8.6).
+    const lv = this.viewerLevel();
+    const level = lv ? this.world.levels.find((l) => l.id === lv) : undefined;
+    if (level && Math.abs(ray.direction.y) > 1e-4) {
+      const d = (level.y - ray.origin.y) / ray.direction.y;
+      if (d > 0) {
+        const p = ray.at(d, new THREE.Vector3());
+        if (level.cells.some((c) => c.x === Math.floor(p.x) && c.z === Math.floor(p.z))) return p;
+      }
+    }
     return raycastTerrain(this.world, ray);
+  }
+
+  /** Level the party leader stands on in this region (0 = ground). */
+  viewerLevel(): number {
+    const lead = this.cw.party().find((p) => !p.s.dead && p.s.region === this.world?.region);
+    return lead?.s.lv ?? 0;
+  }
+
+  /** Upper levels to hide: the party is below them, inside their building. */
+  private hiddenLevels(): Set<number> {
+    const out = new Set<number>();
+    const lv = this.viewerLevel();
+    for (const l of this.world.levels) {
+      const b = this.world.buildings.find((x) => x.id === l.building);
+      if (lv < l.id && b && this.insideBuilding(b)) out.add(l.id);
+    }
+    return out;
   }
 
   applyQuality(): void {
@@ -949,6 +982,8 @@ export class Game {
         this.cam.closeUp(null);
         this.engine.setFocus(null);
       }
+      const lv = this.viewerLevel();
+      this.cam.floorY = lv ? (this.world.levels.find((l) => l.id === lv)?.y ?? null) : null;
       this.cam.update(dt, this.engine.camera);
       this.engine.setShadowFocus(this.cam.focus);
     }
@@ -958,13 +993,15 @@ export class Game {
     this.updateProbe(minutes, dt);
     this.rain?.update(dt, this.cam.focus, this.engine.weather, Game.RAIN_DENSITY[this.engine.quality]);
     if (ui.weather.value !== weather.kind) ui.weather.value = weather.kind;
+    const hidden = this.world ? this.hiddenLevels() : new Set<number>();
+    this.views.hiddenLevels = hidden;
     this.views.update(dt, tick, this.engine.camera, this.cam.focus, 40 + this.cam.distance * 1.6);
     this.fx.update(dt);
     const sc = this.scene;
     const focus = this.voyage ? this.voyage.flight.position : this.cam.focus;
     if (sc) {
       sc.terrain.update(focus);
-      sc.props.update(dt, focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding);
+      sc.props.update(dt, focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding, hidden);
       sc.grass.update(focus, 70);
       sc.grass.wind.value = 0.4 + 1.8 * this.engine.weather.wind;
     }

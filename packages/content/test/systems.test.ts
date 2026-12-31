@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardXp, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
+import { awardXp, felledFlag, isTree, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
 import { createContent } from '../src/index';
 import { authored, join, makeHost, run, until } from './helpers';
 
@@ -224,5 +224,111 @@ describe('bandwidth caps (DESIGN.md §7.3, priority accumulator)', () => {
     run(host, 5);
     const session = [...(host as unknown as { sessions: Map<string, { pending: Map<number, number> }> }).sessions.values()][0]!;
     expect(session.pending.size).toBe(0);
+  });
+});
+
+describe('nav levels (DESIGN.md §8.6)', () => {
+  it('takes the party up to the tavern loft and back, keeping spaces apart', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const sim = host.sim;
+    const party = sim.partyOf(c.playerId);
+    const lead = party[0]!;
+    const w = sim.region('oljaer');
+    expect(w.levels.map((l) => l.id)).toEqual([1]);
+    const loft = w.levels[0]!;
+    expect(loft.y).toBeGreaterThan(w.terrain.heightAt(128, 152) + 2.5);
+    // Loft floor cells are walkable only on level 1; the gallery's open air nowhere.
+    expect(loft.nav.walkable(125.5, 153.5)).toBe(true);
+    expect(loft.nav.walkable(125.5, 149.5)).toBe(false);
+    // The chest upstairs is out of reach from the bar right below it.
+    const chest = authored(sim, 'loft_chest');
+    expect(sim.world.get(chest, 'transform')!.level).toBe(1);
+    c.cmd({ t: 'dev', op: { op: 'teleport', region: 'oljaer', x: 126.5, z: 153.5 } } as never);
+    run(host, 0.2);
+    expect(reachDistance(sim, lead, chest)).toBe(Infinity);
+
+    // Up the stairs.
+    c.cmd({ t: 'dev', op: { op: 'teleport', region: 'oljaer', x: 131.5, z: 148.8 } } as never);
+    run(host, 0.2);
+    c.cmd({ t: 'use', id: lead, target: authored(sim, 'tavern_stairs_up') });
+    expect(until(host, () => sim.world.get(lead, 'transform')!.level === 1, 20)).toBe(true);
+    const up = party.filter((e) => sim.world.get(e, 'transform')!.level === 1);
+    expect(up.length).toBe(party.length);
+    // Walk across the loft and open the chest.
+    c.cmd({ t: 'move', ids: [lead], x: 126.5, z: 153.5 });
+    expect(until(host, () => Math.hypot(sim.world.get(lead, 'transform')!.x - 126.5, sim.world.get(lead, 'transform')!.z - 153.5) < 1.2, 30)).toBe(true);
+    expect(sim.world.get(lead, 'transform')!.level).toBe(1);
+    expect(reachDistance(sim, lead, chest)).toBeLessThan(2);
+    // Someone below at the same spot does not collide with the party above.
+    const below = sim.world.get(authored(sim, 'tavern_table1'), 'transform')!;
+    expect(below.level ?? 0).toBe(0);
+    // Replicated: clients learn the level.
+    run(host, 0.2);
+    const st = sim.entityState(lead, c.playerId)!;
+    expect(st.lv).toBe(1);
+
+    // Saves keep the level.
+    const again = makeHost({ save: JSON.parse(JSON.stringify(serializeSave(sim))) });
+    expect(again.sim.world.get(lead, 'transform')!.level).toBe(1);
+
+    // And back down.
+    c.cmd({ t: 'move', ids: [lead], x: 131.5, z: 153.5 });
+    run(host, 4);
+    c.cmd({ t: 'use', id: lead, target: authored(sim, 'tavern_stairs_down') });
+    expect(until(host, () => !sim.world.get(lead, 'transform')!.level, 20)).toBe(true);
+    expect(w.nav.walkable(sim.world.get(lead, 'transform')!.x, sim.world.get(lead, 'transform')!.z)).toBe(true);
+  });
+});
+
+describe('felling trees (DESIGN.md §8.1)', () => {
+  it('turns a static tree into logs, a stump and open ground, kept in saves', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const sim = host.sim;
+    const w = sim.region('oljaer');
+    const i = w.props.findIndex((p) => isTree(p) && Math.hypot(p.x - 130, p.z - 100) < 40);
+    expect(i).toBeGreaterThanOrEqual(0);
+    const tree = w.props[i]!;
+    const lead = sim.partyOf(c.playerId)[0]!;
+    c.cmd({ t: 'dev', op: { op: 'teleport', region: 'oljaer', x: tree.x + 1.5, z: tree.z } } as never);
+    run(host, 0.2);
+    expect(w.nav.staticWalkable(tree.x, tree.z)).toBe(false);
+    // No axe: nothing happens.
+    c.cmd({ t: 'chop', id: lead, x: tree.x, z: tree.z });
+    run(host, 3);
+    expect(w.props[i]!.felled).toBeFalsy();
+    c.cmd({ t: 'dev', op: { op: 'give', item: 'hatchet', qty: 1 } } as never);
+    run(host, 0.1);
+    c.cmd({ t: 'chop', id: lead, x: tree.x, z: tree.z });
+    expect(until(host, () => !!w.props[i]!.felled, 10)).toBe(true);
+    expect(sim.flags[felledFlag('oljaer', i)]).toBeTypeOf('number');
+    expect(w.nav.staticWalkable(tree.x, tree.z)).toBe(true);
+    const logs = [...sim.world.store('item')].filter(([, it]) => it.def === 'log');
+    expect(logs.length).toBe(2);
+    // A fresh host from the save rebuilds the world and fells the same tree.
+    const again = makeHost({ save: JSON.parse(JSON.stringify(serializeSave(sim))) });
+    expect(again.sim.region('oljaer').props[i]!.felled).toBe(true);
+    expect(again.sim.region('oljaer').nav.staticWalkable(tree.x, tree.z)).toBe(true);
+  });
+});
+
+describe('co-op pause votes count only connected players', () => {
+  it('pauses when everyone online agrees, even with offline players restored from the save', () => {
+    const first = makeHost({ persistent: true } as never);
+    join(first, 'x', 'Xan');
+    join(first, 'y', 'Yva');
+    run(first, 0.2);
+    const host = makeHost({ save: JSON.parse(JSON.stringify(serializeSave(first.sim))), persistent: true } as never);
+    expect(host.sim.players.size).toBeGreaterThanOrEqual(2);
+    const a = join(host, 'a', 'Ann');
+    const b = join(host, 'b', 'Bo');
+    run(host, 0.1);
+    a.cmd({ t: 'pause', paused: true });
+    run(host, 0.1);
+    expect(host.sim.paused).toBe(false);
+    b.cmd({ t: 'pause', paused: true });
+    run(host, 0.1);
+    expect(host.sim.paused).toBe(true);
   });
 });

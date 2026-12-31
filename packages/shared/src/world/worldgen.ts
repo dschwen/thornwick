@@ -8,6 +8,8 @@ export type PropKind = 'oak' | 'pine' | 'rock' | 'wall' | 'pillar' | 'rubble' | 
 
 export interface PropInstance {
   kind: PropKind;
+  /** Felled (DESIGN.md §8.1): a stump now; set from `felled:` flags, never hashed. */
+  felled?: boolean;
   x: number;
   z: number;
   /** Visual only (never used by simulation). */
@@ -38,6 +40,8 @@ export interface StaticWorld {
   def: RegionDef;
   terrain: Terrain;
   nav: NavGrid;
+  /** Upper nav layers (DESIGN.md §8.6), by id; level 0 is `nav`. */
+  levels: WorldLevel[];
   props: PropInstance[];
   buildings: Building[];
   sites: { id: string; x: number; z: number }[];
@@ -56,6 +60,17 @@ export interface StaticWorld {
   spawn: Vec2;
   /** Hash of everything that must match between server and client. */
   hash: string;
+}
+
+/** One nav layer over the ground: an upper floor or loft inside a building. */
+export interface WorldLevel {
+  id: number;
+  building: string;
+  /** World height of its floor. */
+  y: number;
+  nav: NavGrid;
+  /** Cells to draw: floor, wall or railing, in 1 m cells (world coordinates). */
+  cells: { x: number; z: number; ch: '.' | '#' | '=' }[];
 }
 
 export interface River {
@@ -106,12 +121,40 @@ function hashWorld(w: Omit<StaticWorld, 'hash'>): string {
   for (const b of w.buildings) h.str(b.id).num(b.x).num(b.z);
   for (const p of w.ponds) h.num(p.x).num(p.z).num(p.r).num(p.level);
   for (const r of w.rivers ?? []) for (const [x, z, l] of r.samples) h.num(x).num(z).num(l);
+  for (const l of w.levels) h.num(l.id).num(l.y).bytes(l.nav.blocked);
   return h.hex();
 }
 
-function finish(w: Omit<StaticWorld, 'hash'>): StaticWorld {
+function buildLevels(w: Omit<StaticWorld, 'hash' | 'levels'>): WorldLevel[] {
+  return w.def.levels.map((l) => {
+    const b = w.buildings.find((x) => x.id === l.building);
+    if (!b) throw new Error(`Region ${w.region}: level ${l.id} names unknown building '${l.building}'`);
+    const nav = new NavGrid(w.nav.width, w.nav.height);
+    nav.blocked.fill(1);
+    const cells: WorldLevel['cells'] = [];
+    l.map.forEach((row, dz) => {
+      for (let dx = 0; dx < row.length; dx++) {
+        const ch = row[dx]!;
+        const x = l.origin.x + dx;
+        const z = l.origin.z + dz;
+        if (ch === '.') nav.setBlocked(x, z, false);
+        else if (ch === '#') nav.setOpaque(x, z);
+        if (ch === '.' || ch === '#' || ch === '=') cells.push({ x, z, ch });
+      }
+    });
+    return { id: l.id, building: l.building, y: w.terrain.heightAt(b.x, b.z) + l.y, nav, cells };
+  });
+}
+
+/** The nav layer a position is on (DESIGN.md §8.6). */
+export function navAt(w: StaticWorld, level: number | undefined): NavGrid {
+  return level ? (w.levels.find((l) => l.id === level)?.nav ?? w.nav) : w.nav;
+}
+
+function finish(w: Omit<StaticWorld, 'hash' | 'levels'>): StaticWorld {
   for (const o of w.def.navOverrides) w.nav.setBlocked(o.x, o.z, o.block);
-  return { ...w, hash: hashWorld(w) };
+  const full = { ...w, levels: buildLevels(w) };
+  return { ...full, hash: hashWorld(full) };
 }
 
 function lightsOf(def: RegionDef): LightSpot[] {

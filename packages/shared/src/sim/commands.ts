@@ -23,6 +23,8 @@ export type Command =
   | { t: 'talk'; id: number; target: number }
   | { t: 'pick'; id: number; target: number }
   | { t: 'push'; id: number; target: number }
+  /** Fell the tree standing at (x, z) with an axe (DESIGN.md §8.1). */
+  | { t: 'chop'; id: number; x: number; z: number }
   // inventory
   | { t: 'moveItem'; item: number; to: { container: number } | { equip: Slot; actor: number } | { ground: number }; qty?: number }
   | { t: 'consume'; id: number; item: number }

@@ -1,9 +1,11 @@
+import { hashOf, navOf, sameSpace } from './space';
+import { felledFlag, fellTree, treeAt } from '../world/felling';
 import type { Intent } from '../components';
 import type { Entity } from '../ecs';
 import { check, roll } from '../rules/rules';
 import { alive, applyEffect, clearIntent, heal, isHostile, performAbility, performAttack, weaponOf } from './combat';
 import { startDialogue } from './dialogue';
-import { REACH, contentsOf, countItems, defOf, moveItem, rootOf, takeItems } from './items';
+import { REACH, contentsOf, countItems, defOf, moveItem, rootOf, spawnItem, takeItems } from './items';
 import { isMoving, openDoor, requestMove, stopMoving } from './movement';
 import { settleSchedules } from './schedule';
 import type { Simulation } from './simulation';
@@ -32,6 +34,8 @@ function rangeFor(sim: Simulation, e: Entity, intent: Intent): number {
       return 3;
     case 'follow':
       return 3;
+    case 'chop':
+      return REACH + 0.5;
     default:
       return REACH + tr;
   }
@@ -62,15 +66,15 @@ export function intentSystem(sim: Simulation, active: Set<string>): void {
         clearIntent(sim, e);
         continue;
       }
-    } else if (intent.point) tp = { ...intent.point, region: t.region };
-    if (!tp || tp.region !== t.region) {
+    } else if (intent.point) tp = { ...intent.point, region: t.region, ...(t.level ? { level: t.level } : {}) };
+    if (!tp || !sameSpace(tp, t)) {
       clearIntent(sim, e);
       continue;
     }
     const d = Math.hypot(tp.x - t.x, tp.z - t.z);
     const range = rangeFor(sim, e, intent);
     const needsLos = intent.type === 'attack' || intent.type === 'cast';
-    const nav = sim.region(t.region).nav;
+    const nav = navOf(sim, t);
     const inRange = d <= range && (!needsLos || d < 1.5 || nav.lineWalkable(t, tp));
     if (!inRange) {
       if (intent.type === 'follow' && d < range + 2) continue;
@@ -121,8 +125,38 @@ export function intentSystem(sim: Simulation, active: Set<string>): void {
         clearIntent(sim, e);
         if (player) doPush(sim, e, intent.target!, player);
         break;
+      case 'chop':
+        clearIntent(sim, e);
+        if (player && intent.point) doChop(sim, e, intent.point, player);
+        break;
     }
   }
+}
+
+/**
+ * Fell a tree (DESIGN.md §8.1) with an axe someone in the party carries: the tree
+ * becomes a stump (flag `felled:<region>:<i>`, saved and replicated), its nav cells
+ * open, and two logs drop beside it.
+ */
+function doChop(sim: Simulation, e: Entity, at: { x: number; z: number }, player: string): void {
+  const t = sim.world.get(e, 'transform')!;
+  const w = sim.region(t.region);
+  const i = treeAt(w, at.x, at.z, 0.5);
+  if (i === null) return;
+  const axe = [...sim.world.store('item')].some(([it, item]) => sim.db.items.get(item.def)?.tool === 'axe' && partyHolders(sim, player).includes(rootOf(sim, it)));
+  if (!axe) {
+    sim.message(player, 'msg.need_axe');
+    return;
+  }
+  const p = w.props[i]!;
+  fellTree(w, i);
+  sim.flags[felledFlag(t.region, i)] = Math.floor(sim.minutes);
+  for (let k = 0; k < 2; k++) {
+    const spot = navOf(sim, t).nearestWalkable(p.x + (k ? 1.2 : -1.2), p.z + 0.4) ?? { x: p.x, z: p.z };
+    spawnItem(sim, 'log', 1, { region: t.region, x: spot.x, z: spot.z });
+  }
+  sim.emit({ k: 'sound', region: t.region, s: 'chop', x: p.x, z: p.z });
+  sim.message(player, 'msg.felled', { name: sim.world.get(e, 'actor')!.name });
 }
 
 function partyHolders(sim: Simulation, player: string): Entity[] {
@@ -286,7 +320,7 @@ export function doPush(sim: Simulation, actor: Entity, target: Entity, player: s
   const d = Math.hypot(dx, dz) || 1;
   const nx = t.x + (dx / d) * 1.0;
   const nz = t.z + (dz / d) * 1.0;
-  const nav = sim.region(t.region).nav;
+  const nav = navOf(sim, t);
   const sameCell = Math.floor(nx) === Math.floor(t.x) && Math.floor(nz) === Math.floor(t.z);
   if (!sameCell && !nav.walkable(nx, nz)) {
     sim.message(player, 'msg.wont_budge');
@@ -321,7 +355,7 @@ export function consumeItem(sim: Simulation, actor: Entity, item: Entity, player
 /** Rest at a bed or campfire: 8 hours pass, everyone heals (DESIGN.md §7.6). */
 export function rest(sim: Simulation, player: string, at: Entity): void {
   const t = sim.world.get(at, 'transform')!;
-  const danger = (sim.hashes.get(t.region)?.query(t.x, t.z, 20) ?? []).some(
+  const danger = (hashOf(sim, t)?.query(t.x, t.z, 20) ?? []).some(
     (o) => alive(sim, o) && sim.world.get(o, 'actor')!.kind === 'monster' && sim.partyOf(player).some((p) => isHostile(sim, p, o)),
   );
   if (danger || sim.player(player)?.inCombat) {
@@ -332,7 +366,7 @@ export function rest(sim: Simulation, player: string, at: Entity): void {
   for (const p of sim.players.values()) {
     const ok = sim.partyOf(p.id).filter((e) => alive(sim, e)).every((e) => {
       const et = sim.world.get(e, 'transform')!;
-      return et.region === t.region && Math.hypot(et.x - t.x, et.z - t.z) < 15;
+      return sameSpace(et, t) && Math.hypot(et.x - t.x, et.z - t.z) < 15;
     });
     if (!ok) {
       sim.message(player, 'msg.rest_wait');
@@ -361,10 +395,10 @@ export function travel(sim: Simulation, player: string, portal: Entity): void {
   const pt = sim.world.get(portal, 'transform')!;
   if (!u.portal || !sim.regions.has(u.portal.region)) return;
   const dest = u.portal;
-  const nav = sim.region(dest.region).nav;
+  const nav = navOf(sim, dest);
   const members = sim.partyOf(player).filter((e) => {
     const t = sim.world.get(e, 'transform')!;
-    return t.region === pt.region && Math.hypot(t.x - pt.x, t.z - pt.z) < 14;
+    return sameSpace(t, pt) && Math.hypot(t.x - pt.x, t.z - pt.z) < 14;
   });
   members.forEach((e, i) => {
     const t = sim.world.get(e, 'transform')!;
@@ -372,6 +406,8 @@ export function travel(sim: Simulation, player: string, portal: Entity): void {
     stopMoving(sim, e);
     clearIntent(sim, e);
     t.region = dest.region;
+    if (dest.level) t.level = dest.level;
+    else delete t.level;
     t.x = p.x;
     t.z = p.z;
     sim.markDirty(e);

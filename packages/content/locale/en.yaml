@@ -68,6 +68,8 @@ ui:
   attack: Attack
   pick_lock: Pick lock
   push: Push
+  chop: Fell tree
+  tree: Tree
   use_with: Use with…
   drop: Drop
   equip: Equip
@@ -323,6 +325,10 @@ item:
   backpack.desc: Holds a good deal more than pockets.
   pouch: pouch
   pouch.desc: A small leather pouch.
+  hatchet: hatchet
+  hatchet.desc: A short axe for firewood. Fells a tree in a few honest strokes.
+  log: log
+  log.desc: A length of fresh-cut trunk, sticky with sap.
   rope: rope
   rope.desc: Thirty feet of hemp. Endlessly useful.
   lockpick: lockpick
@@ -571,6 +577,8 @@ msg:
   slain: "{name} is slain."
   learned: "New topic: {keyword}"
   no_path: "{name} can't find a way there."
+  need_axe: "You need an axe to fell a tree."
+  felled: "{name} fells the tree. Timber!"
   locked: It's locked.
   unlocked: Unlocked.
   locked_it: Locked.

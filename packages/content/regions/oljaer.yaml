@@ -14,13 +14,32 @@ island: { radius: 110, wobble: 0.07, relief: 9, plateau: 46, plateauHeight: 2.5,
 ambience: outdoor
 music: explore
 spawn: { x: 131, z: 134 }
+# The loft stair's flight stands in these ground cells.
+navOverrides:
+  - { x: 132, z: 150, block: true }
+  - { x: 132, z: 151, block: true }
+# Upper nav levels (DESIGN.md §8.6). '.' floor, '#' wall, '=' railing, ' ' open air.
+levels:
+  - id: 1
+    building: tavern
+    y: 3.0
+    origin: { x: 122, z: 148 }
+    map:
+      - "############"
+      - "#          #"
+      - "#          #"
+      - "#========= #"
+      - "#..........#"
+      - "#..........#"
+      - "#..........#"
+      - "############"
 buildings:
   - { id: house_miller, x: 128, z: 110, hx: 4, hz: 3, door: s }
   - { id: smithy, x: 147, z: 122, hx: 3, hz: 4, door: w, roof: 0x5a4a3a, wall: 0xb8a890 }
   - { id: house_weaver, x: 143, z: 143, hx: 3.5, hz: 3.5, door: n, wall: 0xe8dcc0 }
   - { id: house_farmer, x: 113, z: 145, hx: 4, hz: 3, door: n, wall: 0xd9c9a6 }
   - { id: chapel, x: 108, z: 124, hx: 3, hz: 4.5, door: e, height: 3.6, roof: 0x5a5f6a, wall: 0xe8e4dc }
-  - { id: tavern, x: 128, z: 152, hx: 6, hz: 4, door: n, height: 3.6, wall: 0xcfbf9f }
+  - { id: tavern, x: 128, z: 152, hx: 6, hz: 4, door: n, height: 6.2, wall: 0xcfbf9f }
 sites:
   - { id: well, x: 130.5, z: 130.5 }
   - { id: mill_yard, x: 124, z: 116.5 }
@@ -77,6 +96,11 @@ placements:
   - { id: tavern_table2, type: usable, usable: misc, def: table, x: 131.5, z: 151.5, blocks: true }
   - { id: tavern_barrel, type: usable, usable: barrel, def: barrel, x: 123.5, z: 149.5, pushable: true, contents: [{ item: apple, qty: 4 }, { item: ale, qty: 2 }] }
   - { id: yard_crate, type: usable, usable: barrel, def: crate, x: 134.5, z: 146.5, pushable: true }
+  # the tavern loft (nav level 1, DESIGN.md §8.6), up a flight in the north-east corner
+  - { id: tavern_stairs_up, type: usable, usable: portal, def: stairs_up, x: 132.5, z: 149.5, portal: { region: oljaer, x: 131.5, z: 152.5, level: 1 }, blocks: true }
+  - { id: tavern_stairs_down, type: usable, usable: portal, def: stairs_down, level: 1, x: 132.5, z: 152.5, portal: { region: oljaer, x: 131.5, z: 149.5 }, blocks: true }
+  - { id: loft_bed, type: usable, usable: bed, def: bed, level: 1, x: 124.5, z: 154.5 }
+  - { id: loft_chest, type: usable, usable: chest, def: chest, level: 1, x: 126.5, z: 154.5, contents: [{ item: bread, qty: 1 }, { item: gold, qty: 9 }] }
   # field
   - { id: wheat1, type: item, def: wheat, x: 97.5, z: 125.5 }
   - { id: wheat2, type: item, def: wheat, x: 99.5, z: 131.5 }

@@ -1,3 +1,4 @@
+import { sameSpace } from './space';
 import { recruit } from './spawn';
 import { Story } from 'inkjs';
 import { sail } from './voyage';
@@ -141,7 +142,7 @@ function nearbyWatchers(sim: Simulation, s: DialogueSession): string[] {
     if (p.id === s.player || (p.dialogue && p.dialogue !== s)) continue;
     const lead = sim.leaderOf(p.id);
     const lt = lead !== null ? sim.world.get(lead, 'transform') : undefined;
-    if (lt && lt.region === t.region && Math.hypot(lt.x - t.x, lt.z - t.z) <= WATCH_RADIUS) out.push(p.id);
+    if (lt && sameSpace(lt, t) && Math.hypot(lt.x - t.x, lt.z - t.z) <= WATCH_RADIUS) out.push(p.id);
   }
   return out;
 }
@@ -288,6 +289,6 @@ export function dialogueSystem(sim: Simulation): void {
     if (!s) continue;
     const a = sim.world.get(s.npc, 'transform');
     const b = sim.world.get(s.speaker, 'transform');
-    if (!a || !b || a.region !== b.region || Math.hypot(a.x - b.x, a.z - b.z) > 7 || sim.world.get(s.speaker, 'actor')?.dead) endDialogue(sim, p.id);
+    if (!a || !b || !sameSpace(a, b) || Math.hypot(a.x - b.x, a.z - b.z) > 7 || sim.world.get(s.speaker, 'actor')?.dead) endDialogue(sim, p.id);
   }
 }

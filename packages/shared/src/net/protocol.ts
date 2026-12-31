@@ -19,6 +19,8 @@ export interface EntityState {
   x?: number;
   z?: number;
   yaw?: number;
+  /** Nav layer (DESIGN.md §8.6): 0 ground, 1 first floor… */
+  lv?: number;
   // actor
   kind?: ActorKind;
   model?: string;

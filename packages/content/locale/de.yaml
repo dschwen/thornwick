@@ -68,6 +68,8 @@ ui:
   attack: Angreifen
   pick_lock: Schloss knacken
   push: Schieben
+  chop: Baum fällen
+  tree: Baum
   use_with: Benutzen mit…
   drop: Ablegen
   equip: Anlegen
@@ -178,6 +180,8 @@ item:
   bread: Laib Brot
   healing_potion: Heiltrank
   mana_potion: Manatrank
+  hatchet: Beil
+  log: Holzstamm
   rope: Seil
   wheat: Weizengarbe
   flour: Mehlsack
@@ -191,6 +195,8 @@ creature:
   skeleton: Skelett
   hollow_warden: der Hohle Wächter
 msg:
+  need_axe: "Du brauchst eine Axt, um einen Baum zu fällen."
+  felled: "{name} fällt den Baum. Achtung!"
   aumen_struck: "Aumen wurde getroffen. Der Amboss ist auf die Stadt gestürzt."
   joined: "{creature} schließt sich der Gruppe an."
   party_full: "Die Gruppe ist voll (höchstens sechs)."

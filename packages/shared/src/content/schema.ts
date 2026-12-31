@@ -31,6 +31,8 @@ export const ItemDef = z.object({
   bulk: z.number().min(0),
   value: z.number().int().min(0),
   stackable: z.boolean().default(false),
+  /** What it works as: `axe` fells trees (DESIGN.md §8.1). */
+  tool: z.string().optional(),
   slot: z.enum(SLOTS).optional(),
   /** Visual hint for the client: mesh shape + colour. */
   look: z.object({ shape: z.string(), color: z.number().int() }),
@@ -228,7 +230,10 @@ const Placement = z.object({
   lockDC: z.number().int().optional(),
   contents: z.array(z.object({ item: id, qty: z.number().int().default(1) })).optional(),
   station: z.string().optional(),
-  portal: z.object({ region: z.string(), x: z.number(), z: z.number() }).optional(),
+  /** Where using it takes the party; `level` picks a nav layer (DESIGN.md §8.6), so stairs inside a region are portals too. */
+  portal: z.object({ region: z.string(), x: z.number(), z: z.number(), level: z.number().int().min(0).optional() }).optional(),
+  /** Nav layer the placement stands on (0 = ground). */
+  level: z.number().int().min(0).optional(),
   text: z.string().optional(),
   script: z.string().optional(),
   /** Only present between these hours (e.g. night-blooming flowers). */
@@ -315,6 +320,22 @@ export const RegionDef = z.object({
   /** For generator 'ascii': rows of cells, `cell` metres each. */
   map: z.array(z.string()).optional(),
   cell: z.number().default(2),
+  /**
+   * Extra nav layers (DESIGN.md §8.6): upper floors and lofts over the ground, each an
+   * ascii map in 1 m cells from `origin`, at `y` metres above the floor of `building`.
+   * '.' floor, '#' wall, '=' railing (blocks, see-through), ' ' open air.
+   */
+  levels: z
+    .array(
+      z.object({
+        id: z.number().int().min(1),
+        building: z.string(),
+        y: z.number().positive(),
+        origin: z.object({ x: z.number().int(), z: z.number().int() }),
+        map: z.array(z.string()).min(1),
+      }),
+    )
+    .default([]),
   /** For generator 'manifest': file exported from Blender (packages/content/regions/). */
   manifest: z.string().optional(),
   buildings: z.array(BuildingDef).default([]),

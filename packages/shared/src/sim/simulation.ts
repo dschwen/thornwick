@@ -17,6 +17,7 @@ import { scheduleSystem } from './schedule';
 import type { ScriptRegistry } from './script';
 import { spawnRegionContent } from './spawn';
 import { SpatialHash } from './spatial';
+import { spaceOf } from './space';
 import { buildEntityState } from './state';
 
 export const TICK_RATE = 20;
@@ -279,9 +280,9 @@ export class Simulation {
     this.message(playerId, 'msg.learned', { keyword });
   }
 
-  posOf(e: Entity): Vec2 & { region: string } | null {
+  posOf(e: Entity): Vec2 & { region: string; level?: number } | null {
     const t = this.world.get(e, 'transform');
-    return t ? { x: t.x, z: t.z, region: t.region } : null;
+    return t ? { x: t.x, z: t.z, region: t.region, ...(t.level ? { level: t.level } : {}) } : null;
   }
 
   // ---------------------------------------------------------------- tick
@@ -310,17 +311,20 @@ export class Simulation {
   }
 
   private rebuildHashes(active: Set<string>): void {
+    // One hash per space (DESIGN.md §8.6): a region's ground and each of its levels.
     for (const r of active) {
-      let h = this.hashes.get(r);
-      if (!h) {
-        h = new SpatialHash(4);
-        this.hashes.set(r, h);
+      for (const key of [r, ...this.region(r).levels.map((l) => `${r}#${l.id}`)]) {
+        let h = this.hashes.get(key);
+        if (!h) {
+          h = new SpatialHash(4);
+          this.hashes.set(key, h);
+        }
+        h.clear();
       }
-      h.clear();
     }
     for (const e of this.world.query('actor', 'transform')) {
       const t = this.world.get(e, 'transform')!;
-      if (active.has(t.region) && !this.world.has(e, 'hidden')) this.hashes.get(t.region)!.insert(e, t.x, t.z);
+      if (active.has(t.region) && !this.world.has(e, 'hidden')) this.hashes.get(spaceOf(t))?.insert(e, t.x, t.z);
     }
   }
 

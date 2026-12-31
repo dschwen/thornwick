@@ -25,6 +25,8 @@ export class TacticalCamera {
   private readonly targetFocus = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
 
+  /** Floor height when the party is on an upper level (DESIGN.md §8.6); null = the ground. */
+  floorY: number | null = null;
   /** Rapier camera collision for the current region (null with `?camcollide=0`). */
   collision: CameraCollision | null;
   /** Current pulled-in distance (eases back out after an obstacle). */
@@ -116,7 +118,7 @@ export class TacticalCamera {
     this.tiltAmount = lerp(this.tiltAmount, c ? 0 : this.targetTilt, k);
     this.focus.x = lerp(this.focus.x, c ? c.x : this.targetFocus.x, kc);
     this.focus.z = lerp(this.focus.z, c ? c.z : this.targetFocus.z, kc);
-    const ground = Math.max(surfaceAt(this.world, this.focus.x, this.focus.z), this.world.terrain.waterLevel);
+    const ground = this.floorY ?? Math.max(surfaceAt(this.world, this.focus.x, this.focus.z), this.world.terrain.waterLevel);
     this.focus.y = lerp(this.focus.y, ground, 1 - Math.exp(-dt * 4));
 
     // Lower pitch when zoomed in (see faces), steeper when zoomed out (tactical).

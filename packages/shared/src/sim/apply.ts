@@ -1,4 +1,5 @@
 import type { AiPreset } from '../components';
+import { treeAt } from '../world/felling';
 import { SLOTS } from '../content/schema';
 import type { Entity } from '../ecs';
 import { alive, clearIntent, heal, kill } from './combat';
@@ -89,6 +90,16 @@ export function applyCommand(sim: Simulation, cmd: Command, player: string, opts
       if (!myAlive(cmd.id) || !exists(cmd.target)) return;
       setIntent(sim, cmd.id, { type: cmd.t, target: cmd.target, player });
       return;
+    case 'chop': {
+      if (!myAlive(cmd.id) || !finite(cmd.x, cmd.z)) return;
+      const t = sim.world.get(cmd.id, 'transform')!;
+      if (t.level) return; // trees grow on the ground
+      const i = treeAt(sim.region(t.region), cmd.x, cmd.z);
+      if (i === null) return;
+      const p = sim.region(t.region).props[i]!;
+      setIntent(sim, cmd.id, { type: 'chop', point: { x: p.x, z: p.z }, player });
+      return;
+    }
     case 'take':
       if (!myAlive(cmd.id) || !exists(cmd.item) || !sim.world.has(cmd.item, 'item')) return;
       // Only from the world or from containers this player has open / carries.
@@ -229,6 +240,7 @@ function applyDev(sim: Simulation, op: DevOp, player: string): void {
         const p = nav.nearestWalkable(op.x + (i % 2), op.z + Math.floor(i / 2)) ?? { x: op.x, z: op.z };
         stopMoving(sim, e);
         t.region = op.region;
+        delete t.level;
         t.x = p.x;
         t.z = p.z;
         sim.markDirty(e);
@@ -292,7 +304,7 @@ export function exportRegion(sim: Simulation, region: string): string {
     if (sim.removedAuthored.has(p.id)) continue;
     const e = sim.authoredIndex.get(p.id);
     const t = e !== undefined ? sim.world.get(e, 'transform') : undefined;
-    placements.push(t && t.region === region ? { ...p, x: round(t.x), z: round(t.z) } : { ...p });
+    placements.push(t && t.region === region ? { ...p, x: round(t.x), z: round(t.z), ...(t.level ? { level: t.level } : { level: undefined }) } : { ...p });
   }
   // Entities placed with the editor during this session.
   for (const [id, e] of sim.authoredIndex) {

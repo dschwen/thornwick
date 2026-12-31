@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { float, hash, screenCoordinate, step, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Building, PropInstance, StaticWorld } from '@world/shared';
+import type { Building, PropInstance, StaticWorld, WorldLevel } from '@world/shared';
 import { gltfLoader, modelParts, type ModelPart } from './assets';
 import { impostorFor, impostorMesh } from './impostor';
 import { mergeStatic } from './merge';
@@ -79,6 +79,8 @@ function hash01(a: number, b: number): number {
 export class Props {
   readonly group = new THREE.Group();
   readonly buildings: BuildingVisual[] = [];
+  /** Upper nav levels' geometry by level id (hidden while the party is below them inside). */
+  private readonly levelGroups = new Map<number, THREE.Group>();
   /** Roof / upper-floor models with the interior volumes under them (DESIGN.md §13.1). */
   private readonly layered: { obj: THREE.Object3D; over: NonNullable<StaticWorld['interiors']> }[] = [];
   private readonly treeChunks: TreeChunk[] = [];
@@ -95,6 +97,7 @@ export class Props {
     this.buildRocks(world.props.filter((p) => p.kind === 'rock'));
     this.buildDungeon(world.props);
     for (const b of world.buildings) this.buildBuilding(b);
+    for (const l of world.levels) this.buildLevel(l);
     this.buildLights();
     if (world.models.length) void this.loadModels();
   }
@@ -139,6 +142,7 @@ export class Props {
           v.set(p.x, this.world.terrain.heightAt(p.x, p.z) - 0.1, p.z);
           m.compose(v, q, s);
           for (const im of [...hi, ...lo]) im.setMatrixAt(i, m);
+          this.treeRefs.set(p, { meshes: [...hi, ...lo], index: i, far: null });
         });
         for (const im of [...hi, ...lo]) {
           im.castShadow = true;
@@ -155,10 +159,49 @@ export class Props {
           far.visible = false;
           this.group.add(far);
           chunk.far.push(far);
+          items.forEach((p, i) => {
+            const ref = this.treeRefs.get(p);
+            if (ref) ref.far = { mesh: far, index: i };
+          });
         }
       }
       this.treeChunks.push(chunk);
     }
+    for (const p of props) if (p.felled) this.showFelled(p);
+  }
+
+  /** Trees by prop, to fell them later: their instances in every LOD mesh. */
+  private readonly treeRefs = new Map<PropInstance, { meshes: THREE.InstancedMesh[]; index: number; far: { mesh: THREE.Mesh; index: number } | null }>();
+  private stumpGeo: THREE.BufferGeometry | null = null;
+
+  /** A tree was felled (DESIGN.md §8.1): hide its instances and leave a stump. */
+  fell(index: number): void {
+    const p = this.world.props[index];
+    if (p) this.showFelled(p);
+  }
+
+  private showFelled(p: PropInstance): void {
+    const ref = this.treeRefs.get(p);
+    if (!ref) return;
+    this.treeRefs.delete(p);
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const im of ref.meshes) {
+      im.setMatrixAt(ref.index, zero);
+      im.instanceMatrix.needsUpdate = true;
+    }
+    if (ref.far) {
+      const a = ref.far.mesh.geometry.getAttribute('iScale') as THREE.InstancedBufferAttribute;
+      a.setX(ref.far.index, 0);
+      a.needsUpdate = true;
+    }
+    this.stumpGeo ??= new THREE.CylinderGeometry(0.26, 0.34, 0.45, 9);
+    const stump = new THREE.Mesh(this.stumpGeo, new THREE.MeshStandardMaterial({ color: 0x6a4a2c, roughness: 0.95 }));
+    stump.position.set(p.x, this.world.terrain.heightAt(p.x, p.z) + 0.2, p.z);
+    stump.scale.setScalar(p.scale);
+    stump.castShadow = true;
+    stump.receiveShadow = true;
+    this.group.add(stump);
+    stump.updateMatrixWorld(true);
   }
 
   private buildRocks(rocks: PropInstance[]): void {
@@ -236,11 +279,60 @@ export class Props {
     }
   }
 
+  /**
+   * An upper level (DESIGN.md §8.6): plank floor runs, inner walls and railings. Cells
+   * on its building's outline are left to the building's own walls.
+   */
+  private buildLevel(l: WorldLevel): void {
+    const b = this.world.buildings.find((x) => x.id === l.building);
+    const g = new THREE.Group();
+    g.name = `level:${l.id}`;
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.9 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: b?.wall ?? 0xcfbf9f, roughness: 0.9 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.8 });
+    const outline = (x: number, z: number): boolean => !!b && (x <= b.x - b.hx || x + 1 >= b.x + b.hx || z <= b.z - b.hz || z + 1 >= b.z + b.hz);
+    const rows = new Map<number, number[]>();
+    for (const c of l.cells) {
+      if (c.ch === '.') rows.set(c.z, [...(rows.get(c.z) ?? []), c.x]);
+      else if (c.ch === '#' && !outline(c.x, c.z)) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1, 2.6, 1), wallMat);
+        m.position.set(c.x + 0.5, l.y + 1.3, c.z + 0.5);
+        g.add(m);
+      } else if (c.ch === '=') {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(1, 0.08, 0.08), railMat);
+        rail.position.set(c.x + 0.5, l.y + 0.95, c.z + 0.5);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 0.08), railMat);
+        post.position.set(c.x + 0.5, l.y + 0.47, c.z + 0.5);
+        g.add(rail, post);
+      }
+    }
+    // Floor: one slab per run of cells in a row, also under the railings' row edge.
+    for (const [z, xs] of rows) {
+      xs.sort((p, q) => p - q);
+      let start = xs[0]!;
+      for (let i = 1; i <= xs.length; i++) {
+        if (i < xs.length && xs[i] === xs[i - 1]! + 1) continue;
+        const end = xs[i - 1]! + 1;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(end - start, 0.2, 1), floorMat);
+        m.position.set((start + end) / 2, l.y - 0.1, z + 0.5);
+        g.add(m);
+        if (i < xs.length) start = xs[i]!;
+      }
+    }
+    g.traverse((o) => {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    });
+    this.group.add(g);
+    this.levelGroups.set(l.id, g);
+  }
+
   private buildBuilding(b: Building): void {
     const g = new THREE.Group();
     g.name = `building:${b.id}`;
     const ground = this.world.terrain.heightAt(b.x, b.z);
     const wallMat = new THREE.MeshStandardMaterial({ color: b.wall, roughness: 0.9 });
+    const glassMat = this.windowGlass;
     const trimMat = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.8 });
     const floorMat = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.9 });
     const T = 0.3;
@@ -249,7 +341,101 @@ export class Props {
     const x1 = b.x + b.hx;
     const z0 = b.z - b.hz;
     const z1 = b.z + b.hz;
-    const doorW = 1.25;
+ const doorW = 1.25;
+    // ---- windows and dressing (wall pieces around openings, frames, shutters, boxes)
+    const glassGeos: THREE.BufferGeometry[] = [];
+    const seed = hash01(b.x * 3.7, b.z * 1.9);
+    const SHUTTERS = [0x3f6a4a, 0x3a5478, 0x7a3a2a, 0x6a5a3a];
+    const shutterMat = new THREE.MeshStandardMaterial({ color: SHUTTERS[Math.floor(seed * SHUTTERS.length)]!, roughness: 0.85 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x77706a, roughness: 0.95 });
+    const boxMat = new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.9 });
+    const FLOWERS = [0xd04a6a, 0xe8c040, 0xf0f0f0, 0x9a5ad0];
+    /** Outward normal of the wall from (ax, az) to (bx, bz). */
+    const outward = (ax: number, az: number, bx: number, bz: number): [number, number] => {
+      const mx = (ax + bx) / 2 - b.x;
+      const mz = (az + bz) / 2 - b.z;
+      return az === bz ? [0, Math.sign(mz) || 1] : [Math.sign(mx) || 1, 0];
+    };
+    /** A box on the wall line: along [u0, u1] metres from (ax, az), heights [y0, y1], pushed `out` outward. */
+    const piece = (ax: number, az: number, bx: number, bz: number, u0: number, u1: number, y0: number, y1: number, depth: number, out: number, mat: THREE.Material, into?: THREE.BufferGeometry[]): void => {
+      const len = Math.hypot(bx - ax, bz - az);
+      const dx = (bx - ax) / len;
+      const dz = (bz - az) / len;
+      const [nx, nz] = outward(ax, az, bx, bz);
+      const u = (u0 + u1) / 2;
+      const geo = new THREE.BoxGeometry(u1 - u0, y1 - y0, depth);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(ax + dx * u + nx * out, ground + (y0 + y1) / 2 - 0.2, az + dz * u + nz * out);
+      m.rotation.y = -Math.atan2(dz, dx);
+      if (into) {
+        m.updateMatrix();
+        into.push(geo.clone().applyMatrix4(m.matrix));
+        return;
+      }
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+    };
+    /** Window rows: ground floor, and an upper floor on tall houses. */
+    const rows: [number, number][] = [[1.1, 2.05]];
+    if (H > 5) rows.push([H * 0.6, H * 0.6 + 0.9]);
+    const WIN = 0.85;
+    const wallWithWindows = (ax: number, az: number, bx: number, bz: number, len: number): void => {
+      // Window centres along the wall, evenly spaced, clear of corners and the door.
+      const n = Math.floor((len - 0.8) / 2.4);
+      const doorAt = b.door ? (az === bz ? b.doorCell.x : b.doorCell.z) : NaN;
+      const start = az === bz ? Math.min(ax, bx) : Math.min(az, bz);
+      const flip = az === bz ? ax > bx : az > bz;
+      const centres: number[] = [];
+      for (let k = 0; k < n; k++) {
+        const u = (len * (k + 1)) / (n + 1);
+        const world = flip ? start + len - u : start + u;
+        if (Math.abs(world - doorAt) < doorW / 2 + 0.7) continue;
+        if (u < 0.8 || u > len - 0.8) continue;
+        centres.push(u);
+      }
+      // Solid wall: full-height runs between windows, and pieces under, between and over the rows.
+      let cur = 0;
+      const bands: [number, number][] = [];
+      let y = 0;
+      for (const [y0, y1] of rows) {
+        bands.push([y, y0]);
+        y = y1;
+      }
+      bands.push([y, H]);
+      for (const c of centres) {
+        piece(ax, az, bx, bz, cur, c - WIN / 2, 0, H, T, 0, wallMat);
+        for (const [y0, y1] of bands) if (y1 > y0) piece(ax, az, bx, bz, c - WIN / 2, c + WIN / 2, y0, y1, T, 0, wallMat);
+        cur = c + WIN / 2;
+      }
+      piece(ax, az, bx, bz, cur, len, 0, H, T, 0, wallMat);
+      // Dressing along the whole wall: a stone plinth and a timber band under the eaves.
+      piece(ax, az, bx, bz, -0.05, len + 0.05, -0.2, 0.55, 0.08, T / 2 + 0.03, stoneMat);
+      piece(ax, az, bx, bz, -0.05, len + 0.05, H - 0.55, H - 0.4, 0.06, T / 2 + 0.02, trimMat);
+      if (H > 5) piece(ax, az, bx, bz, -0.05, len + 0.05, H * 0.5 - 0.08, H * 0.5 + 0.06, 0.06, T / 2 + 0.02, trimMat);
+      // Each window: glass, frame, sill, shutters on the outside, sometimes a flower box.
+      centres.forEach((c, k) => {
+        for (const [y0, y1] of rows) {
+          piece(ax, az, bx, bz, c - WIN / 2, c + WIN / 2, y0, y1, 0.04, 0, glassMat, glassGeos);
+          piece(ax, az, bx, bz, c - 0.03, c + 0.03, y0, y1, 0.07, 0, trimMat); // mullion
+          piece(ax, az, bx, bz, c - WIN / 2, c + WIN / 2, (y0 + y1) / 2 - 0.03, (y0 + y1) / 2 + 0.03, 0.07, 0, trimMat); // transom
+          piece(ax, az, bx, bz, c - WIN / 2 - 0.08, c + WIN / 2 + 0.08, y1, y1 + 0.1, T + 0.06, 0, trimMat); // head
+          piece(ax, az, bx, bz, c - WIN / 2 - 0.1, c + WIN / 2 + 0.1, y0 - 0.08, y0, T + 0.16, 0.06, trimMat); // sill
+          for (const sgn of [-1, 1]) {
+            const e = c + sgn * (WIN / 2 + 0.24);
+            piece(ax, az, bx, bz, e - 0.22, e + 0.22, y0, y1, 0.05, T / 2 + 0.04, shutterMat);
+          }
+          if (y0 < 2 && hash01(c * 5.1 + ax, k + az * 1.3 + seed) > 0.45) {
+            piece(ax, az, bx, bz, c - WIN / 2, c + WIN / 2, y0 - 0.3, y0 - 0.08, 0.26, T / 2 + 0.15, boxMat);
+            const fm = new THREE.MeshStandardMaterial({ color: FLOWERS[(k + Math.floor(seed * 7)) % FLOWERS.length]!, roughness: 0.8 });
+            for (let f = 0; f < 4; f++) {
+              const u = c - WIN / 2 + 0.12 + f * ((WIN - 0.24) / 3);
+              piece(ax, az, bx, bz, u - 0.07, u + 0.07, y0 - 0.1, y0 + 0.06, 0.14, T / 2 + 0.15, fm);
+            }
+          }
+        }
+      });
+    };
     const addWall = (ax: number, az: number, bx: number, bz: number): void => {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.05) return;
@@ -269,12 +455,7 @@ export class Props {
         }
         return;
       }
-      const w = new THREE.Mesh(new THREE.BoxGeometry(len, H, T), wallMat);
-      w.position.set((ax + bx) / 2, ground + H / 2 - 0.2, (az + bz) / 2);
-      w.rotation.y = -Math.atan2(bz - az, bx - ax);
-      w.castShadow = true;
-      w.receiveShadow = true;
-      g.add(w);
+      wallWithWindows(ax, az, bx, bz, len);
     };
     // Four sides; the door side is split around the door cell.
     const sides: [number, number, number, number, 'n' | 's' | 'e' | 'w'][] = [
@@ -318,6 +499,12 @@ export class Props {
     floor.receiveShadow = true;
     g.add(floor);
 
+    if (!b.ruined) this.dressBuilding(g, b, ground, trimMat, stoneMat);
+    if (glassGeos.length) {
+      const glass = new THREE.Mesh(mergeGeometries(glassGeos), glassMat);
+      glass.name = 'windows';
+      g.add(glass);
+    }
     if (b.ruined) {
       floorMat.color.multiplyScalar(0.55);
       mergeStatic(g);
@@ -367,6 +554,79 @@ export class Props {
     g.add(roof);
     this.group.add(g);
     this.buildings.push({ b, roof, fade, target: 1 });
+  }
+
+  /** Window glass: dark by day, lamplit from inside at night (see update). */
+  private readonly windowGlass = new THREE.MeshStandardMaterial({ color: 0x24303a, roughness: 0.15, metalness: 0.2, emissive: new THREE.Color(0xffa850), emissiveIntensity: 0 });
+
+  /**
+   * Dressing (deterministic per building): a door frame and step, and outside it a
+   * bench, a woodpile or barrels against the walls, and a hanging sign for the tavern
+   * and the smithy. Visual only: none of it reaches far enough out to need nav.
+   */
+  private dressBuilding(g: THREE.Group, b: Building, ground: number, trimMat: THREE.Material, stoneMat: THREE.Material): void {
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, yaw = 0): THREE.Mesh => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, ground + y, z);
+      m.rotation.y = yaw;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      g.add(m);
+      return m;
+    };
+    const [dx, dz] = ({ n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] } as const)[b.door];
+    const along = dx === 0 ? 0 : Math.PI / 2;
+    const wx = b.doorCell.x + dx * 0.5;
+    const wz = b.doorCell.z + dz * 0.5;
+    const dirX = b.door === 'n' || b.door === 's' ? b.doorCell.x : b.x + dx * b.hx;
+    const dirZ = b.door === 'n' || b.door === 's' ? b.z + dz * b.hz : b.doorCell.z;
+    // Door frame posts and a stone step.
+    for (const sgn of [-1, 1]) add(new THREE.BoxGeometry(0.14, 2.3, 0.4), trimMat, dirX + (dz !== 0 ? sgn * 0.68 : 0), 0.95, dirZ + (dx !== 0 ? sgn * 0.68 : 0));
+    add(new THREE.BoxGeometry(1.5, 0.14, 0.45), stoneMat, dirX + dx * 0.32, -0.05, dirZ + dz * 0.32, along);
+    void wx;
+    void wz;
+    const h = (k: number): number => hash01(b.x * 1.3 + k * 7.7, b.z * 2.1 + k * 3.1);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2c, roughness: 0.9 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 0.9 });
+    // Pick a wall that is not the door's: back wall, then the sides.
+    const walls = (['n', 's', 'e', 'w'] as const).filter((sd) => sd !== b.door);
+    const wallPoint = (sd: 'n' | 's' | 'e' | 'w', t: number, off: number): [number, number, number] => {
+      if (sd === 'n' || sd === 's') return [b.x + t * (b.hx - 1.2), b.z + (sd === 'n' ? -1 : 1) * (b.hz + off), 0];
+      return [b.x + (sd === 'w' ? -1 : 1) * (b.hx + off), b.z + t * (b.hz - 1.2), Math.PI / 2];
+    };
+    // Bench beside the door.
+    if (h(1) > 0.35) {
+      const side = h(2) > 0.5 ? 1 : -1;
+      const bx = dirX + (dz !== 0 ? side * 1.7 : dx * 0.45);
+      const bz = dirZ + (dx !== 0 ? side * 1.7 : dz * 0.45);
+      add(new THREE.BoxGeometry(1.2, 0.07, 0.34), wood, bx, 0.45, bz, along);
+      for (const sgn of [-1, 1]) add(new THREE.BoxGeometry(0.08, 0.45, 0.3), dark, bx + (dz !== 0 ? sgn * 0.5 : 0), 0.22, bz + (dx !== 0 ? sgn * 0.5 : 0), along);
+    }
+    // Woodpile against a side wall.
+    if (h(3) > 0.3) {
+      const [px, pz, yaw] = wallPoint(walls[Math.floor(h(4) * walls.length)]!, h(5) * 1.6 - 0.8, 0.38);
+      const log = new THREE.CylinderGeometry(0.11, 0.11, 1.0, 7).rotateZ(Math.PI / 2);
+      for (let row = 0; row < 3; row++)
+        for (let k = 0; k < 4 - row; k++) {
+          const o = (k - (3 - row) / 2) * 0.23;
+          add(log, wood, px + (yaw ? 0 : o), 0.11 + row * 0.2, pz + (yaw ? o : 0), yaw ? 0 : Math.PI / 2).rotation.y = yaw ? Math.PI / 2 : 0;
+        }
+    }
+    // Barrels at a corner.
+    if (h(6) > 0.45) {
+      const cx = b.x + (h(7) > 0.5 ? 1 : -1) * (b.hx + 0.45);
+      const cz = b.z + (h(8) > 0.5 ? 1 : -1) * (b.hz - 0.6);
+      const barrel = new THREE.CylinderGeometry(0.3, 0.27, 0.8, 10);
+      add(barrel, wood, cx, 0.4, cz);
+      if (h(9) > 0.5) add(barrel, wood, cx, 0.4, cz + (cz > b.z ? -0.65 : 0.65));
+    }
+    // Hanging sign over the door for the tavern and the smithy.
+    if (/tavern|smith|inn|shop/.test(b.id)) {
+      const ox = dirX + dx * 0.25 + (dz !== 0 ? 1.0 : 0);
+      const oz = dirZ + dz * 0.25 + (dx !== 0 ? 1.0 : 0);
+      add(new THREE.BoxGeometry(0.06, 0.06, 0.9), dark, ox + dx * 0.45, 2.75, oz + dz * 0.45, along);
+      add(new THREE.BoxGeometry(0.7, 0.5, 0.05), new THREE.MeshStandardMaterial({ color: /smith/.test(b.id) ? 0x3a3a40 : 0x8a2a1a, roughness: 0.8 }), ox + dx * 0.8, 2.4, oz + dz * 0.8, along + Math.PI / 2);
+    }
   }
 
   private buildLights(): void {
@@ -452,7 +712,8 @@ export class Props {
   }
 
   /** Per-frame: tree LOD by chunk distance, roof fades, lantern glow by daylight. */
-  update(dt: number, focus: THREE.Vector3, lodDistance: number, daylight: number, insideBuilding: (b: Building) => boolean): void {
+  update(dt: number, focus: THREE.Vector3, lodDistance: number, daylight: number, insideBuilding: (b: Building) => boolean, hiddenLevels: ReadonlySet<number> = new Set()): void {
+    for (const [id, g] of this.levelGroups) g.visible = !hiddenLevels.has(id);
     for (const c of this.treeChunks) {
       const d = Math.hypot(c.cx - focus.x, c.cz - focus.z);
       const tier = d > lodDistance * IMPOSTOR_FACTOR && c.far.length ? 2 : d > lodDistance ? 1 : 0;
@@ -474,5 +735,6 @@ export class Props {
     }
     const night = this.world.def.kind === 'dungeon' ? 1 : 1 - daylight;
     for (const m of this.lanternMats) m.emissiveIntensity = 0.3 + 3 * night;
+    this.windowGlass.emissiveIntensity = Math.max(0, night - 0.25) * 1.6;
   }
 }
