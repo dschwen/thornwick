@@ -5,3 +5,4 @@ dist/
 .env
 *.blend1
 .data/
+assets/models/
