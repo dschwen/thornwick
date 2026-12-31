@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { startNewGame, URL } from './helpers';
 
 test('single-player opens to co-op: the same party continues online, a friend joins', async ({ browser }) => {
+  // Two browsers each build the world from seed: on hosted CI's shared CPUs that alone
+  // takes minutes, so this test gets more than the default budget.
+  test.setTimeout(540_000);
   const a = await (await browser.newContext()).newPage();
   await startNewGame(a, 'Solveig');
   const before = await a.evaluate(() => (window as unknown as { __game(): { cw: { party(): { s: { name?: string } }[] } } }).__game().cw.party().map((p) => p.s.name));
