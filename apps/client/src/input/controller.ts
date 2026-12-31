@@ -6,6 +6,7 @@ import { isOpen, log, togglePanel, ui, type ContextAction } from '../state/store
 import type { ClientEntity } from '../state/clientWorld';
 import type { Game } from '../game';
 import { audio } from '../audio/audio';
+import { GamepadInput } from './gamepad';
 
 const DRAG_PX = 6;
 
@@ -24,8 +25,10 @@ export class Controller {
   mouse = { x: 0, y: 0 };
   ground: THREE.Vector3 | null = null;
   formation: Formation = 'v';
+  readonly pad: GamepadInput;
 
   constructor(private readonly game: Game, private readonly el: HTMLElement) {
+    this.pad = new GamepadInput(game, this);
     this.box = document.createElement('div');
     this.box.className = 'select-box';
     document.body.appendChild(this.box);
@@ -78,6 +81,7 @@ export class Controller {
   };
 
   private readonly onMove = (e: PointerEvent): void => {
+    this.pad.active = false;
     this.mouse.x = e.clientX;
     this.mouse.y = e.clientY;
     const d = this.down;
@@ -172,7 +176,7 @@ export class Controller {
     }
   }
 
-  private resolveTargeting(entity: ClientEntity | null, ground: THREE.Vector3 | null): void {
+  resolveTargeting(entity: ClientEntity | null, ground: THREE.Vector3 | null): void {
     const tg = ui.targeting.value!;
     if (tg.kind === 'ability') {
       if (tg.target === 'point') {
@@ -215,7 +219,7 @@ export class Controller {
     else this.game.send({ t: 'use', id: actor, target: e.id });
   }
 
-  private contextMenu(e: ClientEntity, x: number, y: number): void {
+  contextMenu(e: ClientEntity, x: number, y: number): void {
     const actor = this.game.actorFor(e);
     const a: ContextAction[] = [];
     const s = e.s;
@@ -270,6 +274,11 @@ export class Controller {
     }
     if (!a) return;
     e.preventDefault();
+    this.run(a, e.repeat);
+  };
+
+  /** Run a bound action (keyboard or gamepad). */
+  run(a: string, repeat = false): void {
     switch (a) {
       case 'pause':
         this.game.send({ t: 'pause', paused: !ui.paused.value });
@@ -308,16 +317,19 @@ export class Controller {
         this.game.overlays.toggleNav();
         break;
       case 'tactical':
-        if (ui.mode.value !== 'remote' || e.repeat) break;
+        if (ui.mode.value !== 'remote' || repeat) break;
         this.game.send({ t: 'tactical', on: settings.value.tacticalHold ? true : ui.speed.value === 1 });
         break;
       default:
         break;
     }
-  };
+  }
 
   /** Per-frame: keyboard pan/rotate, hover text, targeting preview. */
   update(dt: number): void {
+    this.pad.update(dt);
+    // A gamepad in use owns the hover and the cursor (soft lock, see gamepad.ts).
+    if (this.pad.active) return;
     const k = settings.value.keys;
     const pan = this.game.cam.panSpeed * dt;
     if (this.keys.has(k.panUp)) this.game.cam.pan(0, pan);

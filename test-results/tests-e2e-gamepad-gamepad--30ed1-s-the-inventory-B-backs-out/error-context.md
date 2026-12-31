@@ -6,8 +6,8 @@
 
 # Test info
 
-- Name: tests/e2e/perf.spec.ts >> renders the village within the draw-call budget
-- Location: tests/e2e/perf.spec.ts:8:1
+- Name: tests/e2e/gamepad.spec.ts >> gamepad: the stick pans, Y opens the inventory, B backs out
+- Location: tests/e2e/gamepad.spec.ts:7:1
 
 # Error details
 

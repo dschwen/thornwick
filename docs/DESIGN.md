@@ -87,13 +87,13 @@ Aumen) drive and validate every system. All names, art and lore are original.
 | Renderer | **three.js `WebGPURenderer`** (r188+) | WebGPU with automatic WebGL2 fallback. Shaders in **TSL** compile to WGSL *and* GLSL. Babylon.js is more batteries-included but less flexible. A raw WebGPU engine is too much yak-shaving |
 | Simulation | Own **ECS** in `@world/shared` | Plain-object components → trivial save/replicate. Storage can be swapped for SoA later |
 | Navigation | Own **grid A\*** (sim) | Deterministic and patchable at runtime. Recast optional, client-side only (§9) |
-| Physics | **Rapier** (WASM), *when needed* | Only for projectile arcs, thrown items and camera collision. The sim does not depend on rigid-body physics |
+| Physics | None: analytic arcs, grid collision | Projectile arcs are closed-form, pushables move on the nav grid, and the overhead camera has nothing to collide with. Rapier stays the choice if rigid bodies are ever needed; nothing has asked for them yet |
 | Server | **Node 22** + **ws** | Same `GameHost` class as the single-player worker |
 | UI | **DOM overlay**. Plain DOM in M1, **Preact + signals** from M2 | Inventory/dialogue/journals are far better in HTML/CSS than in WebGL |
 | Dialogue | **Ink** (inkjs) | Proven narrative scripting; keyword layer on top (§11.4) |
 | Assets | **glTF 2.0** + **KTX2/Basis** + **Meshopt** | Via `gltf-transform` in the pipeline |
 | Audio | Web Audio API | Spatial panner nodes, music stems |
-| Persistence | **IndexedDB/OPFS** (client), **SQLite** → Postgres (server) | Diff-based saves (§17) |
+| Persistence | **IndexedDB** (client), **SQLite** (server) | Diff-based saves (§17). Gzipped saves are tens of KB, so IndexedDB is enough without OPFS. One SQLite file per server serves ≤ 6-player worlds; Postgres is the path only for a hosted service (§7.8) |
 | Tests | **Vitest** (unit/sim), **Playwright** (visual/e2e) | Both run in Docker |
 | Containers | **Docker** + **Compose** | dev / build / prod targets from one Dockerfile |
 
@@ -402,9 +402,11 @@ with a radial context menu for alternatives (look, take, talk, use with…).
 - Each building has a **roof group** (and upper-floor groups). When a party member is
   inside the building's interior volume, the client fades/cuts away the roof and upper
   floors (dithered alpha to avoid sorting issues). Already tagged in M1 (`userData.roof`).
-- Navigation supports multiple **nav layers** (ground, floor 1, cellar) linked by
-  stair/ladder/door **portals**. Positions gain a `level` field.
-- Dungeons are separate regions reached through portals (no seamless caves at first).
+- Levels are **separate regions** joined by portals (stairs, ladders, trapdoors), each
+  with its own nav grid and lighting mode: barrow ↔ crypt, the crater ↔ the Deeps ↔ the
+  Founders' Temple. The design first planned stacked nav layers with a `level` field
+  on positions; regions and portals gave the same play with nothing new in the sim,
+  saves or protocol (decision log).
 
 ### 8.7 The shattered world: cosmos, shards & ferries
 
@@ -950,8 +952,19 @@ build rejects an id used twice across all regions and states.
 - Screens: HUD (party portraits, clock, combat log), inventory/paper doll, container
   windows, dialogue panel (portrait + text + keywords), journal, map (auto-mapped
   fog-of-war), spellbook, options.
-- **Input mapping** layer: actions → bindings (keyboard/mouse now, gamepad later with a
-  cursor-free "soft lock" tactical mode). Rebindable.
+- **Input mapping** layer: actions → bindings, rebindable. Keyboard and mouse, and a
+  **gamepad** (standard mapping) with a cursor-free *soft-lock* mode (`input/gamepad.ts`):
+  - the camera's focus is the cursor;
+  - the nearest interactable thing is locked on, highlighted and named, and the D-pad
+    cycles the lock;
+  - A does what a left click would, or moves the selection to the focus if nothing is
+    locked;
+  - left stick pans, right stick turns and zooms;
+  - B backs out (Esc), X opens the context menu, Y the inventory;
+  - LB/RB step through the party, LT selects all, RT pauses;
+  - while a window is open, the D-pad walks its buttons and A presses.
+
+  The last device used owns the hover.
 - Accessibility: UI scale, dyslexia-friendly font option, colour-blind-safe selection colours,
   subtitle sizing, "hold" vs "toggle" options, reduce motion.
 
@@ -978,8 +991,8 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
   entities that differ from their authored state, static overrides, player parties }`.
   Unchanged authored entities are not stored, so saves stay small (tens of KB) even in
   huge worlds.
-- Format: JSON → gzip (CompressionStream) → IndexedDB/OPFS (single-player) or SQLite rows
-  per world (server; Postgres when hosted).
+- Format: JSON → gzip (CompressionStream) → IndexedDB (single-player) or SQLite rows
+  per world (server).
 - `saveVersion` + **migration functions** per version bump. Content ID renames are
   handled via an alias table (`data/aliases.yaml`: old → new region, item, creature and
   quest ids, applied before a save is restored; the original village region `valley` is
@@ -1134,5 +1147,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Orbital decay grows eccentricity, never the period | Drained shards visibly wander yet stay reachable; a period change would drift neighbours apart and strand ferry routes |
 | 2026-12-31 | Orbital changes and city ruins are story events, not simulation | Collisions are the plot's biggest beats: scripting them makes them land on cue, replicate as flags, and stay deterministic |
 | 2026-12-31 | Region states replace a region under its own id | Portals, saves, routes and scripts keep working; the static world is rebuilt from seed and verified by hash like any other |
+| 2026-12-31 | No physics engine (Rapier deferred) | Arcs are analytic and collision is on the nav grid; a WASM physics engine would add load time and a second source of truth to keep deterministic |
+| 2026-12-31 | IndexedDB without OPFS; SQLite without Postgres | Saves are small and worlds are small: the simpler store meets every budget, and both sit behind one save interface |
 | 2026-12-31 | One Cosmos per Simulation, driven by replicated flags | Crystal repair is world state: one server's worlds don't share a sky, and clients agree via the journal |
 | 2026-12-31 | Open to co-op by uploading the save | Reuses save/load and token identities; no live migration protocol is needed, and the server validates the save before it becomes a world |
