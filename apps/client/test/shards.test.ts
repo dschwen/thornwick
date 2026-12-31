@@ -33,7 +33,8 @@ describe('shard rendering (DESIGN.md §10.8)', () => {
       if (m.name === 'underside') underside++;
       // No terrain vertex hangs down in the void.
       const p = m.geometry.getAttribute('position');
-      if (m.name !== 'underside') for (let i = 0; i < p.count; i++) expect(p.getY(i)).toBeGreaterThan(-30);
+      // (A waterfall pours off the rim on purpose.)
+      if (m.name !== 'underside' && m.name !== 'waterfall') for (let i = 0; i < p.count; i++) expect(p.getY(i)).toBeGreaterThan(-30);
     });
     expect(underside).toBe(1);
   });

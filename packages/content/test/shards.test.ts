@@ -327,3 +327,37 @@ describe('skyship ferries', () => {
     for (const e of again.sim.partyOf(c.playerId)) expect(again.sim.posOf(e)!.region).toBe('oljaer');
   });
 });
+
+describe('rivers (DESIGN.md §8.3)', () => {
+  const db = new ContentDB(buildBundle());
+  const w = buildRegion(db.regions.get('oljaer')!, 0);
+
+  it('carves a brook from the pond that only falls downstream and pours off the rim', () => {
+    const [r] = w.rivers ?? [];
+    expect(r).toBeTruthy();
+    const s = r!.samples;
+    expect(s.length).toBeGreaterThan(40);
+    // Starts at the pond's surface and never rises.
+    expect(s[0]![2]).toBeCloseTo(w.ponds[0]!.level, 5);
+    for (let i = 1; i < s.length; i++) expect(s[i]![2]).toBeLessThan(s[i - 1]![2]);
+    // The mouth is past the rim; the water sits under the banks along the way.
+    const [mx, mz] = s[s.length - 1]!;
+    expect(w.terrain.onShard(mx, mz)).toBe(false);
+    for (const [x, z, level] of s.filter((_, i) => i % 5 === 0 && w.terrain.onShard(_[0], _[1], 3))) {
+      expect(w.terrain.heightAt(x, z)).toBeLessThan(level);
+      expect(w.nav.walkable(x, z)).toBe(false);
+    }
+  });
+
+  it('leaves both banks reachable on foot (the brook never cuts the shard in two)', () => {
+    const [r] = w.rivers!;
+    const mid = r!.samples[Math.floor(r!.samples.length / 2)]!;
+    const [ax, az] = r!.samples[Math.floor(r!.samples.length / 2) - 2]!;
+    const nx = -(mid[1] - az);
+    const nz = mid[0] - ax;
+    const l = Math.hypot(nx, nz);
+    const a = w.nav.nearestWalkable(mid[0] + (nx / l) * 6, mid[1] + (nz / l) * 6)!;
+    const b = w.nav.nearestWalkable(mid[0] - (nx / l) * 6, mid[1] - (nz / l) * 6)!;
+    expect(w.nav.findPath(a, b, 400000)).not.toBeNull();
+  });
+});

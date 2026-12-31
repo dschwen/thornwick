@@ -268,6 +268,22 @@ export const IslandDef = z.object({
   plateauHeight: z.number().default(2.5),
   /** Ponds and pools (DESIGN.md §8.3): a basin carved into the island, water at its rim. Shards have no water table. */
   ponds: z.array(z.object({ x: z.number(), z: z.number(), r: z.number().positive(), depth: z.number().positive().default(1.4) })).default([]),
+  /**
+   * Rivers (DESIGN.md §8.3): a polyline from source to mouth. The channel is carved with a
+   * water level that only falls downstream; one that reaches the rim pours off the shard.
+   */
+  rivers: z
+    .array(
+      z.object({
+        points: z.array(z.tuple([z.number(), z.number()])).min(2),
+        /** Half-width of the water in metres. */
+        width: z.number().positive().default(2),
+        depth: z.number().positive().default(0.9),
+        /** Run on past the last point to the rim and fall off the shard. */
+        fall: z.boolean().default(true),
+      }),
+    )
+    .default([]),
   /** Tree density 0–1. */
   trees: z.number().default(1),
   /** Procedural streets and houses inside the plateau (cities). */
@@ -313,6 +329,10 @@ export const RegionManifest = z.object({
   models: z.array(z.object({ file: z.string(), x: z.number(), y: z.number(), z: z.number(), yaw: z.number(), scale: z.number() })).default([]),
   /** Water bodies: surface level and extent; their basins are in `heights`. */
   water: z.array(z.object({ x: z.number(), z: z.number(), r: z.number(), level: z.number() })).default([]),
+  /** Rivers as carved: centreline samples with their water level (the channel is in `heights`). */
+  rivers: z
+    .array(z.object({ width: z.number(), samples: z.array(z.tuple([z.number(), z.number(), z.number()])), fall: z.boolean() }))
+    .default([]),
   /** Optional painted ground: base64 RGBA bytes (path, sand, rock, snow), (size+1)² texels. */
   splat: z.string().optional(),
 });

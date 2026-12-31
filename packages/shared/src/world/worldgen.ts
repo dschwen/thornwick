@@ -45,11 +45,19 @@ export interface StaticWorld {
   models: RegionManifest['models'];
   /** Authored water bodies: surface level and extent (the basin is in the terrain). */
   ponds: { x: number; z: number; r: number; level: number }[];
+  /** Rivers: centreline samples [x, z, water level] about 1 m apart; `fall` ends at the rim. */
+  rivers?: River[];
   /** Painted ground layers (world/ground.ts); absent = procedural rules. Not hashed. */
   splat?: Uint8Array;
   spawn: Vec2;
   /** Hash of everything that must match between server and client. */
   hash: string;
+}
+
+export interface River {
+  width: number;
+  samples: [number, number, number][];
+  fall: boolean;
 }
 
 const DOOR_DIR: Record<BuildingDef['door'], [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
@@ -92,6 +100,7 @@ function hashWorld(w: Omit<StaticWorld, 'hash'>): string {
   for (const p of w.props) h.str(p.kind).num(p.x).num(p.z);
   for (const b of w.buildings) h.str(b.id).num(b.x).num(b.z);
   for (const p of w.ponds) h.num(p.x).num(p.z).num(p.r).num(p.level);
+  for (const r of w.rivers ?? []) for (const [x, z, l] of r.samples) h.num(x).num(z).num(l);
   return h.hex();
 }
 
@@ -124,6 +133,7 @@ export function bakeManifest(world: StaticWorld, opts: { splat?: boolean } = {})
     props: world.props.map((p) => ({ kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, scale: p.scale, radius: propRadius(p) })),
     navBlocks: [],
     water: world.ponds.map((p) => ({ ...p })),
+    rivers: (world.rivers ?? []).map((r) => ({ width: r.width, fall: r.fall, samples: r.samples.map((s) => [...s] as [number, number, number]) })),
     models: world.models.map((m) => ({ ...m })),
     ...(splat ? { splat: encodeBytes(splat) } : {}),
   };
@@ -235,8 +245,10 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
   const C = size / 2;
   const terrain = Terrain.shard({ seed, size, radius: isl.radius, wobble: isl.wobble, relief: isl.relief, plateau: isl.plateau, plateauHeight: isl.plateauHeight });
   const ponds = carvePonds(terrain, isl.ponds);
+  const rivers = isl.rivers.map((r) => carveRiver(terrain, r, ponds));
   const nav = NavGrid.fromTerrain(terrain);
   for (const p of ponds) blockWater(nav, terrain, p);
+  for (const r of rivers) blockRiver(nav, terrain, r);
   const buildings = [...def.buildings, ...townBuildings(def)].map(deriveBuilding);
   for (const b of buildings) blockWalls(nav, b);
   for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.4);
@@ -287,7 +299,110 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     props.push({ kind: 'rock', x, z, yaw, scale });
   }
   for (const p of props) nav.blockCircle(p.x, p.z, propRadius(p));
-  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn, ponds });
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn, ponds, rivers });
+}
+
+/**
+ * Carve a river (DESIGN.md §8.3). The centreline is resampled about every metre; the
+ * water sits 0.35 m under the bank and never rises downstream, so a hill in the way
+ * becomes a little gorge. A river that starts in a pond takes the pond's level, and one
+ * with `fall` runs on to the rim, where it keeps its level to the lip.
+ */
+function carveRiver(terrain: Terrain, def: { points: [number, number][]; width: number; depth: number; fall: boolean }, ponds: StaticWorld['ponds']): River {
+  const pts: [number, number][] = [];
+  for (let i = 0; i + 1 < def.points.length; i++) {
+    const [ax, az] = def.points[i]!;
+    const [bx, bz] = def.points[i + 1]!;
+    const n = Math.max(1, Math.ceil(detLen(bx - ax, bz - az)));
+    for (let k = 0; k < n; k++) pts.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+  }
+  pts.push(def.points[def.points.length - 1]!);
+  if (def.fall) {
+    const [px, pz] = pts[pts.length - 2]!;
+    const [lx, lz] = pts[pts.length - 1]!;
+    const l = detLen(lx - px, lz - pz) || 1;
+    const dx = (lx - px) / l;
+    const dz = (lz - pz) / l;
+    for (let k = 1; k <= 120 && terrain.onShard(pts[pts.length - 1]![0], pts[pts.length - 1]![1]); k++) pts.push([lx + dx * k, lz + dz * k]);
+  }
+  const [sx, sz] = pts[0]!;
+  const source = ponds.find((p) => detLen(p.x - sx, p.z - sz) <= p.r + 1);
+  const samples: [number, number, number][] = [];
+  let level = source ? source.level : terrain.heightAt(sx, sz) - 0.35;
+  for (const [x, z] of pts) {
+    // Near the lip the ground falls away: hold the level so the water leaves level.
+    const inPond = source !== undefined && detLen(source.x - x, source.z - z) <= source.r + 1;
+    if (!inPond && terrain.onShard(x, z, 2)) level = Math.min(level - 0.01, terrain.heightAt(x, z) - 0.35);
+    else if (samples.length) level -= 0.01;
+    samples.push([x, z, level]);
+  }
+  const w = def.width;
+  // Banks widen with the cut, so a deep stretch becomes a valley, not a slot.
+  let maxCut = 0;
+  for (const [x, z, l] of samples) if (terrain.onShard(x, z, 2)) maxCut = Math.max(maxCut, terrain.heightAt(x, z) - l);
+  const bankFor = (cut: number): number => 2.5 + 3 * Math.max(0, cut);
+  const res = terrain.size + 1;
+  let minX = Infinity;
+  let minZ = Infinity;
+  let maxX = -Infinity;
+  let maxZ = -Infinity;
+  for (const [x, z] of samples) {
+    minX = Math.min(minX, x);
+    minZ = Math.min(minZ, z);
+    maxX = Math.max(maxX, x);
+    maxZ = Math.max(maxZ, z);
+  }
+  const R = w + bankFor(maxCut);
+  const orig = terrain.heights.slice();
+  for (let z = Math.max(0, Math.floor(minZ - R)); z <= Math.min(terrain.size, Math.ceil(maxZ + R)); z++)
+    for (let x = Math.max(0, Math.floor(minX - R)); x <= Math.min(terrain.size, Math.ceil(maxX + R)); x++) {
+      const near = nearestOnRiver(samples, x, z);
+      if (near.d >= R) continue;
+      const i = z * res + x;
+      const d = near.d / w;
+      const bank = bankFor(orig[i]! - near.level);
+      if (d < 1) terrain.heights[i] = Math.min(terrain.heights[i]!, near.level - def.depth * (1 - d * d) - 0.15);
+      else if (near.d < w + bank) {
+        // Smoothstep from the waterline up to the untouched ground.
+        const t = (near.d - w) / bank;
+        terrain.heights[i] = Math.min(terrain.heights[i]!, lerpNum(near.level - 0.15, orig[i]!, t * t * (3 - 2 * t)));
+      }
+    }
+  return { width: w, samples, fall: def.fall };
+}
+
+/** Distance from (x, z) to a river's centreline, and the water level there. */
+export function nearestOnRiver(samples: River['samples'], x: number, z: number): { d: number; level: number } {
+  let best = Infinity;
+  let level = 0;
+  for (let i = 0; i + 1 < samples.length; i++) {
+    const [ax, az, al] = samples[i]!;
+    const [bx, bz, bl] = samples[i + 1]!;
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const d = detLen(x - ax - dx * t, z - az - dz * t);
+    if (d < best) {
+      best = d;
+      level = al + (bl - al) * t;
+    }
+  }
+  return { d: best, level };
+}
+
+/** River water is not walkable: block the cells under its surface. */
+function blockRiver(nav: NavGrid, terrain: Terrain, r: River): void {
+  const done = new Set<number>();
+  for (const [sx, sz] of r.samples) {
+    for (let z = Math.floor(sz - r.width - 1); z <= Math.ceil(sz + r.width + 1); z++)
+      for (let x = Math.floor(sx - r.width - 1); x <= Math.ceil(sx + r.width + 1); x++) {
+        const key = z * 65536 + x;
+        if (done.has(key) || !terrain.inBounds(x + 0.5, z + 0.5)) continue;
+        done.add(key);
+        const near = nearestOnRiver(r.samples, x + 0.5, z + 0.5);
+        if (near.d < r.width + 0.3 && terrain.heightAt(x + 0.5, z + 0.5) < near.level + 0.15) nav.blockCircle(x + 0.5, z + 0.5, 0.4);
+      }
+  }
 }
 
 /**
@@ -400,6 +515,8 @@ function buildManifest(def: RegionDef, manifest: RegionManifest, worldSeed: numb
   const nav = NavGrid.fromTerrain(terrain);
   const ponds = manifest.water.map((p) => ({ ...p }));
   for (const p of ponds) blockWater(nav, terrain, p);
+  const rivers: River[] = manifest.rivers.map((r) => ({ width: r.width, fall: r.fall, samples: r.samples.map((s) => [...s] as [number, number, number]) }));
+  for (const r of rivers) blockRiver(nav, terrain, r);
   const buildings = def.buildings.map(deriveBuilding);
   for (const b of buildings) blockWalls(nav, b);
   for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.4);
@@ -407,7 +524,7 @@ function buildManifest(def: RegionDef, manifest: RegionManifest, worldSeed: numb
   for (const p of manifest.props) if (p.radius) nav.blockCircle(p.x, p.z, p.radius);
   for (const r of manifest.navBlocks) nav.blockRect(r.x, r.z, r.hx, r.hz);
   const splat = manifest.splat ? decodeBytes(manifest.splat, res * res * 4) : undefined;
-  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, splat, spawn: def.spawn, ponds });
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, splat, spawn: def.spawn, ponds, rivers });
 }
 
 export function buildRegion(def: RegionDef, worldSeed: number, manifests: Record<string, RegionManifest> = {}): StaticWorld {

@@ -8,7 +8,9 @@ shard: oljaer
 size: 256
 seed: 0
 water: -1000
-island: { radius: 110, wobble: 0.07, relief: 9, plateau: 46, plateauHeight: 2.5, ponds: [{ x: 162, z: 160, r: 7 }] }
+# The brook spills from the pond and runs east to pour off the rim.
+island: { radius: 110, wobble: 0.07, relief: 9, plateau: 46, plateauHeight: 2.5, ponds: [{ x: 162, z: 160, r: 7 }],
+  rivers: [{ points: [[167, 163], [178, 170], [190, 172], [203, 181], [214, 190]], width: 1.8 }] }
 ambience: outdoor
 music: explore
 spawn: { x: 131, z: 134 }

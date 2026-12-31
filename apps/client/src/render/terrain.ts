@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { attribute, color, float, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, smoothstep as smoothstepNode, time, uniform, vec2, vec3 } from 'three/tsl';
-import { edgeRadius, fbm2, groundWeights, hash2i, pathSegments, VOID_HEIGHT, type Segment, type StaticWorld } from '@world/shared';
+import { edgeRadius, fbm2, groundWeights, hash2i, pathSegments, VOID_HEIGHT, type River, type Segment, type StaticWorld } from '@world/shared';
 import { undersideGeometry } from './shardMesh';
 
 
@@ -100,6 +100,7 @@ export class TerrainView extends THREE.Group {
     this.update(new THREE.Vector3(world.terrain.size / 2, 0, world.terrain.size / 2));
     if (!this.fullDetail && world.terrain.waterLevel > -100) this.add(buildWater(world));
     for (const p of world.ponds ?? []) this.add(buildPond(p));
+    for (const r of world.rivers ?? []) for (const m of buildRiver(r)) this.add(m);
     if (world.terrain.island) this.add(buildUnderside(world));
   }
 
@@ -268,6 +269,106 @@ function buildPond(p: { x: number; z: number; r: number; level: number }): THREE
   mesh.position.set(p.x, p.level, p.z);
   mesh.receiveShadow = true;
   mesh.name = 'pond';
+  return mesh;
+}
+
+/**
+ * A river (DESIGN.md §8.3): a ribbon along the centreline at the carved water level, with
+ * noise scrolling downstream (faster where the bed drops) and foam along the banks. One
+ * that runs off the rim continues as a curtain falling away under the shard.
+ */
+function buildRiver(r: River): THREE.Mesh[] {
+  // The last sample lies past the rim: the ribbon stops at the lip, the fall takes over.
+  const s = r.fall ? r.samples.slice(0, -1) : r.samples;
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const idx: number[] = [];
+  const half = r.width + 0.7;
+  let along = 0;
+  for (let i = 0; i < s.length; i++) {
+    const [x, z, y] = s[i]!;
+    const [ax, az] = s[Math.max(0, i - 1)]!;
+    const [bx, bz] = s[Math.min(s.length - 1, i + 1)]!;
+    const tl = Math.hypot(bx - ax, bz - az) || 1;
+    const nx = -(bz - az) / tl;
+    const nz = (bx - ax) / tl;
+    if (i > 0) along += Math.hypot(x - s[i - 1]![0], z - s[i - 1]![1]);
+    pos.push(x + nx * half, y, z + nz * half, x - nx * half, y, z - nz * half);
+    uvs.push(0, along, 1, along);
+    if (i > 0) {
+      const a = (i - 1) * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.1, metalness: 0.05, transparent: true, side: THREE.DoubleSide });
+  const uv = attribute('uv', 'vec2');
+  const flow = time.mul(1.4);
+  const n1 = mx_noise_float(vec2(uv.x.mul(3), uv.y.mul(0.6).sub(flow)));
+  const n2 = mx_noise_float(vec2(uv.x.mul(7).add(3), uv.y.mul(1.5).sub(flow.mul(1.6))));
+  mat.normalNode = vec3(n1.mul(0.25), 1, n2.mul(0.25)).normalize();
+  const edge = uv.x.sub(0.5).abs().mul(2);
+  const foam = smoothstepNode(0.72, 0.95, edge.add(n2.mul(0.08))).mul(n1.mul(0.4).add(0.7)).clamp(0, 1);
+  mat.colorNode = mix(mix(color(0x3f86a0), color(0x24586e), float(1).sub(edge)).add(n1.mul(0.05)), color(0xeaf3f1), foam);
+  mat.opacityNode = mix(float(0.85), float(0.95), foam);
+  mat.roughnessNode = mix(float(0.1), float(0.6), foam);
+  const ribbon = new THREE.Mesh(geo, mat);
+  ribbon.position.y = 0.02;
+  ribbon.receiveShadow = true;
+  ribbon.name = 'river';
+  const out: THREE.Mesh[] = [ribbon];
+  if (r.fall && s.length > 1) out.push(buildFall(s, half));
+  return out;
+}
+
+/** Water pouring off the rim: a curved sheet that thins and fades into spray as it falls. */
+function buildFall(s: River['samples'], half: number): THREE.Mesh {
+  const [x, z, y] = s[s.length - 1]!;
+  const [px, pz] = s[s.length - 2]!;
+  const l = Math.hypot(x - px, z - pz) || 1;
+  const dx = (x - px) / l;
+  const dz = (z - pz) / l;
+  const nx = -dz;
+  const nz = dx;
+  const pos: number[] = [];
+  const uvs: number[] = [];
+  const idx: number[] = [];
+  const rows = 24;
+  const drop = 70;
+  for (let j = 0; j <= rows; j++) {
+    const t = j / rows;
+    // Leaves the lip at the river's speed and curves down (a parabola), spreading a little.
+    const out = 2.2 * t * drop * 0.12;
+    const down = drop * t * t + 0.4 * t;
+    const w = half * (1 + t * 0.8);
+    const cx = x + dx * out;
+    const cz = z + dz * out;
+    pos.push(cx + nx * w, y - down, cz + nz * w, cx - nx * w, y - down, cz - nz * w);
+    uvs.push(0, t, 1, t);
+    if (j > 0) {
+      const a = (j - 1) * 2;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.4, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const uv = attribute('uv', 'vec2');
+  const streak = mx_noise_float(vec2(uv.x.mul(14), uv.y.mul(6).sub(time.mul(2.6)))).mul(0.5).add(0.5);
+  const spray = mx_noise_float(vec2(uv.x.mul(5), uv.y.mul(3).sub(time.mul(1.2)))).mul(0.5).add(0.5);
+  mat.colorNode = mix(color(0x6fa9bb), color(0xf2f8f8), streak.mul(0.7).add(uv.y.mul(0.5)).clamp(0, 1));
+  const sides = float(1).sub(smoothstepNode(0.75, 1, uv.x.sub(0.5).abs().mul(2)));
+  mat.opacityNode = streak.mul(0.5).add(0.45).mul(float(1).sub(uv.y).pow(1.4)).mul(sides).mul(spray.mul(0.4).add(0.8)).clamp(0, 1);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'waterfall';
+  mesh.renderOrder = 2;
   return mesh;
 }
 

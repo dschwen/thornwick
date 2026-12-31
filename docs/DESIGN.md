@@ -360,6 +360,13 @@ record that is saved and replicated like any other state.
   `export-region` bakes the rules into a splat for painting. The splat is visual only and
   excluded from the world hash, so repainting never desyncs peers.
 - Water: a global level per region plus authored water bodies (rivers as spline meshes).
+  Shards have no water table; their water is authored on the island (`island.ponds`,
+  `island.rivers`). A pond is a carved bowl with its surface just under the lowest point
+  of its rim. A river is a polyline resampled every metre. Its level starts at its
+  source pond (or 0.35 m under the ground) and only falls downstream, and its banks widen
+  with the cut, so a rise in the ground becomes a little valley. With `fall` it runs on to
+  the rim and pours off the shard as a curtain into the sky (Oljaer's brook). Water cells
+  are blocked in the nav grid, and ponds and rivers are both part of the world hash.
 
 ### 8.4 Objects are entities (the U7 rule)
 

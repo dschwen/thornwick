@@ -27,4 +27,4 @@ describe('bit-exact static world (DESIGN.md §6.3)', () => {
 // Seed 1337. Regenerate deliberately (and say why in the commit) when content or
 // generation changes; the cross-engine e2e (crossengine.spec.ts) checks Firefox and
 // WebKit build the same worlds as Node.
-const GOLDEN: Record<string, string> = { aumen: '18bfca1d', crypt: '37f9a9da', far_lantern: 'ae510eb1', oljaer: '206d9d5c' };
+const GOLDEN: Record<string, string> = { aumen: '18bfca1d', crypt: '37f9a9da', far_lantern: 'ae510eb1', oljaer: '25fc954d' };
