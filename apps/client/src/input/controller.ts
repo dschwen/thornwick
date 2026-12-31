@@ -165,7 +165,7 @@ export class Controller {
       const nav = this.game.world.nav;
       const cx = Math.floor(ground.x);
       const cz = Math.floor(ground.z);
-      if (nav.inside(cx, cz)) nav.blocked[cz * nav.width + cx] = tool.block ? 1 : 0;
+      nav.setBlocked(cx, cz, tool.block);
     }
   }
 

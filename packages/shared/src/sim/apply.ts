@@ -262,7 +262,7 @@ function applyDev(sim: Simulation, op: DevOp, player: string): void {
       const cx = Math.floor(op.x);
       const cz = Math.floor(op.z);
       if (!r.nav.inside(cx, cz)) return;
-      r.nav.blocked[cz * r.nav.width + cx] = op.block ? 1 : 0;
+      r.nav.setBlocked(cx, cz, op.block);
       r.def.navOverrides = r.def.navOverrides.filter((o) => o.x !== cx || o.z !== cz);
       r.def.navOverrides.push({ x: cx, z: cz, block: op.block });
       return;

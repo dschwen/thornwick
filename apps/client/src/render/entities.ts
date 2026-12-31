@@ -234,6 +234,11 @@ export class EntityViews {
     const view: View = { id: e.id, e, obj, proxy: obj, pose: { x: 0, z: 0, yaw: 0 }, openT: e.s.open ? 1 : 0 };
     if (e.s.t === 'actor') {
       const rig = buildRig(e.s.model ?? 'human', e.s.color ?? 0x888888);
+      const size = db.creatures.get(e.s.def ?? '')?.size ?? 1;
+      if (size !== 1) {
+        rig.root.scale.setScalar(size);
+        rig.height *= size;
+      }
       obj.add(rig.root);
       view.rig = rig;
       proxy = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, rig.height, 8), PROXY_MAT);

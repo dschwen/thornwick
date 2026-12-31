@@ -125,6 +125,10 @@ export const CreatureDef = z.object({
   kind: z.enum(['npc', 'monster']),
   model: z.enum(['human', 'skeleton', 'wolf']),
   color: z.number().int(),
+  /** Visual scale of the model (1 = person-sized). */
+  size: z.number().positive().default(1),
+  /** Body radius in metres; ≥ 0.6 needs clearance to path (DESIGN.md §9.2). */
+  radius: z.number().positive().optional(),
   faction: id,
   level: z.number().int().min(1),
   attrs,

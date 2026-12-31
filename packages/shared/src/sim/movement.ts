@@ -1,6 +1,6 @@
 import type { Entity } from '../ecs';
 import { angleLerp, type Vec2 } from '../math';
-import { DOOR_CLOSED, DOOR_LOCKED } from '../world/navgrid';
+import { DOOR_CLOSED, DOOR_LOCKED, NavGrid } from '../world/navgrid';
 import { effectMods } from './combat';
 import { containerLoad } from './items';
 import type { Formation } from './commands';
@@ -38,10 +38,12 @@ export function processPathQueue(sim: Simulation, budget: number): void {
     const t = sim.world.get(e, 'transform');
     if (!m || !t || !m.pending) continue;
     const nav = sim.region(t.region).nav;
-    const goal = nav.walkable(m.pending.x, m.pending.z, true) ? m.pending : nav.nearestWalkable(m.pending.x, m.pending.z, 6);
+    // Big creatures keep their clearance from walls and cannot use narrow gaps.
+    const need = NavGrid.needFor(sim.world.get(e, 'actor')?.radius ?? 0);
+    const goal = nav.walkable(m.pending.x, m.pending.z, true, need) ? m.pending : nav.nearestWalkable(m.pending.x, m.pending.z, 6 + need, need);
     m.pending = null;
     n++;
-    const path = goal ? nav.findPath(t, goal) : null;
+    const path = goal ? nav.findPath(t, goal, undefined, need) : null;
     m.path = path ?? [];
     m.index = 0;
     if (!path) {

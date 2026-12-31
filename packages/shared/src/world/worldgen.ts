@@ -75,7 +75,7 @@ function blockWalls(nav: NavGrid, b: Building): void {
     for (let x = x0; x <= x1; x++) {
       const edge = x === x0 || x === x1 || z === z0 || z === z1;
       if (!edge || (x === dcx && z === dcz) || !nav.inside(x, z)) continue;
-      nav.blocked[z * nav.width + x] = 1;
+      nav.setBlocked(x, z, true);
     }
   }
 }
@@ -90,7 +90,7 @@ function hashWorld(w: Omit<StaticWorld, 'hash'>): string {
 }
 
 function finish(w: Omit<StaticWorld, 'hash'>): StaticWorld {
-  for (const o of w.def.navOverrides) if (w.nav.inside(o.x, o.z)) w.nav.blocked[o.z * w.nav.width + o.x] = o.block ? 1 : 0;
+  for (const o of w.def.navOverrides) w.nav.setBlocked(o.x, o.z, o.block);
   return { ...w, hash: hashWorld(w) };
 }
 
@@ -199,7 +199,7 @@ function buildAscii(def: RegionDef): StaticWorld {
         if (border) props.push({ kind: 'wall', x: wx, z: wz, yaw: 0, scale: cell });
         continue;
       }
-      for (let z = cz * cell; z < (cz + 1) * cell; z++) for (let x = cx * cell; x < (cx + 1) * cell; x++) if (nav.inside(x, z)) nav.blocked[z * size + x] = 0;
+      for (let z = cz * cell; z < (cz + 1) * cell; z++) for (let x = cx * cell; x < (cx + 1) * cell; x++) nav.setBlocked(x, z, false);
       if (ch === 'P') {
         props.push({ kind: 'pillar', x: wx, z: wz, yaw: 0, scale: 1 });
         nav.blockCircle(wx, wz, 0.6);

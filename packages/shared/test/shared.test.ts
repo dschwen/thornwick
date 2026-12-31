@@ -81,20 +81,20 @@ describe('rules', () => {
 describe('navigation', () => {
   const grid = (): NavGrid => {
     const n = new NavGrid(20, 20);
-    for (let z = 0; z < 20; z++) n.blocked[z * 20 + 10] = 1;
+    for (let z = 0; z < 20; z++) n.setBlocked(10, z, true);
     return n;
   };
   it('finds paths around obstacles and fails when sealed', () => {
     const n = grid();
     expect(n.findPath({ x: 2.5, z: 2.5 }, { x: 17.5, z: 2.5 })).toBeNull();
-    n.blocked[15 * 20 + 10] = 0;
+    n.setBlocked(10, 15, false);
     const p = n.findPath({ x: 2.5, z: 2.5 }, { x: 17.5, z: 2.5 })!;
     expect(p).not.toBeNull();
     expect(p.at(-1)).toEqual({ x: 17.5, z: 2.5 });
   });
   it('treats closed doors as pathable and locked doors as walls', () => {
     const n = grid();
-    n.blocked[15 * 20 + 10] = 0;
+    n.setBlocked(10, 15, false);
     n.setDoor(10.5, 15.5, DOOR_CLOSED);
     expect(n.findPath({ x: 2.5, z: 15.5 }, { x: 17.5, z: 15.5 })).not.toBeNull();
     expect(n.walkable(10.5, 15.5)).toBe(false); // movement must open it first

@@ -128,7 +128,7 @@ export function loadSave(sim: Simulation, raw: Record<string, unknown>): void {
     const r = sim.regions.get(region);
     if (!r) continue;
     r.def.navOverrides = clone(ov);
-    for (const o of ov) if (r.nav.inside(o.x, o.z)) r.nav.blocked[o.z * r.nav.width + o.x] = o.block ? 1 : 0;
+    for (const o of ov) r.nav.setBlocked(o.x, o.z, o.block);
   }
   rebuildDynamicNav(sim);
   for (const p of s.players) {

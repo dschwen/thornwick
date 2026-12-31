@@ -404,11 +404,11 @@ cosmetic paths) but is not used in the authoritative sim.
 | Need | Approach | Status |
 |---|---|---|
 | Doors | Cell state `CLOSED` (pathable, not walkable) / `LOCKED` (blocked) / `OPEN`; a door may cover a footprint of cells (`radius`) so wide gates seal their opening. Movement auto-opens unlocked doors on the way and keeps them open while occupied | ✅ |
-| Larger maps | Per-tick path budget (node expansions) instead of HPA*; regions stay ≤ 256 m | ✅ (budget); HPA* deferred |
+| Larger maps | **HPA\*** (`world/hpa.ts`): 16 m clusters, one transition per walkable border run, exact intra-cluster costs; paths longer than 48 cells search the abstract graph and refine per hop. Doors/blockers dirty their cluster, which is rebuilt lazily. Tested against flat A* (same reachability, ≤ 1.3× length). Plus the per-tick path budget | ✅ |
 | Multi-level | Separate regions joined by portals (barrow entrance ↔ crypt exit), each with its own grid | ✅ |
 | Dynamic obstacles | Stacked dynamic blocks (crates, carts) over the static grid | ✅ |
 | Crowds | `SpatialHash` for separation and interest queries | ✅ |
-| Clearance | Per-cell distance field for large creatures | deferred |
+| Clearance | Lazy Chebyshev distance field to static obstacles; `needFor(radius)` margin cells. Creatures with radius > 0.5 m (the Hollow Warden) path only where they fit, keep off walls and cannot pass 2 m doorways | ✅ |
 
 ### 9.3 Formations
 
@@ -781,7 +781,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Docker-first workflow (dev/build/prod targets) | Reproducible toolchain; prod build gated on typecheck + tests |
 | 2026-12-31 | Server host port defaults to 8787 | 8080 is commonly occupied on dev machines |
 | 2026-12-31 | Regions + portals instead of multi-level nav grids | Dungeons are separate regions with their own grid and lighting mode; portals are ordinary usables |
-| 2026-12-31 | Path expansion budget instead of HPA* | Regions ≤ 256 m keep A* cheap (0.3 ms/tick for 4 parties); HPA* stays an option |
+| 2026-12-31 | HPA* for long paths, flat A* for short ones | Short paths stay optimal and cheap; long cross-region paths cost a fraction of the expansions |
 | 2026-12-31 | Procedural rigid rigs merged into one SkinnedMesh | No character art needed for the slice; one draw call per character; same clip names as future glTF characters |
 | 2026-12-31 | AI think cadence derived from the clock (`entity % 10` phase) | No per-entity timer to save, so untouched authored creatures round-trip saves without drift |
 | 2026-12-31 | Authored entities saved as diffs | Saves stay small; content updates flow into old saves for untouched objects |

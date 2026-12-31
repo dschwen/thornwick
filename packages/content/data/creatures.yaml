@@ -203,6 +203,8 @@
   kind: monster
   model: skeleton
   color: 0x8ab0a0
+  size: 1.45
+  radius: 0.85
   faction: undead
   level: 5
   attrs: { might: 17, finesse: 12, vigor: 16, intellect: 12, spirit: 14, presence: 14 }

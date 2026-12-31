@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRegion, resolvePlace } from '@world/shared';
+import { buildRegion, NavGrid, resolvePlace } from '@world/shared';
 import { buildBundle } from '../src/build';
 import { bundle } from '../src/index';
 import { SEED, makeHost } from './helpers';
@@ -88,5 +88,19 @@ describe('content bundle', () => {
     expect(crypt.nav.findPath(crypt.spawn, goal)).toBeNull();
     // … but the lever is reachable.
     expect(crypt.nav.findPath(crypt.spawn, crypt.nav.nearestWalkable(lever.x, lever.z, 2)!)).not.toBeNull();
+  });
+
+  it('the oversized warden roams its hall but cannot squeeze through 2 m doorways', () => {
+    const def = bundle.creatures.find((c) => c.id === 'hollow_warden')!;
+    const need = NavGrid.needFor(def.radius!);
+    expect(need).toBe(1);
+    const nav = buildRegion(bundle.regions.find((r) => r.id === 'crypt')!, SEED, bundle.manifests).nav;
+    const warden = { x: 31, z: 17 };
+    expect(nav.walkable(warden.x, warden.z, true, need)).toBe(true);
+    // Across its own hall (around the pillar) …
+    expect(nav.findPath(warden, { x: 39, z: 21 }, 40000, need)).not.toBeNull();
+    // … but not out into the corridor beyond the (open) gate, which a person can walk.
+    expect(nav.findPath(warden, { x: 47, z: 9 })).not.toBeNull();
+    expect(nav.findPath(warden, { x: 47, z: 9 }, 40000, need)).toBeNull();
   });
 });
