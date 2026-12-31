@@ -66,8 +66,21 @@ writes placements, nav paint and schedules back into these YAML files through th
 server.
 
 Blender: install `tools/blender/world_export.py` as an add-on. It imports and exports
-region manifests (heightfield, props, nav blocks, set-piece models).
+region manifests (heightfield, painted ground splat, props, nav blocks, set-piece models).
 `npm run export-region -- valley` bakes the procedural valley into a manifest to start from.
+
+Assets come from headless Blender in Docker:
+
+```sh
+docker compose --profile tools run --rm blender   # build_assets.py → assets/models/*.glb
+make pipeline                                      # meshopt + KTX2 + LOD1 → apps/client/public/assets
+tools/blender/test_addon.sh                        # region add-on round trip in real Blender
+```
+
+`tools/blender/build_assets.py` models, bakes (albedo, normal, AO), rigs and exports the
+oak, pine, rock and the human and skeleton characters. The game uses any model listed in
+`public/assets/index.json` and otherwise falls back to procedural meshes. Add
+`?assets=off` to the URL to compare.
 
 ## Layout
 
@@ -76,8 +89,8 @@ packages/shared    simulation, rules, world, nav, protocol, GameHost (browser + 
 packages/content   data YAML, Ink dialogue, locales, regions, scripts → bundle.json
 apps/client        Vite + three.js WebGPU client, Preact UI, audio
 apps/server        Node WebSocket server, SQLite worlds, tokens (serves the client in prod)
-tools/blender      Blender region add-on
-tools/pipeline     glTF optimizer (gltf-transform + meshopt), region baker
+tools/blender      Blender region add-on, asset factory, Blender Docker image
+tools/pipeline     glTF optimizer (gltf-transform, meshopt, KTX2), region baker, GLB inspector
 tests/e2e          Playwright end-to-end tests
 docs/DESIGN.md     architecture, systems, pipeline, roadmap, decision log
 ```

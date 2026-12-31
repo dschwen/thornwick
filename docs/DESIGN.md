@@ -343,8 +343,12 @@ record that is saved and replicated like any other state.
 - M1 generates from seeded fBm + rim mountains + flattened village plateau.
 - Since M6, heightfields can be **authored in Blender** and exported in the region
   manifest (Float32, base64; §13.2). `export-region` turns the generator into a starting
-  point for that. Ground colour comes from slope/height/path rules in the shader; splat
-  maps are deferred until there is painted terrain.
+  point for that.
+- Ground layers (`@world/shared` `ground.ts`): grass base plus four weights — dirt path,
+  sand, rock, snow. They come from slope, height and path rules, or from a **splat map**
+  painted in Blender (manifest `splat`: RGBA bytes, one texel per terrain vertex).
+  `export-region` bakes the rules into a splat for painting. The splat is visual only and
+  excluded from the world hash, so repainting never desyncs peers.
 - Water: a global level per region plus authored water bodies (rivers as spline meshes).
 
 ### 8.4 Objects are entities (the U7 rule)
@@ -449,10 +453,13 @@ slowest.
 
 ### 10.4 Terrain & vegetation
 
-- 64 m chunk meshes, vertex-coloured in M1. Splat-mapped with 4–8 layers in M7. LOD by
-  quadtree skirts at distance.
-- Trees/rocks/props: `InstancedMesh` per prototype per chunk (M1 uses per-map instancing).
-  LOD0/1 meshes plus an octahedral impostor for far trees.
+- 64 m chunk meshes. Colour is blended per vertex from the four ground-layer weights
+  (painted splat or rules, §8.3), with TSL noise for close-up detail. LOD by quadtree
+  skirts at distance (planned).
+- Trees/rocks/props: `InstancedMesh` per prototype part per 64 m chunk, with LOD0/LOD1
+  swapped by chunk distance. Authored GLBs from the asset library (§13.2) replace the
+  procedural stand-ins whenever `assets/index.json` lists them. Octahedral impostors
+  for far trees are planned.
 - Grass: GPU-instanced blades generated in a compute pass around the camera (WebGPU only;
   WebGL2 gets cards).
 
@@ -601,8 +608,25 @@ All player-facing text goes through string keys (`npc.edda.greeting`) with
 - `npm run pipeline` (`tools/pipeline/optimize.ts`, gltf-transform + meshoptimizer):
   dedup → instance → flatten → join → weld → simplify → resample → prune → meshopt
   (reorder, quantize, `EXT_meshopt_compression`), writing `<name>.glb` and a 25 %
-  `<name>.lod1.glb` to `apps/client/public/assets/`. `--check` fails when a model breaks its
-  budget (20 k triangles / 1.5 MB). KTX2 texture encoding is left for when there are textured assets.
+  `<name>.lod1.glb` to `apps/client/public/assets/`. Textures become **KTX2/Basis**
+  (`KHR_texture_basisu`, via `ktx2-encoder`): UASTC + RDO for normal maps, ETC1S for colour,
+  full mip chains. Skinned models keep their node hierarchy. `index.json` lists every
+  optimized model. `--check` fails when a model breaks its budget (20 k triangles / 1.5 MB).
+- **Asset factory** (`tools/blender/build_assets.py`, headless Blender 4.5 in the `blender`
+  compose service; `docker compose --profile tools run --rm blender`). It models assets
+  procedurally with modifiers (Skin, Subdivision, Displace, Decimate). It bakes in Cycles:
+  bark and stone albedo, a high-to-low-poly normal map for rocks, and ambient occlusion
+  into character vertex colours. It rigs characters and exports GLB to `assets/models/`
+  (gitignored; the optimized outputs in `public/assets` are committed).
+  `preview.py` renders check images, and `tools/pipeline/inspect.ts` dumps GLB structure.
+  Outputs: oak, pine, rock, `character_human`, `character_skeleton`.
+- Client asset library (`render/assets.ts`): GLTFLoader with MeshoptDecoder and
+  KTX2Loader. A vite plugin copies three's Basis transcoder into `public/basis`. The
+  library is preloaded once, before the first world is built. `?assets=off` forces the
+  procedural look.
+- Splat painting: Import gives the terrain a float `Splat` colour attribute
+  (R path, G sand, B rock, A snow) to paint in Vertex Paint. On export it is sampled at
+  every ray hit and blended across the hit polygon's vertices.
 - Dev: `content` compose service rebuilds the bundle on YAML/Ink/locale changes; the
   server and Vite reload.
 
@@ -612,8 +636,15 @@ All player-facing text goes through string keys (`npc.edda.greeting`) with
   `pray`) played through `THREE.AnimationMixer` with cross-fades and one-shots.
 - The reference setting uses **procedural rigs** (human, skeleton, wolf). Joints are
   `THREE.Bone`s, and all parts are merged into one rigidly weighted `SkinnedMesh` with vertex
-  colours, so a character is one draw call per pass. A skinned glTF from Blender with the
-  same bone and clip names drops into the same code path.
+  colours, so a character is one draw call per pass.
+- **Authored characters** (`character_<model>.glb` from the asset factory) take precedence.
+  - Smooth Skin-modifier bodies, weighted per limb segment and blended at the joints.
+  - Bones carry the procedural joint names and positions. Every bone points straight up
+    with roll 0, so glTF rest rotations are identity and the same clips, equipment
+    attachments and ghost silhouettes apply unchanged.
+  - A `_TINT` vertex attribute marks the torso (1, armour or character colour) and the
+    legs (0.5, character colour); a TSL node does the recolour.
+  - Clips inside a GLB override the built-in ones by name.
 - Root motion is *not* used. The sim moves characters, and animation speed matches velocity.
 
 ## 14. Tools & editor
@@ -698,8 +729,9 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
   `client` (Vite), `game` (prod profile, `/data` volume), `e2e` (Playwright profile).
 - **Hosting:** any container host (Fly.io, a VPS with Caddy for TLS). WebSockets need
   sticky routing only when one world spans multiple processes (not planned).
-- Blender export also runs in a container (`linuxserver/blender` or a custom image) so
-  asset builds are reproducible (M6).
+- Blender runs in a container (`tools/blender/Dockerfile`: Ubuntu 24.04 with Blender
+  4.5 LTS, `tools` profile), so asset builds and the add-on round-trip test are
+  reproducible. CI runs both.
 
 ## 19. Testing strategy
 
@@ -712,7 +744,8 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Gameplay | Vitest, headless host | quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
 | Golden | Vitest | static-world hash per seed (catches accidental worldgen changes) |
 | Replay | Vitest | recorded command logs must yield identical end-state hashes |
-| Pipeline | Vitest | meshopt optimizer output; procedural → manifest round trip |
+| Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
+| Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
 | Server | Vitest | token auth, SQLite world persistence, party restore by token |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; two-client co-op with pause voting |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
@@ -742,7 +775,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | **M3** | **Living objects** | Item/container/equipment model, use/take/drop/use-with, doors in nav, hollow buildings with roof dither fade, region portals, binary protocol + interest management, save/load (IndexedDB + SQLite) | ✅ |
 | **M4** | **Conversation** | Ink integration, keyword topics, flags, quests & journal, barks, shops | ✅ |
 | **M5** | **Combat** | Hearth & Steel rules, RTwP, abilities/spells with AoE decals, party AI presets, auto-pause, co-op pause voting, token identities, world lobby | ✅ |
-| **M6** | **Pipeline & editor** | Blender region add-on (heightfield, props, nav blocks, models; import + export), gltf-transform/meshopt pipeline with LODs, in-engine editor with write-back to YAML | ✅ (KTX2 deferred) |
+| **M6** | **Pipeline & editor** | Blender region add-on (heightfield, props, nav blocks, models; import + export), gltf-transform/meshopt pipeline with LODs, in-engine editor with write-back to YAML | ✅ |
 | **M7** | **Presentation** | CSM (ultra), pooled point lights, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, weather (clear/overcast/rain/storm/fog with lightning, rain streaks, wind, rain and thunder audio), procedural audio and music, quality tiers with auto-benchmark | ✅ |
 | **M8** | **Vertical slice** | Thornwick Vale (village, forest, bandit camp, wolf den, hermit) + barrow crypt; 10 quests, 7 NPCs with schedules, EN + partial DE | ✅ |
 
@@ -788,4 +821,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Ink choices at knot level, keywords as `[[kw]]` markup | Ink's compiler requires diverts for choices inside conditionals; markup keeps keyword teaching in the writer's hands |
 | 2026-12-31 | Opaque HMAC tokens instead of accounts | Co-op identity (rejoin your party) without a user database; accounts can be layered on later |
 | 2026-12-31 | e2e via host networking on `localhost` | Keeps the page a secure context (WebGPU, `crypto.randomUUID`, CompressionStream) |
+| 2026-12-31 | Assets generated by scripts in headless Blender | Reproducible, reviewable as code, and runnable in CI. Artists can replace any GLB by name without touching the engine |
+| 2026-12-31 | Authored bones point up with roll 0 | glTF rest rotations become identity, so procedural clips drive authored skeletons directly |
+| 2026-12-31 | Splat maps are per-vertex and visual-only | Matches the 1 m terrain mesh, needs no texture fetch, and keeps painting out of the world hash |
 | 2026-12-31 | Weather as a pure function of seed + clock | Every host and client agrees with zero bandwidth; it affects gameplay (rain: −1…−3 ranged to-hit, fog: shorter sight), so it must be deterministic |
