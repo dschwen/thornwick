@@ -778,7 +778,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | Sim tick (worker or server) | < 5 ms at 200 active actors | 0.3–0.7 ms at 202 entities, 4 players ✅ (asserted) |
 | Initial download | < 15 MB to first playable frame; rest streamed | production client measured by `tools/pipeline/budget.ts` ✅ (asserted in the image build) |
 | Time to first frame | < 5 s on broadband | 2.3 s from navigation (dev server, local) ✅ |
-| Memory | < 1.5 GB GPU, < 500 MB JS heap | JS heap 65 MB ✅; GPU memory not exposed to scripts |
+| Memory | < 1.5 GB GPU, < 500 MB JS heap | JS heap 65 MB ✅. GPU memory estimated from scene resources at 1080p (geometry, textures, render targets, shadow maps, impostor atlases): 145 MB high, 324 MB ultra (~600 MB at 2× pixel ratio) ✅ |
 | Network | < 10 KB/s per client steady state | 3.9 KB/s with the party moving ✅ (asserted) |
 
 ## 21. Roadmap
