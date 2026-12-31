@@ -772,9 +772,9 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | Budget | Target | Measured (CI, SwiftShader WebGL2, village, low preset) |
 |---|---|---|
 | Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) | needs reference hardware (CPU rasterizer: ~2–6 fps) |
-| Draw calls | < 500 | 345–361 ✅ (asserted) |
+| Draw calls | < 500 | 192–229 ✅ (asserted; static parts of buildings, lanterns and usables merged into one vertex-coloured mesh each) |
 | Triangles | < 1.5 M visible | ~0.56 M ✅ |
-| Main-thread JS per frame | < 4 ms | game logic 0.6 ms, three.js submission ~5 ms, ~12 ms non-idle in total; the rasterizer contends for the same CPU, so this needs reference hardware |
+| Main-thread JS per frame | < 4 ms | frame callback median 3.1 ms (medium) / 3.3 ms (high), p95 4.1–4.7 ms with a null GL backend: game logic 0.4 ms, the rest three.js submission. Helped by merged meshes, frozen matrices on static scenery, an entity draw distance and HUD signals written only on change. Confirm on reference hardware |
 | Sim tick (worker or server) | < 5 ms at 200 active actors | 0.3–0.7 ms at 202 entities, 4 players ✅ (asserted) |
 | Initial download | < 15 MB to first playable frame; rest streamed | production client measured by `tools/pipeline/budget.ts` ✅ (asserted in the image build) |
 | Time to first frame | < 5 s on broadband | 2.3 s from navigation (dev server, local) ✅ |

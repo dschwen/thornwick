@@ -88,11 +88,13 @@ export class Game {
         return this.onWelcome(m);
       case 'snap': {
         this.cw.apply(m, performance.now());
-        ui.minutes.value = m.minutes;
-        ui.paused.value = m.paused;
-        ui.speed.value = m.speed;
-        ui.players.value = m.players;
-        ui.pauseVotes.value = m.pauseVotes;
+        // Signals re-render the HUD: write them only when what they show changes
+        // (the clock shows whole minutes; arrays arrive fresh in every snapshot).
+        if (Math.floor(ui.minutes.value) !== Math.floor(m.minutes)) ui.minutes.value = m.minutes;
+        if (ui.paused.value !== m.paused) ui.paused.value = m.paused;
+        if (ui.speed.value !== m.speed) ui.speed.value = m.speed;
+        if (JSON.stringify(ui.players.value) !== JSON.stringify(m.players)) ui.players.value = m.players;
+        if (JSON.stringify(ui.pauseVotes.value) !== JSON.stringify(m.pauseVotes)) ui.pauseVotes.value = m.pauseVotes;
         if (ui.combat.value !== m.combat) {
           ui.combat.value = m.combat;
           audio.setState({ combat: m.combat });
@@ -285,6 +287,14 @@ export class Game {
     const props = new Props(world, this.engine.renderer);
     const grass = new Grass(world, this.engine.profile.grass);
     scene.add(terrain, props.group, grass.group);
+    // Terrain and props never move: compute their world matrices once, not every frame.
+    for (const g of [terrain, props.group]) {
+      g.updateMatrixWorld(true);
+      g.traverse((o) => {
+        o.matrixAutoUpdate = false;
+        o.matrixWorldAutoUpdate = false;
+      });
+    }
     this.scene = { terrain, props, grass };
     if (!this.views) {
       this.views = new EntityViews(this.cw, world);
@@ -586,6 +596,8 @@ export class Game {
 
   /** Main-thread time spent in the frame callback (ms): last, and a smoothed average. */
   readonly frameCpu = { last: 0, avg: 0, firstFrameAt: 0 };
+  private fpsAvg = 60;
+  private fpsShownAt = 0;
 
   private readonly frame = (now: number): void => {
     if (!this.running) return;
@@ -610,7 +622,7 @@ export class Game {
     this.engine.setTimeOfDay(this.cw.minutes, dt);
     this.rain?.update(dt, this.cam.focus, this.engine.weather, Game.RAIN_DENSITY[this.engine.quality]);
     if (ui.weather.value !== weather.kind) ui.weather.value = weather.kind;
-    this.views.update(dt, tick, this.engine.camera);
+    this.views.update(dt, tick, this.engine.camera, this.cam.focus, 40 + this.cam.distance * 1.6);
     this.fx.update(dt);
     const sc = this.scene!;
     sc.terrain.update(this.cam.focus);
@@ -624,7 +636,13 @@ export class Game {
     if (Math.floor(now / 2000) !== Math.floor((now - dt * 1000) / 2000)) audio.setState({ night: this.engine.daylight < 0.3, rain: this.engine.weather.rain, wind: this.engine.weather.wind });
     this.engine.render();
     this.benchmark(dt);
-    ui.fps.value = ui.fps.value * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+    this.fpsAvg = this.fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+    // The HUD shows whole fps: publish at most 4×/s so Preact does not re-render every frame.
+    if (now - this.fpsShownAt > 250) {
+      this.fpsShownAt = now;
+      const shown = Math.round(this.fpsAvg);
+      if (Math.round(ui.fps.value) !== shown) ui.fps.value = shown;
+    }
   }
 
   destroy(): void {

@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Building, PropInstance, StaticWorld } from '@world/shared';
 import { gltfLoader, modelParts, type ModelPart } from './assets';
 import { impostorFor, impostorMesh } from './impostor';
+import { mergeStatic } from './merge';
 
 /** Trees beyond this multiple of the LOD distance become impostors. */
 const IMPOSTOR_FACTOR = 1.8;
@@ -327,6 +328,8 @@ export class Props {
       ch.castShadow = true;
       roof.add(ch);
     }
+    // Walls, trim and floor become one draw per pass; the fading roof stays separate.
+    mergeStatic(g);
     g.add(roof);
     this.group.add(g);
     this.buildings.push({ b, roof, fade, target: 1 });
@@ -335,6 +338,9 @@ export class Props {
   private buildLights(): void {
     const indoor = this.world.def.kind === 'dungeon';
     const postMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 0.8 });
+    const lights = new THREE.Group();
+    lights.name = 'lights';
+    lights.add(lights);
     for (const l of this.world.lights) {
       const glow = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: new THREE.Color(l.color), emissiveIntensity: 2 });
       this.lanternMats.push(glow);
@@ -347,28 +353,31 @@ export class Props {
         stand.position.set(l.x, (l.y - 0.4) / 2, l.z);
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 6), glow);
         flame.position.set(l.x, l.y - 0.1, l.z);
-        this.group.add(bowl, stand, flame);
+        lights.add(bowl, stand, flame);
       } else if (l.y < 1.2) {
         // Campfire / hearth: logs + flame.
         for (let i = 0; i < 3; i++) {
           const log = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.9, 5), postMat);
           log.rotation.set(Math.PI / 2, 0, (i * Math.PI) / 3);
           log.position.set(l.x, y + 0.08, l.z);
-          this.group.add(log);
+          lights.add(log);
         }
         const flame = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.6, 6), glow);
         flame.position.set(l.x, y + 0.35, l.z);
-        this.group.add(flame);
+        lights.add(flame);
       } else {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, l.y, 6), postMat);
         post.position.set(l.x, y + l.y / 2, l.z);
         post.castShadow = true;
         const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.26), glow);
         lantern.position.set(l.x, y + l.y + 0.1, l.z);
-        this.group.add(post, lantern);
+        lights.add(post, lantern);
       }
     }
+    // Posts, bowls and logs: one draw; the glowing parts keep their own materials.
+    mergeStatic(lights);
   }
+
 
   private async loadModels(): Promise<void> {
     const loader = gltfLoader();
@@ -383,6 +392,12 @@ export class Props {
           o.receiveShadow = true;
         });
         this.group.add(gltf.scene);
+        // Props have frozen world matrices (static scenery): compute this model's once.
+        gltf.scene.updateMatrixWorld(true);
+        gltf.scene.traverse((o) => {
+          o.matrixAutoUpdate = false;
+          o.matrixWorldAutoUpdate = false;
+        });
       } catch (err) {
         console.warn('[props] model failed', m.file, err);
       }

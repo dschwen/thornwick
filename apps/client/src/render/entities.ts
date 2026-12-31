@@ -3,6 +3,7 @@ import { cameraFar, cameraNear, positionView, viewZToPerspectiveDepth } from 'th
 import type { StaticWorld } from '@world/shared';
 import { db } from '../content';
 import type { ClientEntity, ClientWorld, Pose } from '../state/clientWorld';
+import { mergeStatic } from './merge';
 import { buildRig, helmMesh, playOnce, robeMesh, setBase, shieldMesh, tintTorso, weaponMesh, type Rig } from './characters';
 
 const RING_GEO = new THREE.RingGeometry(0.55, 0.68, 32).rotateX(-Math.PI / 2);
@@ -167,6 +168,8 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
     default:
       mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), kind === 'station' ? 0x7a6a5a : 0x8a7a6a, root, 0, 0.3, 0);
   }
+  mergeStatic(root, anim);
+  if (anim && !(anim as THREE.Mesh).isMesh) mergeStatic(anim);
   return { root, anim };
 }
 
@@ -352,9 +355,19 @@ export class EntityViews {
     if (body?.look.shape === 'robe') add(j.hips!, robeMesh(body.look.color));
   }
 
-  update(dt: number, tick: number, camera: THREE.Camera): void {
+  /**
+   * Per frame. Entities farther than `radius` from the camera focus are hidden and
+   * skip animation (draw distance): they would be a few pixels, yet each costs bone
+   * updates, culling and draws in every pass. Party members are always drawn.
+   */
+  update(dt: number, tick: number, camera: THREE.Camera, focus?: THREE.Vector3, radius = Infinity): void {
     for (const v of this.views.values()) {
       const s = v.e.s;
+      if (focus && !s.owner) {
+        const far = Math.hypot((s.x ?? 0) - focus.x, (s.z ?? 0) - focus.z) > radius;
+        v.obj.visible = !far;
+        if (far) continue;
+      }
       if (s.t === 'actor' && v.rig) {
         this.cw.pose(v.e, tick, v.pose);
         this.place(v);
