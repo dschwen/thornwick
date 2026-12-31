@@ -1,0 +1,13 @@
+# Combat abilities. `segments` × 0.6 s is the time to perform; cooldown in seconds.
+- { id: power_strike, kind: martial, target: enemy, range: 1.5, segments: 6, cooldown: 8, skill: melee, attr: might, damage: 1d6, weapon: true, fx: strike }
+- { id: cleave, kind: martial, target: point, range: 1.5, radius: 2.2, segments: 7, cooldown: 14, skill: melee, attr: might, damage: "2", weapon: true, fx: cleave }
+- { id: rally, kind: martial, target: self, range: 0, radius: 8, segments: 3, cooldown: 60, skill: melee, attr: presence, effect: rallied, fx: rally }
+- { id: aimed_shot, kind: martial, target: enemy, range: 20, segments: 8, cooldown: 10, skill: ranged, attr: finesse, damage: 1d8, weapon: true, fx: arrow }
+- { id: volley, kind: martial, target: point, range: 18, radius: 3, segments: 8, cooldown: 15, skill: ranged, attr: finesse, damage: 1d6, fx: volley }
+- { id: heal, kind: spell, target: ally, range: 12, cost: 4, segments: 5, cooldown: 2, skill: faith, attr: spirit, heal: 2d6+2, fx: heal }
+- { id: bless, kind: spell, target: self, range: 0, radius: 8, cost: 5, segments: 5, cooldown: 30, skill: faith, attr: spirit, effect: blessed, fx: bless }
+- { id: smite, kind: spell, target: enemy, range: 12, cost: 4, segments: 5, cooldown: 4, skill: faith, attr: spirit, damage: 2d6, fx: smite }
+- { id: firebolt, kind: spell, target: enemy, range: 16, cost: 3, segments: 5, cooldown: 2, skill: arcana, attr: intellect, damage: 2d6, fx: firebolt }
+- { id: flame_burst, kind: spell, target: point, range: 16, radius: 3, cost: 8, segments: 7, cooldown: 12, skill: arcana, attr: intellect, damage: 3d6, fx: flame_burst }
+- { id: frost_ward, kind: spell, target: self, range: 0, cost: 4, segments: 4, cooldown: 30, skill: arcana, attr: intellect, effect: warded, fx: frost }
+- { id: grave_chill, kind: spell, target: point, range: 12, radius: 4, cost: 0, segments: 8, cooldown: 10, skill: arcana, attr: spirit, damage: 2d6, effect: chilled, fx: grave_chill }

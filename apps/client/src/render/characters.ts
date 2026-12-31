@@ -1,0 +1,373 @@
+import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { ItemDef } from '@world/shared';
+
+/**
+ * Procedural character rigs (human, skeleton, wolf). Joints are named Object3Ds and
+ * animation clips are real THREE.AnimationClips played through an AnimationMixer,
+ * using the same clip names a skinned glTF from the Blender pipeline would carry
+ * (idle, walk, attack, cast, hit, die, sleep, work) — DESIGN.md §9.4.
+ *
+ * Joints are THREE.Bones and all body parts are merged into one rigidly weighted
+ * SkinnedMesh (vertex colours, one material), so a character costs one draw call
+ * per pass instead of ~15. Parts that need their own material (glowing eyes) stay
+ * separate meshes.
+ */
+
+type Euler3 = [number, number, number];
+type Keys = Record<string, Euler3[]>;
+
+const q = new THREE.Quaternion();
+const e = new THREE.Euler();
+
+function clip(name: string, duration: number, keys: Keys, times?: number[]): THREE.AnimationClip {
+  const tracks: THREE.KeyframeTrack[] = [];
+  for (const [joint, frames] of Object.entries(keys)) {
+    const ts = times ?? frames.map((_, i) => (i / (frames.length - 1)) * duration);
+    const values: number[] = [];
+    for (const f of frames) {
+      q.setFromEuler(e.set(f[0], f[1], f[2]));
+      values.push(q.x, q.y, q.z, q.w);
+    }
+    tracks.push(new THREE.QuaternionKeyframeTrack(`${joint}.quaternion`, ts, values));
+  }
+  return new THREE.AnimationClip(name, duration, tracks);
+}
+
+const Z: Euler3 = [0, 0, 0];
+
+function bipedClips(): THREE.AnimationClip[] {
+  const s = 0.7;
+  return [
+    clip('idle', 2.4, {
+      spine: [Z, [0.04, 0, 0], Z],
+      armL: [[0, 0, 0.12], [0.05, 0, 0.16], [0, 0, 0.12]],
+      armR: [[0, 0, -0.12], [0.05, 0, -0.16], [0, 0, -0.12]],
+      head: [Z, [0, 0.12, 0], [0, -0.1, 0], Z],
+    }),
+    clip('walk', 0.8, {
+      legL: [[s, 0, 0], [-s, 0, 0], [s, 0, 0]],
+      legR: [[-s, 0, 0], [s, 0, 0], [-s, 0, 0]],
+      kneeL: [[0.1, 0, 0], [0.9, 0, 0], [0.1, 0, 0]],
+      kneeR: [[0.9, 0, 0], [0.1, 0, 0], [0.9, 0, 0]],
+      armL: [[-s * 0.8, 0, 0.1], [s * 0.8, 0, 0.1], [-s * 0.8, 0, 0.1]],
+      armR: [[s * 0.8, 0, -0.1], [-s * 0.8, 0, -0.1], [s * 0.8, 0, -0.1]],
+      spine: [[0.06, 0.08, 0], [0.06, -0.08, 0], [0.06, 0.08, 0]],
+    }),
+    clip('attack', 0.6, {
+      armR: [[0, 0, -0.1], [-2.6, 0, -0.3], [0.6, 0, -0.1], [0, 0, -0.1]],
+      elbowR: [Z, [-0.6, 0, 0], [0, 0, 0], Z],
+      spine: [Z, [0, 0.4, 0], [0.2, -0.5, 0], Z],
+      legL: [Z, [0.3, 0, 0], [0.3, 0, 0], Z],
+    }, [0, 0.2, 0.36, 0.6]),
+    clip('cast', 0.9, {
+      armR: [[0, 0, -0.1], [-1.9, 0, -0.5], [-1.6, 0, -0.2], [0, 0, -0.1]],
+      armL: [[0, 0, 0.1], [-1.9, 0, 0.5], [-1.6, 0, 0.2], [0, 0, 0.1]],
+      head: [Z, [-0.25, 0, 0], [-0.1, 0, 0], Z],
+      spine: [Z, [-0.15, 0, 0], [0.1, 0, 0], Z],
+    }, [0, 0.3, 0.6, 0.9]),
+    clip('hit', 0.35, { spine: [Z, [-0.35, 0, 0.1], Z], head: [Z, [-0.3, 0, 0], Z] }),
+    clip('die', 0.9, {
+      root: [Z, [-0.6, 0, 0], [-1.55, 0, 0]],
+      legL: [Z, [0.5, 0, 0], [0.1, 0, 0]],
+      armL: [[0, 0, 0.1], [0, 0, 1.2], [0, 0, 1.4]],
+      armR: [[0, 0, -0.1], [0, 0, -1.2], [0, 0, -1.4]],
+    }),
+    clip('sleep', 1, { root: [[-1.5, 0, 0], [-1.5, 0, 0]], armL: [[0, 0, 0.3], [0, 0, 0.3]], armR: [[0, 0, -0.3], [0, 0, -0.3]] }),
+    clip('work', 1.1, {
+      armR: [[-0.4, 0, -0.1], [-1.7, 0, -0.2], [-0.4, 0, -0.1]],
+      armL: [[-0.6, 0, 0.2], [-0.9, 0, 0.2], [-0.6, 0, 0.2]],
+      spine: [[0.25, 0, 0], [0.4, 0, 0], [0.25, 0, 0]],
+    }),
+    clip('pray', 2, { spine: [[0.2, 0, 0], [0.25, 0, 0], [0.2, 0, 0]], head: [[0.4, 0, 0], [0.45, 0, 0], [0.4, 0, 0]], armL: [[-1.1, 0, -0.5], [-1.1, 0, -0.5]], armR: [[-1.1, 0, 0.5], [-1.1, 0, 0.5]] }),
+  ];
+}
+
+function wolfClips(): THREE.AnimationClip[] {
+  const s = 0.6;
+  return [
+    clip('idle', 2, { head: [Z, [0.1, 0.2, 0], [0, -0.2, 0], Z], tail: [[0.3, 0.2, 0], [0.3, -0.2, 0], [0.3, 0.2, 0]] }),
+    clip('walk', 0.5, {
+      legFL: [[s, 0, 0], [-s, 0, 0], [s, 0, 0]],
+      legBR: [[s, 0, 0], [-s, 0, 0], [s, 0, 0]],
+      legFR: [[-s, 0, 0], [s, 0, 0], [-s, 0, 0]],
+      legBL: [[-s, 0, 0], [s, 0, 0], [-s, 0, 0]],
+      tail: [[0.5, 0.3, 0], [0.5, -0.3, 0], [0.5, 0.3, 0]],
+    }),
+    clip('attack', 0.5, { head: [Z, [-0.5, 0, 0], [0.4, 0, 0], Z], body: [Z, [-0.2, 0, 0], [0.15, 0, 0], Z] }, [0, 0.15, 0.3, 0.5]),
+    clip('cast', 0.5, { head: [Z, [-0.6, 0, 0], Z] }),
+    clip('hit', 0.3, { body: [Z, [0, 0, 0.3], Z] }),
+    clip('die', 0.8, { root: [Z, [0, 0, 0.8], [0, 0, 1.55]] }),
+    clip('sleep', 1, { head: [[0.5, 0, 0], [0.5, 0, 0]], legFL: [[-1.2, 0, 0], [-1.2, 0, 0]], legFR: [[-1.2, 0, 0], [-1.2, 0, 0]] }),
+    clip('work', 1, { head: [[0.4, 0, 0], [0.6, 0, 0], [0.4, 0, 0]] }),
+    clip('pray', 1, { head: [[0.4, 0, 0], [0.4, 0, 0]] }),
+  ];
+}
+
+const CLIPS = { biped: bipedClips(), wolf: wolfClips() };
+
+export interface Rig {
+  root: THREE.Object3D;
+  /** Joint lookup for attaching equipment. */
+  joints: Record<string, THREE.Object3D>;
+  mixer: THREE.AnimationMixer;
+  actions: Record<string, THREE.AnimationAction>;
+  meshes: THREE.Mesh[];
+  /** The merged body; `torso` is its vertex range for armour recolouring. */
+  body?: THREE.SkinnedMesh;
+  torso?: { start: number; count: number; color: THREE.Color };
+  height: number;
+  kind: 'biped' | 'wolf';
+  base: string;
+}
+
+function part(geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0, meshes?: THREE.Mesh[]): THREE.Mesh {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  parent.add(m);
+  meshes?.push(m);
+  return m;
+}
+
+function joint(name: string, parent: THREE.Object3D, x: number, y: number, z: number, joints: Record<string, THREE.Object3D>): THREE.Object3D {
+  const j = new THREE.Bone();
+  j.name = name;
+  j.position.set(x, y, z);
+  parent.add(j);
+  joints[name] = j;
+  return j;
+}
+
+export function buildRig(model: string, color: number): Rig {
+  const joints: Record<string, THREE.Object3D> = {};
+  const meshes: THREE.Mesh[] = [];
+  const root = new THREE.Object3D();
+  root.name = 'root';
+  joints.root = root;
+  if (model === 'wolf') {
+    const fur = new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true });
+    const dark = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.6), roughness: 0.95, flatShading: true });
+    const body = joint('body', root, 0, 0.62, 0, joints);
+    part(new THREE.BoxGeometry(0.42, 0.42, 1.05), fur, body, 0, 0, 0, meshes);
+    const head = joint('head', body, 0, 0.12, 0.55, joints);
+    part(new THREE.BoxGeometry(0.32, 0.3, 0.36), fur, head, 0, 0.05, 0.12, meshes);
+    part(new THREE.BoxGeometry(0.18, 0.16, 0.26), dark, head, 0, -0.02, 0.38, meshes);
+    part(new THREE.ConeGeometry(0.06, 0.16, 4), dark, head, 0.1, 0.27, 0.05, meshes);
+    part(new THREE.ConeGeometry(0.06, 0.16, 4), dark, head, -0.1, 0.27, 0.05, meshes);
+    const tail = joint('tail', body, 0, 0.1, -0.52, joints);
+    part(new THREE.BoxGeometry(0.1, 0.1, 0.45), fur, tail, 0, 0, -0.22, meshes).rotation.x = 0.3;
+    for (const [n, x, z] of [['legFL', 0.14, 0.38], ['legFR', -0.14, 0.38], ['legBL', 0.14, -0.38], ['legBR', -0.14, -0.38]] as const) {
+      const l = joint(n, body, x, -0.15, z, joints);
+      part(new THREE.BoxGeometry(0.11, 0.5, 0.11), dark, l, 0, -0.24, 0, meshes);
+    }
+    const mixer = new THREE.AnimationMixer(root);
+    const actions = Object.fromEntries(CLIPS.wolf.map((c) => [c.name, mixer.clipAction(c)]));
+    return finishRig({ root, joints, mixer, actions, meshes, height: 0.9, kind: 'wolf', base: '' });
+  }
+  const skeleton = model === 'skeleton';
+  const skin = new THREE.MeshStandardMaterial({ color: skeleton ? 0xd8d0b8 : 0xe0b48e, roughness: 0.8 });
+  const cloth = new THREE.MeshStandardMaterial({ color: skeleton ? 0x3a3a34 : color, roughness: 0.85 });
+  const pants = new THREE.MeshStandardMaterial({ color: skeleton ? 0xd8d0b8 : new THREE.Color(color).multiplyScalar(0.45), roughness: 0.9 });
+  const limb = skeleton ? 0.06 : 0.1;
+  const hips = joint('hips', root, 0, 0.92, 0, joints);
+  const spine = joint('spine', hips, 0, 0.05, 0, joints);
+  const torso = part(skeleton ? new THREE.BoxGeometry(0.34, 0.5, 0.18) : new THREE.BoxGeometry(0.44, 0.56, 0.26), cloth, spine, 0, 0.3, 0, meshes);
+  torso.name = 'torso';
+  if (skeleton) for (let i = 0; i < 3; i++) part(new THREE.BoxGeometry(0.4, 0.04, 0.22), skin, spine, 0, 0.15 + i * 0.13, 0, meshes);
+  const head = joint('head', spine, 0, 0.62, 0, joints);
+  part(new THREE.SphereGeometry(skeleton ? 0.15 : 0.16, 10, 8), skin, head, 0, 0.12, 0, meshes);
+  if (skeleton) {
+    const eyes = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(0x60ffd0), emissiveIntensity: 2.5 });
+    part(new THREE.SphereGeometry(0.03, 6, 4), eyes, head, 0.05, 0.14, 0.13, meshes);
+    part(new THREE.SphereGeometry(0.03, 6, 4), eyes, head, -0.05, 0.14, 0.13, meshes);
+  } else {
+    const hair = new THREE.MeshStandardMaterial({ color: (color * 7) % 0x404040 + 0x1a1008, roughness: 0.95 });
+    part(new THREE.SphereGeometry(0.165, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), hair, head, 0, 0.14, -0.01, meshes);
+  }
+  for (const side of ['L', 'R'] as const) {
+    const sx = side === 'L' ? 1 : -1;
+    const arm = joint(`arm${side}`, spine, sx * 0.29, 0.54, 0, joints);
+    part(new THREE.CylinderGeometry(limb, limb * 0.9, 0.32, 6), skeleton ? skin : cloth, arm, 0, -0.16, 0, meshes);
+    const elbow = joint(`elbow${side}`, arm, 0, -0.32, 0, joints);
+    part(new THREE.CylinderGeometry(limb * 0.9, limb * 0.8, 0.28, 6), skin, elbow, 0, -0.14, 0, meshes);
+    joint(`hand${side}`, elbow, 0, -0.3, 0.02, joints);
+    const leg = joint(`leg${side}`, hips, sx * 0.12, 0, 0, joints);
+    part(new THREE.CylinderGeometry(limb * 1.2, limb, 0.44, 6), pants, leg, 0, -0.22, 0, meshes);
+    const knee = joint(`knee${side}`, leg, 0, -0.44, 0, joints);
+    part(new THREE.CylinderGeometry(limb, limb * 0.85, 0.42, 6), pants, knee, 0, -0.21, 0, meshes);
+    const foot = joint(`foot${side}`, knee, 0, -0.44, 0.05, joints);
+    part(new THREE.BoxGeometry(0.12, 0.08, 0.24), new THREE.MeshStandardMaterial({ color: 0x3a2618 }), foot, 0, 0.02, 0.02, meshes).name = 'boot';
+  }
+  const mixer = new THREE.AnimationMixer(root);
+  const actions = Object.fromEntries(CLIPS.biped.map((c) => [c.name, mixer.clipAction(c)]));
+  return finishRig({ root, joints, mixer, actions, meshes, height: 1.8, kind: 'biped', base: '' });
+}
+
+/**
+ * Merge every single-material part into one SkinnedMesh weighted 100 % to the
+ * joint it hangs from. Emissive parts are left alone.
+ */
+function skin(r: Rig, flat: boolean): void {
+  const bones = Object.values(r.joints).filter((j): j is THREE.Bone => (j as THREE.Bone).isBone === true);
+  r.root.updateMatrixWorld(true);
+  const geos: THREE.BufferGeometry[] = [];
+  const keep: THREE.Mesh[] = [];
+  let vertices = 0;
+  for (const m of r.meshes) {
+    const mat = m.material as THREE.MeshStandardMaterial;
+    const bone = bones.indexOf(m.parent as THREE.Bone);
+    if (bone < 0 || mat.emissive.getHex() !== 0) {
+      keep.push(m);
+      continue;
+    }
+    const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld);
+    g.deleteAttribute('uv');
+    const n = g.getAttribute('position').count;
+    const col = new Float32Array(n * 3);
+    const idx = new Uint16Array(n * 4);
+    const w = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      col[i * 3] = mat.color.r;
+      col[i * 3 + 1] = mat.color.g;
+      col[i * 3 + 2] = mat.color.b;
+      idx[i * 4] = bone;
+      w[i * 4] = 1;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+    if (m.name === 'torso') r.torso = { start: vertices, count: n, color: mat.color.clone() };
+    vertices += n;
+    geos.push(g);
+    m.parent!.remove(m);
+  }
+  const merged = geos.length ? mergeGeometries(geos, false) : null;
+  if (!merged) return;
+  merged.computeBoundingSphere();
+  // Bind-pose bounds; widen them so lying/attacking poses are not culled early.
+  merged.boundingSphere!.radius *= 1.6;
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: flat });
+  const body = new THREE.SkinnedMesh(merged, mat);
+  body.name = 'body';
+  body.castShadow = true;
+  r.root.add(body);
+  body.bind(new THREE.Skeleton(bones));
+  r.body = body;
+  r.meshes = [body, ...keep];
+}
+
+/** Recolour the torso vertices (armour / robe tint); no colour restores the original. */
+export function tintTorso(r: Rig, color?: number): void {
+  if (!r.body || !r.torso) return;
+  const c = color === undefined ? r.torso.color : new THREE.Color(color);
+  const attr = r.body.geometry.getAttribute('color') as THREE.BufferAttribute;
+  for (let i = r.torso.start; i < r.torso.start + r.torso.count; i++) attr.setXYZ(i, c.r, c.g, c.b);
+  attr.needsUpdate = true;
+}
+
+function finishRig(r: Rig): Rig {
+  skin(r, r.kind === 'wolf');
+  for (const name of ['attack', 'cast', 'hit']) {
+    const a = r.actions[name]!;
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = false;
+  }
+  const die = r.actions.die!;
+  die.setLoop(THREE.LoopOnce, 1);
+  die.clampWhenFinished = true;
+  r.actions.idle!.play();
+  r.base = 'idle';
+  return r;
+}
+
+/** Cross-fade the looping base animation. */
+export function setBase(rig: Rig, name: string, timeScale = 1): void {
+  const next = rig.actions[name] ?? rig.actions.idle!;
+  next.timeScale = timeScale;
+  if (rig.base === name) return;
+  const prev = rig.actions[rig.base];
+  next.reset();
+  next.enabled = true;
+  next.setEffectiveWeight(1);
+  next.play();
+  if (prev) next.crossFadeFrom(prev, name === 'die' ? 0.1 : 0.25, false);
+  rig.base = name;
+}
+
+/** Play a one-shot over the base (attack, cast, hit). */
+export function playOnce(rig: Rig, name: string): void {
+  const a = rig.actions[name];
+  if (!a) return;
+  a.reset();
+  a.setEffectiveWeight(1);
+  a.fadeIn(0.06);
+  a.play();
+}
+
+// ---------------------------------------------------------------------------
+// Visible equipment
+
+const metal = new THREE.MeshStandardMaterial({ color: 0xc0c4cc, metalness: 0.8, roughness: 0.35 });
+const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.8 });
+
+export function weaponMesh(def: ItemDef): THREE.Object3D {
+  const g = new THREE.Group();
+  const c = new THREE.MeshStandardMaterial({ color: def.look.color, metalness: def.look.shape === 'bow' || def.look.shape === 'staff' ? 0 : 0.7, roughness: 0.4 });
+  switch (def.look.shape) {
+    case 'sword':
+    case 'dagger': {
+      const len = def.look.shape === 'dagger' ? 0.35 : 0.85;
+      part(new THREE.BoxGeometry(0.06, len, 0.015), c, g, 0, len / 2 + 0.08, 0);
+      part(new THREE.BoxGeometry(0.22, 0.04, 0.05), wood, g, 0, 0.07, 0);
+      part(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 5), wood, g, 0, -0.01, 0);
+      break;
+    }
+    case 'axe':
+      part(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5), wood, g, 0, 0.35, 0);
+      part(new THREE.BoxGeometry(0.28, 0.2, 0.03), c, g, 0.12, 0.72, 0);
+      break;
+    case 'mace':
+      part(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5), wood, g, 0, 0.3, 0);
+      part(new THREE.DodecahedronGeometry(0.1, 0), c, g, 0, 0.68, 0);
+      break;
+    case 'staff':
+      part(new THREE.CylinderGeometry(0.03, 0.035, 1.7, 6), c, g, 0, 0.45, 0);
+      part(new THREE.IcosahedronGeometry(0.07, 0), new THREE.MeshStandardMaterial({ color: 0x9070ff, emissive: new THREE.Color(0x6040ff), emissiveIntensity: 1.5 }), g, 0, 1.32, 0);
+      break;
+    case 'bow': {
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.025, 4, 12, Math.PI * 0.9), c);
+      arc.rotation.set(0, Math.PI / 2, Math.PI / 2 + Math.PI * 0.05);
+      arc.castShadow = true;
+      g.add(arc);
+      break;
+    }
+    default:
+      part(new THREE.BoxGeometry(0.06, 0.4, 0.06), metal, g, 0, 0.2, 0);
+  }
+  g.rotation.x = Math.PI / 2;
+  return g;
+}
+
+export function shieldMesh(def: ItemDef): THREE.Object3D {
+  const g = new THREE.Group();
+  const m = part(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 12), new THREE.MeshStandardMaterial({ color: def.look.color, roughness: 0.7 }), g);
+  m.rotation.z = Math.PI / 2;
+  part(new THREE.SphereGeometry(0.07, 8, 6), metal, g, -0.03, 0, 0);
+  g.position.set(0.05, 0.05, 0.05);
+  return g;
+}
+
+export function helmMesh(def: ItemDef): THREE.Object3D {
+  const g = new THREE.Group();
+  part(new THREE.SphereGeometry(0.18, 10, 6, 0, Math.PI * 2, 0, Math.PI / 1.9), new THREE.MeshStandardMaterial({ color: def.look.color, metalness: 0.7, roughness: 0.35 }), g, 0, 0.14, 0);
+  part(new THREE.BoxGeometry(0.03, 0.12, 0.05), metal, g, 0, 0.1, 0.17);
+  return g;
+}
+
+export function robeMesh(color: number): THREE.Object3D {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 0.7, 10, 1, true), new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide }));
+  m.position.y = -0.3;
+  m.castShadow = true;
+  return m;
+}

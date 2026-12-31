@@ -1,0 +1,631 @@
+import * as THREE from 'three/webgpu';
+import { buildRegion, PROTOCOL_VERSION, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
+import { audio } from './audio/audio';
+import { bundle, db } from './content';
+import { itemName, locale, t, tl } from './i18n';
+import { Controller } from './input/controller';
+import type { Transport } from './net/transport';
+import { TacticalCamera } from './render/camera';
+import { playOnce } from './render/characters';
+import { Engine } from './render/engine';
+import { EntityViews } from './render/entities';
+import { Fx, Overlays } from './render/fx';
+import { Props } from './render/props';
+import { buildTerrain, Grass, raycastTerrain } from './render/terrain';
+import { writeSave } from './saves';
+import { settings, type Quality } from './settings';
+import { ClientWorld, type ClientEntity } from './state/clientWorld';
+import { log, toast, togglePanel, ui } from './state/store';
+
+interface Floating {
+  el: HTMLElement;
+  pos: THREE.Vector3;
+  follow?: number;
+  until: number;
+  rise: number;
+  born: number;
+}
+
+const FOG_CELL = 8;
+
+/**
+ * One play session: connects a transport to the client mirror, renders the region
+ * the party is in, turns events into feedback (log, numbers, bubbles, sound) and
+ * exposes helpers the controller and UI use to issue commands.
+ */
+export class Game {
+  readonly cw = new ClientWorld();
+  readonly regions = new Map<string, StaticWorld>();
+  world!: StaticWorld;
+  cam!: TacticalCamera;
+  views!: EntityViews;
+  fx!: Fx;
+  overlays!: Overlays;
+  controller!: Controller;
+  highlight = false;
+  private scene: { terrain: THREE.Group; props: Props; grass: Grass } | null = null;
+  private readonly floating: Floating[] = [];
+  private readonly labels = new Map<number, HTMLElement>();
+  private readonly layer: HTMLDivElement;
+  private last = performance.now();
+  private running = true;
+  private fogTimer = 0;
+  readonly explored = new Map<string, Uint8Array>();
+  private benchFrames: number[] = [];
+  private welcome: Extract<ServerMsg, { t: 'welcome' }> | null = null;
+  private readonly tmp = new THREE.Vector3();
+  private saveName = '';
+
+  constructor(
+    readonly engine: Engine,
+    readonly transport: Transport,
+    private readonly opts: { name: string; token?: string; saveId?: string; saveName?: string },
+  ) {
+    this.layer = document.createElement('div');
+    this.layer.className = 'world-ui';
+    document.body.appendChild(this.layer);
+    this.saveName = opts.saveName ?? opts.name;
+    ui.mode.value = transport.kind;
+    transport.onMessage((m) => this.onMessage(m));
+    transport.onClose((reason) => {
+      ui.error.value = reason;
+    });
+    transport.send({ t: 'hello', protocol: PROTOCOL_VERSION, name: opts.name, token: opts.token, locale: locale.value, binary: true });
+    this.cw.onRemove = (e) => {
+      this.labels.get(e.id)?.remove();
+      this.labels.delete(e.id);
+    };
+  }
+
+  // ------------------------------------------------------------------ messages
+
+  private onMessage(m: ServerMsg): void {
+    switch (m.t) {
+      case 'welcome':
+        return this.onWelcome(m);
+      case 'snap': {
+        this.cw.apply(m, performance.now());
+        ui.minutes.value = m.minutes;
+        ui.paused.value = m.paused;
+        ui.speed.value = m.speed;
+        ui.players.value = m.players;
+        ui.pauseVotes.value = m.pauseVotes;
+        if (ui.combat.value !== m.combat) {
+          ui.combat.value = m.combat;
+          audio.setState({ combat: m.combat });
+        }
+        if (m.ents.length || m.gone.length) {
+          ui.version.value = this.cw.version;
+          this.checkRegion();
+          this.views?.sync();
+          const sel = ui.selection.value.filter((id) => this.cw.get(id)?.s.dead === false);
+          if (sel.length !== ui.selection.value.length) this.select(sel.length ? sel : this.cw.party().filter((p) => !p.s.dead).slice(0, 1).map((p) => p.id));
+        }
+        for (const ev of m.ev) this.onEvent(ev);
+        if (m.full && ui.phase.value !== 'game') this.enterGame();
+        return;
+      }
+      case 'dialogue': {
+        const hist = [...ui.dialogueHistory.value];
+        if (!ui.dialogue.value || ui.dialogue.value.npc !== m.npc) hist.length = 0;
+        for (const l of m.lines) hist.push({ who: 'npc', text: l });
+        ui.dialogueHistory.value = hist.slice(-40);
+        ui.dialogue.value = m.ended && !m.lines.length ? null : m;
+        if (m.ended && m.lines.length) setTimeout(() => ui.dialogue.value?.ended && (ui.dialogue.value = null), 4000);
+        return;
+      }
+      case 'shop':
+        ui.shop.value = m;
+        return;
+      case 'craft':
+        ui.craft.value = m;
+        return;
+      case 'journal': {
+        const before = new Map(ui.journal.value.quests.map((q) => [q.id, q.stage]));
+        ui.journal.value = m;
+        if (m.quests.some((q) => before.get(q.id) !== q.stage) && before.size) audio.play('quest');
+        return;
+      }
+      case 'opened':
+        if (!ui.openContainers.value.includes(m.container)) ui.openContainers.value = [...ui.openContainers.value, m.container];
+        return;
+      case 'save':
+        void this.storeSave(m.data);
+        return;
+      case 'export':
+        ui.exportData.value = { region: m.region, data: m.data };
+        return;
+      case 'error':
+        ui.error.value = m.message;
+        return;
+    }
+  }
+
+  private onWelcome(m: Extract<ServerMsg, { t: 'welcome' }>): void {
+    this.welcome = m;
+    this.cw.playerId = m.playerId;
+    this.cw.tickRate = m.tickRate;
+    ui.dev.value = m.dev;
+    ui.world.value = m.world;
+    if (m.protocol !== PROTOCOL_VERSION) ui.error.value = `Protocol mismatch (${m.protocol} vs ${PROTOCOL_VERSION})`;
+    if (m.contentHash !== db.hash) ui.error.value = t('ui.disconnected') + ` — content ${m.contentHash} ≠ ${db.hash}. Reload the page.`;
+    if (m.token) localStorage.setItem(`token:${m.world}`, m.token);
+    ui.loadingText.value = t('ui.building_world');
+    // Static worlds are rebuilt locally from seed + content and verified by hash (DESIGN.md §6.3).
+    for (const def of bundle.regions) {
+      const w = buildRegion(def, m.seed, bundle.manifests);
+      if (m.regionHashes[def.id] && m.regionHashes[def.id] !== w.hash) {
+        ui.error.value = `Region ${def.id} mismatch (${w.hash} vs ${m.regionHashes[def.id]})`;
+      }
+      this.regions.set(def.id, w);
+    }
+  }
+
+  private enterGame(): void {
+    const party = this.cw.party();
+    const region = party[0]?.s.region ?? bundle.startRegion;
+    this.setRegion(region);
+    const lead = party[0];
+    if (lead) this.cam.jumpTo(lead.s.x ?? 0, lead.s.z ?? 0);
+    this.select(party.filter((p) => !p.s.dead).map((p) => p.id));
+    this.controller = new Controller(this, this.engine.renderer.domElement);
+    ui.phase.value = 'game';
+    ui.backend.value = this.engine.backendName;
+    this.applyQuality();
+    audio.start();
+    audio.applySettings(settings.value);
+    this.send({ t: 'options', autoPause: settings.value.autoPause });
+    log(t('msg.intro'), 'quest');
+    log(t('ui.help_hint'), 'system');
+    requestAnimationFrame(this.frame);
+  }
+
+  private onEvent(ev: GameEvent): void {
+    const region = this.world?.region;
+    const inRegion = 'region' in ev && ev.region === region;
+    switch (ev.k) {
+      case 'hit': {
+        if (inRegion) this.floatText(ev.dst, `${ev.dmg}${ev.crit ? '!' : ''}`, ev.crit ? 'fnum crit' : this.isMine(ev.dst) ? 'fnum hurt' : 'fnum dmg');
+        const src = this.cw.get(ev.src);
+        const dst = this.cw.get(ev.dst);
+        if (src && dst && (this.isMine(ev.src) || this.isMine(ev.dst))) log(`${this.nameOf(src)} → ${this.nameOf(dst)}: ${ev.dmg}${ev.crit ? ' (crit)' : ''}`, 'combat');
+        const v = this.views?.views.get(ev.dst);
+        if (v?.rig && !v.e.s.dead) playOnce(v.rig, 'hit');
+        break;
+      }
+      case 'miss':
+        if (inRegion) this.floatText(ev.dst, t('ui.miss'), 'fnum miss');
+        if (inRegion) audio.play('miss', this.cw.get(ev.dst)?.s.x, this.cw.get(ev.dst)?.s.z);
+        break;
+      case 'heal':
+        if (inRegion) this.floatText(ev.dst, `+${ev.amt}`, 'fnum heal');
+        if (inRegion) audio.play('heal', this.cw.get(ev.dst)?.s.x, this.cw.get(ev.dst)?.s.z);
+        break;
+      case 'fx':
+        if (inRegion) this.fx.play(ev.fx, ev.from, ev.to, ev.radius);
+        if (ev.fx === 'bell') audio.play('bell');
+        break;
+      case 'say': {
+        const e = this.cw.get(ev.id);
+        const text = ev.raw ? ev.text : tl({ key: ev.text });
+        if (inRegion) this.bubble(ev.id, text);
+        if (e && !ev.raw) log(`${this.nameOf(e)}: ${text}`, 'say');
+        break;
+      }
+      case 'death': {
+        const e = this.cw.get(ev.id);
+        if (e) log(t(e.s.owner ? 'msg.downed' : 'msg.slain', { name: this.nameOf(e) }), 'combat');
+        if (inRegion) audio.play('death', e?.s.x, e?.s.z);
+        break;
+      }
+      case 'sound':
+        if (inRegion) audio.play(ev.s, ev.x, ev.z);
+        break;
+      case 'msg': {
+        const text = tl(ev.text);
+        const k = ev.text.key;
+        log(text, k.startsWith('msg.quest') ? 'quest' : k === 'msg.received' ? 'loot' : 'info');
+        if (k.startsWith('msg.quest') || k === 'msg.learned' || k === 'msg.party_defeated' || k === 'msg.rested' || k.startsWith('item.') || k.startsWith('sign.')) toast(text);
+        if (k === 'msg.received') audio.play('pickup');
+        break;
+      }
+      case 'level': {
+        const e = this.cw.get(ev.id);
+        if (e) toast(`${this.nameOf(e)} — ${t('ui.level')} ${ev.level}`);
+        audio.play('level');
+        break;
+      }
+      case 'sighted':
+        audio.play('alert');
+        if (settings.value.autoPause) toast(t('msg.enemies'));
+        break;
+      case 'rested':
+        toast(t('msg.rested'));
+        break;
+    }
+  }
+
+  private isMine(id: number): boolean {
+    return this.cw.get(id)?.s.owner === this.cw.playerId;
+  }
+
+  private async storeSave(data: string): Promise<void> {
+    const party = this.cw.party().map((p) => p.s.name ?? '');
+    const id = this.opts.saveId ?? `save-${Date.now()}`;
+    await writeSave({ id, name: this.saveName || party[0] || 'Save', minutes: this.cw.minutes, party }, data);
+    toast(t('ui.saved'));
+  }
+
+  // ------------------------------------------------------------------ regions & scene
+
+  private checkRegion(): void {
+    if (!this.world) return;
+    const lead = this.cw.party().find((p) => !p.s.dead) ?? this.cw.party()[0];
+    const r = lead?.s.region;
+    if (r && r !== this.world.region && this.regions.has(r)) {
+      this.setRegion(r);
+      this.cam.jumpTo(lead.s.x ?? 0, lead.s.z ?? 0);
+      for (const c of ui.openContainers.value) this.closeContainer(c);
+    }
+  }
+
+  setRegion(id: string): void {
+    const world = this.regions.get(id)!;
+    this.world = world;
+    ui.region.value = id;
+    const scene = this.engine.scene;
+    if (this.scene) {
+      scene.remove(this.scene.terrain, this.scene.props.group, this.scene.grass.group);
+      this.scene.terrain.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    }
+    const terrain = buildTerrain(world);
+    const props = new Props(world);
+    const grass = new Grass(world, this.engine.profile.grass);
+    scene.add(terrain, props.group, grass.group);
+    this.scene = { terrain, props, grass };
+    if (!this.views) {
+      this.views = new EntityViews(this.cw, world);
+      this.fx = new Fx(world);
+      this.overlays = new Overlays(world);
+      this.cam = new TacticalCamera(world);
+      scene.add(this.views.group, this.fx.group, this.overlays.group);
+    } else {
+      this.views.setWorld(world);
+      this.fx.setWorld(world);
+      this.overlays.setWorld(world);
+      this.cam.setWorld(world);
+    }
+    this.views.sync();
+    this.engine.indoor = world.def.kind === 'dungeon';
+    this.engine.setLightSpots(world.lights);
+    audio.setState({ ambience: world.def.ambience, music: world.def.music });
+    if (!this.explored.has(id)) {
+      const n = Math.ceil(world.terrain.size / FOG_CELL);
+      const saved = localStorage.getItem(`fog:${ui.world.value || 'local'}:${id}`);
+      const arr = new Uint8Array(n * n);
+      if (saved) arr.set(Uint8Array.from(atob(saved), (c) => c.charCodeAt(0)).subarray(0, n * n));
+      this.explored.set(id, arr);
+    }
+  }
+
+  groundRay(ray: THREE.Ray): THREE.Vector3 | null {
+    return raycastTerrain(this.world, ray);
+  }
+
+  applyQuality(): void {
+    const q = settings.value.quality;
+    const chosen: Quality = q === 'auto' ? ((localStorage.getItem('autoQuality') as Quality | null) ?? (this.engine.backendName === 'WebGPU' ? 'high' : 'medium')) : q;
+    const url = new URLSearchParams(location.search).get('quality') as Quality | null;
+    const final = url ?? chosen;
+    if (final !== this.engine.quality || !ui.quality.value) {
+      this.engine.setQuality(final);
+      ui.quality.value = final;
+      if (this.scene) {
+        this.engine.scene.remove(this.scene.grass.group);
+        this.scene.grass = new Grass(this.world, this.engine.profile.grass);
+        this.engine.scene.add(this.scene.grass.group);
+      }
+    }
+    if (q === 'auto' && !url && !localStorage.getItem('autoQuality')) this.benchFrames = [];
+  }
+
+  /** Auto quality: after ~3 s of play, step down a tier if the frame rate is poor. */
+  private benchmark(dt: number): void {
+    if (settings.value.quality !== 'auto' || localStorage.getItem('autoQuality') || new URLSearchParams(location.search).has('quality')) return;
+    this.benchFrames.push(dt);
+    if (this.benchFrames.length < 180) return;
+    const avg = this.benchFrames.slice(30).reduce((a, b) => a + b, 0) / (this.benchFrames.length - 30);
+    const fps = 1 / avg;
+    const order: Quality[] = ['low', 'medium', 'high', 'ultra'];
+    let i = order.indexOf(this.engine.quality);
+    if (fps < 24) i = 0;
+    else if (fps < 40) i = Math.max(0, i - 1);
+    else if (fps > 90 && i < 3 && this.engine.backendName === 'WebGPU') i++;
+    localStorage.setItem('autoQuality', order[i]!);
+    this.benchFrames = [];
+    this.applyQuality();
+  }
+
+  // ------------------------------------------------------------------ helpers for UI / controller
+
+  send(cmd: Command): void {
+    if (this.transport.kind === 'replay') return;
+    this.transport.send({ t: 'cmd', cmd });
+  }
+
+  select(ids: number[]): void {
+    ui.selection.value = ids;
+    if (this.views) this.views.selected = new Set(ids);
+    if (ids.length) ui.leader.value = ids[0]!;
+  }
+
+  selectedAlive(): number[] {
+    const sel = ui.selection.value.filter((id) => this.cw.get(id) && !this.cw.get(id)!.s.dead);
+    return sel.length ? sel : this.cw.party().filter((p) => !p.s.dead).map((p) => p.id);
+  }
+
+  /** The party member that should perform a single action on `e`: nearest selected one. */
+  actorFor(e?: ClientEntity): number | null {
+    const ids = this.selectedAlive();
+    if (!ids.length) return null;
+    if (!e || e.s.x === undefined) return ids[0]!;
+    let best = ids[0]!;
+    let bd = Infinity;
+    for (const id of ids) {
+      const s = this.cw.get(id)!.s;
+      const d = ((s.x ?? 0) - (e.s.x ?? 0)) ** 2 + ((s.z ?? 0) - (e.s.z ?? 0)) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = id;
+      }
+    }
+    return best;
+  }
+
+  bestLockpicker(): number {
+    const party = this.cw.party().filter((p) => !p.s.dead);
+    return (party.sort((a, b) => (b.s.skills?.lockpicking ?? 0) - (a.s.skills?.lockpicking ?? 0))[0] ?? party[0])!.id;
+  }
+
+  moveSelection(x: number, z: number, facing?: number): void {
+    const ids = this.selectedAlive();
+    if (!ids.length) return;
+    this.send({ t: 'move', ids, x, z, facing, formation: this.controller.formation });
+    this.fx.marker(x, z);
+    // Path preview from the leader (client-side A* on the same nav grid).
+    const lead = this.cw.get(ids[0]!);
+    if (lead) {
+      const path = this.world.nav.findPath({ x: lead.s.x ?? 0, z: lead.s.z ?? 0 }, { x, z });
+      if (path) {
+        this.overlays.showPath([{ x: lead.s.x ?? 0, z: lead.s.z ?? 0 }, ...path]);
+        setTimeout(() => this.overlays.hidePath(), 1500);
+      }
+    }
+  }
+
+  openInventory(actor?: number, useWithTarget?: number): void {
+    const id = actor ?? ui.selection.value[0] ?? this.cw.party()[0]?.id ?? null;
+    ui.inventoryActor.value = id;
+    togglePanel('inventory', true);
+    if (useWithTarget !== undefined) {
+      useWithPending = useWithTarget;
+      toast(t('ui.use_with'));
+    }
+  }
+
+  closeContainer(id: number): void {
+    ui.openContainers.value = ui.openContainers.value.filter((c) => c !== id);
+    this.send({ t: 'closeContainer', container: id });
+  }
+
+  nameOf(e: ClientEntity): string {
+    const s = e.s;
+    if (s.t === 'item') return itemName(s.def ?? '');
+    if (s.t === 'usable') return t(`usable.${s.def}`);
+    if (s.t === 'actor') {
+      if (s.owner) return s.name ?? '';
+      const key = `creature.${s.def}`;
+      return t(key) !== key ? t(key) : (s.name ?? s.def ?? '');
+    }
+    return '';
+  }
+
+  describe(e: ClientEntity): string {
+    const s = e.s;
+    if (s.t === 'item') return `${itemName(s.def ?? '')}${(s.qty ?? 1) > 1 ? ` × ${s.qty}` : ''} — ${t(`item.${s.def}.desc`)}`;
+    if (s.t === 'usable') {
+      if (s.text) return t(s.text);
+      return `${this.nameOf(e)}${s.locked ? ` (${t('msg.locked')})` : ''}`;
+    }
+    const parts = [this.nameOf(e)];
+    if (s.dead) parts.push(t('activity.dead'));
+    else if (s.activity) parts.push(t(`activity.${s.activity}`));
+    if (s.hp !== undefined && s.maxHp) parts.push(`${s.hp}/${s.maxHp} ${t('ui.hp')}`);
+    return parts.join(' · ');
+  }
+
+  // ------------------------------------------------------------------ DOM overlay (bubbles, numbers, labels)
+
+  floatText(id: number, text: string, cls: string): void {
+    const el = document.createElement('div');
+    el.className = cls;
+    el.textContent = text;
+    this.layer.appendChild(el);
+    const now = performance.now();
+    const pos = new THREE.Vector3();
+    this.views?.anchor(id, pos);
+    pos.x += (Math.random() - 0.5) * 0.6;
+    this.floating.push({ el, pos, until: now + 1100, rise: 1.2, born: now });
+  }
+
+  bubble(id: number, text: string): void {
+    for (const f of this.floating) if (f.follow === id) f.until = 0;
+    const el = document.createElement('div');
+    el.className = 'bubble';
+    el.textContent = text;
+    this.layer.appendChild(el);
+    const now = performance.now();
+    this.floating.push({ el, pos: new THREE.Vector3(), follow: id, until: now + 2500 + text.length * 45, rise: 0, born: now });
+  }
+
+  private project(p: THREE.Vector3): { x: number; y: number; visible: boolean } {
+    this.tmp.copy(p).project(this.engine.camera);
+    return { x: ((this.tmp.x + 1) / 2) * innerWidth, y: ((1 - this.tmp.y) / 2) * innerHeight, visible: this.tmp.z < 1 && Math.abs(this.tmp.x) < 1.1 && Math.abs(this.tmp.y) < 1.1 };
+  }
+
+  private updateLayer(now: number): void {
+    for (let i = this.floating.length - 1; i >= 0; i--) {
+      const f = this.floating[i]!;
+      if (now > f.until) {
+        f.el.remove();
+        this.floating.splice(i, 1);
+        continue;
+      }
+      if (f.follow !== undefined && !this.views.anchor(f.follow, f.pos)) {
+        f.el.style.display = 'none';
+        continue;
+      }
+      const k = (now - f.born) / (f.until - f.born);
+      this.tmp.copy(f.pos);
+      this.tmp.y += f.rise * k;
+      const s = this.project(this.tmp);
+      f.el.style.display = s.visible ? '' : 'none';
+      f.el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
+      if (f.rise) f.el.style.opacity = String(1 - k * k);
+    }
+    // Tab highlight: labels on every item, usable and NPC in view.
+    const want = new Set<number>();
+    if (this.highlight) {
+      for (const v of this.views.views.values()) {
+        const s = v.e.s;
+        if (s.owner) continue;
+        if (s.t === 'actor' && !s.dead && !s.hostile && s.kind !== 'npc') continue;
+        if (s.t === 'actor' && s.dead && !s.container) continue;
+        if (s.t === 'usable' && ['table', 'loom'].includes(s.def ?? '')) continue;
+        this.views.anchor(v.id, this.tmp);
+        this.tmp.y -= v.rig ? 0.2 : 0.3;
+        const p = this.project(this.tmp);
+        if (!p.visible) continue;
+        want.add(v.id);
+        let el = this.labels.get(v.id);
+        if (!el) {
+          el = document.createElement('div');
+          el.className = `label ${s.t}${s.hostile ? ' hostile' : ''}`;
+          this.layer.appendChild(el);
+          this.labels.set(v.id, el);
+        }
+        el.textContent = this.nameOf(v.e) + (s.t === 'item' && (s.qty ?? 1) > 1 ? ` ×${s.qty}` : '');
+        el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+      }
+    }
+    for (const [id, el] of this.labels) {
+      if (!want.has(id)) {
+        el.remove();
+        this.labels.delete(id);
+      }
+    }
+  }
+
+  private updateFog(dt: number): void {
+    this.fogTimer -= dt;
+    if (this.fogTimer > 0) return;
+    this.fogTimer = 0.5;
+    const fog = this.explored.get(this.world.region);
+    if (!fog) return;
+    const n = Math.ceil(this.world.terrain.size / FOG_CELL);
+    const r = this.world.def.kind === 'dungeon' ? 2 : 3;
+    let changed = false;
+    for (const p of this.cw.party()) {
+      if (p.s.region !== this.world.region) continue;
+      const cx = Math.floor((p.s.x ?? 0) / FOG_CELL);
+      const cz = Math.floor((p.s.z ?? 0) / FOG_CELL);
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
+          if (dx * dx + dz * dz > r * r + 1) continue;
+          const x = cx + dx;
+          const z = cz + dz;
+          if (x < 0 || z < 0 || x >= n || z >= n) continue;
+          if (!fog[z * n + x]) {
+            fog[z * n + x] = 1;
+            changed = true;
+          }
+        }
+      }
+    }
+    if (changed) {
+      ui.explored.value++;
+      let bin = '';
+      for (const b of fog) bin += String.fromCharCode(b);
+      localStorage.setItem(`fog:${ui.world.value || 'local'}:${this.world.region}`, btoa(bin));
+    }
+  }
+
+  fogCell(): number {
+    return FOG_CELL;
+  }
+
+  private insideBuilding = (b: Building): boolean => {
+    const inside = (x: number, z: number): boolean => Math.abs(x - b.x) < b.hx + 0.2 && Math.abs(z - b.z) < b.hz + 0.2;
+    for (const p of this.cw.party()) if (p.s.region === this.world.region && inside(p.s.x ?? 0, p.s.z ?? 0)) return true;
+    const g = this.controller?.ground;
+    return !!g && this.cam.distance < 40 && inside(g.x, g.z);
+  };
+
+  // ------------------------------------------------------------------ frame
+
+  private readonly frame = (now: number): void => {
+    if (!this.running) return;
+    requestAnimationFrame(this.frame);
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const tick = this.cw.renderTick(now);
+    this.controller.update(dt);
+    this.cam.update(dt, this.engine.camera);
+    this.engine.setShadowFocus(this.cam.focus);
+    this.engine.setTimeOfDay(this.cw.minutes, dt);
+    this.views.update(dt, tick, this.engine.camera);
+    this.fx.update(dt);
+    const sc = this.scene!;
+    sc.props.update(dt, this.cam.focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding);
+    sc.grass.update(this.cam.focus, 70);
+    this.updateFog(dt);
+    this.updateLayer(now);
+    const fwd = this.engine.camera.getWorldDirection(this.tmp);
+    audio.setListener(this.cam.focus.x, this.cam.focus.y, this.cam.focus.z, fwd.x, fwd.z);
+    if (Math.floor(now / 2000) !== Math.floor((now - dt * 1000) / 2000)) audio.setState({ night: this.engine.daylight < 0.3 });
+    this.engine.render();
+    this.benchmark(dt);
+    ui.fps.value = ui.fps.value * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+  };
+
+  destroy(): void {
+    this.running = false;
+    this.controller?.dispose();
+    this.transport.close();
+    this.layer.remove();
+    if (this.scene) this.engine.scene.remove(this.scene.terrain, this.scene.props.group, this.scene.grass.group);
+    if (this.views) this.engine.scene.remove(this.views.group, this.fx.group, this.overlays.group);
+  }
+
+  get seed(): number {
+    return this.welcome?.seed ?? 0;
+  }
+
+  /** Replay viewer: the command log of this local session. */
+  async exportLog(): Promise<string | null> {
+    if (!this.transport.requestLog) return null;
+    const { log: entries, ticks } = await this.transport.requestLog();
+    return JSON.stringify({ v: 1, seed: this.seed, ticks, log: entries });
+  }
+
+  /** Patch for UI components that read a single entity. */
+  state(id: number | null): EntityState | null {
+    return id === null ? null : this.cw.get(id)?.s ?? null;
+  }
+}
+
+/** Target picked via "Use with…" before choosing the item in the inventory. */
+export let useWithPending: number | null = null;
+export function clearUseWith(): void {
+  useWithPending = null;
+}

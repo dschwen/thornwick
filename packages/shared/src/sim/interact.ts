@@ -1,0 +1,379 @@
+import type { Intent } from '../components';
+import type { Entity } from '../ecs';
+import { check, roll } from '../rules/rules';
+import { alive, applyEffect, clearIntent, heal, isHostile, performAbility, performAttack, weaponOf } from './combat';
+import { startDialogue } from './dialogue';
+import { REACH, contentsOf, countItems, defOf, moveItem, rootOf, takeItems } from './items';
+import { isMoving, openDoor, requestMove, stopMoving } from './movement';
+import { settleSchedules } from './schedule';
+import type { Simulation } from './simulation';
+import { blockUsable, setDoorNav } from './spawn';
+import { openCraft } from './trade';
+
+export function setIntent(sim: Simulation, e: Entity, intent: Partial<Intent> & Pick<Intent, 'type'>): void {
+  sim.world.add(e, 'intent', { target: null, point: null, ability: null, item: null, player: null, manual: true, repathAt: 0, ...intent });
+  const c = sim.world.get(e, 'combatant');
+  if (c && intent.manual !== false) c.manualUntil = sim.time + 1;
+}
+
+function rangeFor(sim: Simulation, e: Entity, intent: Intent): number {
+  const ar = sim.world.get(e, 'actor')!.radius;
+  const tr = intent.target !== null ? sim.world.get(rootOf(sim, intent.target), 'actor')?.radius ?? 0.3 : 0;
+  switch (intent.type) {
+    case 'attack':
+      return weaponOf(sim, e).range + ar + tr;
+    case 'cast': {
+      const ab = sim.db.abilities.get(intent.ability ?? '');
+      return (ab?.range ?? 1) + ar + tr;
+    }
+    case 'talk':
+      return 3;
+    case 'follow':
+      return 3;
+    default:
+      return REACH + tr;
+  }
+}
+
+/** Movement brings actors into range of their intent's target; then they act. */
+export function intentSystem(sim: Simulation, active: Set<string>): void {
+  for (const e of sim.world.query('intent', 'transform', 'actor')) {
+    const t = sim.world.get(e, 'transform')!;
+    if (!active.has(t.region)) continue;
+    const a = sim.world.get(e, 'actor')!;
+    // An earlier iteration may have cleared this intent (e.g. its target died).
+    const intent = sim.world.get(e, 'intent');
+    if (!intent) continue;
+    if (a.dead) {
+      clearIntent(sim, e);
+      continue;
+    }
+    let tp: { x: number; z: number; region: string } | null = null;
+    if (intent.target !== null) {
+      if (!sim.world.alive(intent.target)) {
+        clearIntent(sim, e);
+        continue;
+      }
+      const root = rootOf(sim, intent.target);
+      tp = sim.posOf(root);
+      if ((intent.type === 'attack' || (intent.type === 'cast' && sim.db.abilities.get(intent.ability ?? '')?.target === 'enemy')) && !alive(sim, intent.target)) {
+        clearIntent(sim, e);
+        continue;
+      }
+    } else if (intent.point) tp = { ...intent.point, region: t.region };
+    if (!tp || tp.region !== t.region) {
+      clearIntent(sim, e);
+      continue;
+    }
+    const d = Math.hypot(tp.x - t.x, tp.z - t.z);
+    const range = rangeFor(sim, e, intent);
+    const needsLos = intent.type === 'attack' || intent.type === 'cast';
+    const nav = sim.region(t.region).nav;
+    const inRange = d <= range && (!needsLos || d < 1.5 || nav.lineWalkable(t, tp));
+    if (!inRange) {
+      if (intent.type === 'follow' && d < range + 2) continue;
+      if (sim.time >= intent.repathAt || !isMoving(sim, e)) {
+        intent.repathAt = sim.time + 0.7;
+        requestMove(sim, e, tp);
+      }
+      continue;
+    }
+    if (intent.type === 'follow') {
+      if (isMoving(sim, e)) stopMoving(sim, e);
+      continue;
+    }
+    if (isMoving(sim, e)) stopMoving(sim, e);
+    const c = sim.world.get(e, 'combatant');
+    const player = intent.player ?? sim.world.get(e, 'owner')?.playerId ?? null;
+    switch (intent.type) {
+      case 'attack':
+        if (c && sim.time >= c.readyAt) performAttack(sim, e, intent.target!);
+        break;
+      case 'cast':
+        if (c && sim.time >= c.readyAt) {
+          if (!performAbility(sim, e, intent.ability!, intent.target, intent.point) && player) sim.message(player, 'msg.cannot_cast');
+          clearIntent(sim, e);
+        }
+        break;
+      case 'use':
+        clearIntent(sim, e);
+        if (player) doUse(sim, e, intent.target!, player);
+        break;
+      case 'take':
+        clearIntent(sim, e);
+        if (player) doTake(sim, e, intent.target!, player);
+        break;
+      case 'talk':
+        clearIntent(sim, e);
+        if (player) startDialogue(sim, player, intent.target!, e);
+        break;
+      case 'useWith':
+        clearIntent(sim, e);
+        if (player) doUseWith(sim, e, intent.item!, intent.target!, player);
+        break;
+      case 'pick':
+        clearIntent(sim, e);
+        if (player) doPick(sim, e, intent.target!, player);
+        break;
+      case 'push':
+        clearIntent(sim, e);
+        if (player) doPush(sim, e, intent.target!, player);
+        break;
+    }
+  }
+}
+
+function partyHolders(sim: Simulation, player: string): Entity[] {
+  return sim.partyOf(player);
+}
+
+function tryKey(sim: Simulation, player: string, keyId: string | null): boolean {
+  if (!keyId) return false;
+  for (const [e, it] of sim.world.store('item')) {
+    const d = sim.db.items.get(it.def);
+    if (d?.keyId === keyId && partyHolders(sim, player).includes(rootOf(sim, e))) return true;
+  }
+  return false;
+}
+
+export function doUse(sim: Simulation, actor: Entity, target: Entity, player: string): void {
+  const u = sim.world.get(target, 'usable');
+  const ta = sim.world.get(target, 'actor');
+  sim.world.get(actor, 'actor')!.action = 'use';
+  sim.world.get(actor, 'actor')!.actionSeq++;
+  sim.markDirty(actor);
+  if (ta && !ta.dead) {
+    startDialogue(sim, player, target, actor);
+    return;
+  }
+  // Loot a corpse.
+  if (ta?.dead && sim.world.has(target, 'container')) {
+    openContainer(sim, player, target);
+    return;
+  }
+  if (!u) {
+    const def = defOf(sim, target);
+    if (def?.use) sim.runScript(def.use, { player, actor, item: target });
+    else if (sim.world.has(target, 'container')) openContainer(sim, player, target);
+    return;
+  }
+  if (u.locked) {
+    if (tryKey(sim, player, u.keyId)) {
+      u.locked = false;
+      if (u.kind === 'door') setDoorNav(sim, target);
+      sim.markDirty(target);
+      sim.message(player, 'msg.unlocked');
+    } else {
+      sim.message(player, 'msg.locked');
+      return;
+    }
+  }
+  if (u.script && sim.runScript(u.script, { player, actor, target })) return;
+  switch (u.kind) {
+    case 'door':
+      if (!openDoor(sim, target, !u.open)) sim.message(player, 'msg.blocked');
+      break;
+    case 'chest':
+    case 'barrel':
+      openContainer(sim, player, target);
+      break;
+    case 'bed':
+    case 'campfire':
+      rest(sim, player, target);
+      break;
+    case 'station':
+      openCraft(sim, player, target);
+      break;
+    case 'portal':
+      travel(sim, player, target);
+      break;
+    case 'sign':
+      if (u.text) sim.message(player, u.text);
+      break;
+    default:
+      if (sim.world.has(target, 'container')) openContainer(sim, player, target);
+      else sim.message(player, 'msg.nothing_happens');
+  }
+}
+
+export function openContainer(sim: Simulation, player: string, container: Entity): void {
+  const p = sim.player(player);
+  if (!p) return;
+  p.open.add(container);
+  const u = sim.world.get(container, 'usable');
+  if (u && !u.open) {
+    u.open = true;
+    sim.markDirty(container);
+  }
+  sim.send(player, { t: 'opened', container });
+  // Replicate contents now.
+  for (const c of contentsOf(sim, container)) sim.markDirty(c);
+}
+
+export function closeContainer(sim: Simulation, player: string, container: Entity): void {
+  const p = sim.player(player);
+  if (!p || !p.open.delete(container)) return;
+  const u = sim.world.get(container, 'usable');
+  const stillOpen = [...sim.players.values()].some((o) => o.open.has(container));
+  if (u && u.kind !== 'door' && !stillOpen) {
+    u.open = false;
+    sim.markDirty(container);
+  }
+}
+
+export function doTake(sim: Simulation, actor: Entity, item: Entity, player: string): void {
+  if (!sim.world.has(item, 'item')) return;
+  const err = moveItem(sim, item, { container: actor });
+  if (err) sim.message(player, err);
+  else sim.emit({ k: 'sound', region: sim.world.get(actor, 'transform')!.region, s: 'pickup', x: 0, z: 0 });
+}
+
+export function doUseWith(sim: Simulation, actor: Entity, item: Entity, target: Entity, player: string): void {
+  const def = defOf(sim, item);
+  const u = sim.world.get(target, 'usable');
+  if (def?.kind === 'key' && u && u.keyId && def.keyId === u.keyId) {
+    u.locked = !u.locked;
+    if (u.locked && u.kind === 'door') u.open = false;
+    if (u.kind === 'door') setDoorNav(sim, target);
+    sim.markDirty(target);
+    sim.message(player, u.locked ? 'msg.locked_it' : 'msg.unlocked');
+    return;
+  }
+  if (u?.script && sim.runScript(u.script, { player, actor, target, item })) return;
+  if (def?.use && sim.runScript(def.use, { player, actor, target, item })) return;
+  sim.message(player, 'msg.nothing_happens');
+}
+
+export function doPick(sim: Simulation, actor: Entity, target: Entity, player: string): void {
+  const u = sim.world.get(target, 'usable');
+  if (!u?.locked) {
+    sim.message(player, 'msg.not_locked');
+    return;
+  }
+  const party = [actor];
+  if (countItems(sim, party, 'lockpick') < 1) {
+    sim.message(player, 'msg.need_lockpick');
+    return;
+  }
+  const st = sim.world.get(actor, 'stats')!;
+  const r = check(sim.rng, st.attrs.finesse, st.skills.lockpicking ?? 0, u.lockDC);
+  if (r.success) {
+    u.locked = false;
+    if (u.kind === 'door') setDoorNav(sim, target);
+    sim.markDirty(target);
+    sim.message(player, 'msg.pick_ok', { roll: r.total, dc: r.dc });
+  } else {
+    sim.message(player, 'msg.pick_fail', { roll: r.total, dc: r.dc });
+    if (sim.rng.next() < 0.4) {
+      takeItems(sim, party, 'lockpick', 1);
+      sim.message(player, 'msg.pick_broke');
+    }
+  }
+}
+
+export function doPush(sim: Simulation, actor: Entity, target: Entity, player: string): void {
+  const u = sim.world.get(target, 'usable');
+  const t = sim.world.get(target, 'transform');
+  const a = sim.world.get(actor, 'transform')!;
+  if (!u?.pushable || !t) {
+    sim.message(player, 'msg.wont_budge');
+    return;
+  }
+  const dx = t.x - a.x;
+  const dz = t.z - a.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const nx = t.x + (dx / d) * 1.0;
+  const nz = t.z + (dz / d) * 1.0;
+  const nav = sim.region(t.region).nav;
+  const sameCell = Math.floor(nx) === Math.floor(t.x) && Math.floor(nz) === Math.floor(t.z);
+  if (!sameCell && !nav.walkable(nx, nz)) {
+    sim.message(player, 'msg.wont_budge');
+    return;
+  }
+  if (u.blocks) blockUsable(sim, target, -1);
+  t.x = nx;
+  t.z = nz;
+  if (u.blocks) blockUsable(sim, target, 1);
+  sim.emit({ k: 'sound', region: t.region, s: 'push', x: t.x, z: t.z });
+  sim.markDirty(target);
+}
+
+export function consumeItem(sim: Simulation, actor: Entity, item: Entity, player: string): void {
+  const def = defOf(sim, item);
+  if (!def?.consumable) {
+    sim.message(player, 'msg.cannot_consume');
+    return;
+  }
+  const c = def.consumable;
+  if (c.heal) heal(sim, actor, roll(sim.rng, c.heal));
+  if (c.mana) {
+    const st = sim.world.get(actor, 'stats')!;
+    st.mp = Math.min(st.maxMp, st.mp + roll(sim.rng, c.mana));
+  }
+  if (c.effect) applyEffect(sim, actor, c.effect);
+  takeItems(sim, [rootOf(sim, item)], def.id, 1);
+  sim.message(player, 'msg.consumed', { name: sim.world.get(actor, 'actor')!.name, item: def.id });
+  sim.markDirty(actor);
+}
+
+/** Rest at a bed or campfire: 8 hours pass, everyone heals (DESIGN.md §7.6). */
+export function rest(sim: Simulation, player: string, at: Entity): void {
+  const t = sim.world.get(at, 'transform')!;
+  const danger = (sim.hashes.get(t.region)?.query(t.x, t.z, 20) ?? []).some(
+    (o) => alive(sim, o) && sim.world.get(o, 'actor')!.kind === 'monster' && sim.partyOf(player).some((p) => isHostile(sim, p, o)),
+  );
+  if (danger || sim.player(player)?.inCombat) {
+    sim.message(player, 'msg.rest_danger');
+    return;
+  }
+  // In co-op every party must gather at the resting place.
+  for (const p of sim.players.values()) {
+    const ok = sim.partyOf(p.id).filter((e) => alive(sim, e)).every((e) => {
+      const et = sim.world.get(e, 'transform')!;
+      return et.region === t.region && Math.hypot(et.x - t.x, et.z - t.z) < 15;
+    });
+    if (!ok) {
+      sim.message(player, 'msg.rest_wait');
+      return;
+    }
+  }
+  sim.minutes += 8 * 60;
+  for (const p of sim.players.values()) {
+    for (const e of sim.partyOf(p.id)) {
+      const st = sim.world.get(e, 'stats')!;
+      const a = sim.world.get(e, 'actor')!;
+      a.dead = false;
+      st.hp = st.maxHp;
+      st.mp = st.maxMp;
+      sim.markDirty(e);
+    }
+  }
+  settleSchedules(sim);
+  sim.emit({ k: 'rested', to: null });
+  sim.message(null, 'msg.rested');
+}
+
+/** Take the player's nearby party through a portal (stairs, crypt entrance). */
+export function travel(sim: Simulation, player: string, portal: Entity): void {
+  const u = sim.world.get(portal, 'usable')!;
+  const pt = sim.world.get(portal, 'transform')!;
+  if (!u.portal || !sim.regions.has(u.portal.region)) return;
+  const dest = u.portal;
+  const nav = sim.region(dest.region).nav;
+  const members = sim.partyOf(player).filter((e) => {
+    const t = sim.world.get(e, 'transform')!;
+    return t.region === pt.region && Math.hypot(t.x - pt.x, t.z - pt.z) < 14;
+  });
+  members.forEach((e, i) => {
+    const t = sim.world.get(e, 'transform')!;
+    const p = nav.nearestWalkable(dest.x + (i % 2) * 1.2, dest.z + Math.floor(i / 2) * 1.2) ?? dest;
+    stopMoving(sim, e);
+    clearIntent(sim, e);
+    t.region = dest.region;
+    t.x = p.x;
+    t.z = p.z;
+    sim.markDirty(e);
+  });
+  sim.player(player)?.open.clear();
+  sim.emit({ k: 'sound', region: dest.region, s: 'portal', x: dest.x, z: dest.z });
+}

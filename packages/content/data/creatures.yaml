@@ -1,0 +1,218 @@
+# Villagers of Thornwick ---------------------------------------------------------
+- id: edda
+  kind: npc
+  model: human
+  color: 0xd8c08a
+  faction: villager
+  level: 1
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 12, presence: 12 }
+  hp: 12
+  speed: 2.2
+  dialogue: edda
+  schedule:
+    - { hour: 6, place: mill_yard, activity: work, roam: 3 }
+    - { hour: 12, place: well, activity: eat, roam: 2 }
+    - { hour: 13, place: mill_yard, activity: work, roam: 3 }
+    - { hour: 19, place: tavern_bar, activity: socialize, roam: 2 }
+    - { hour: 22, place: miller_bed, activity: sleep }
+  barks:
+    work: [bark.edda.work1, bark.edda.work2]
+    socialize: [bark.edda.social1]
+- id: brannoc
+  kind: npc
+  model: human
+  color: 0x7a4a32
+  faction: villager
+  level: 3
+  attrs: { might: 16, finesse: 10, vigor: 15, intellect: 10, spirit: 10, presence: 10 }
+  hp: 24
+  speed: 2.2
+  dialogue: brannoc
+  shop: brannoc_smithy
+  gear: [{ item: war_axe, equip: true }]
+  schedule:
+    - { hour: 7, place: forge_spot, activity: work, roam: 1.5 }
+    - { hour: 12, place: tavern_yard, activity: eat, roam: 2 }
+    - { hour: 13, place: forge_spot, activity: work, roam: 1.5 }
+    - { hour: 20, place: tavern_bar, activity: socialize, roam: 2 }
+    - { hour: 23, place: smithy_bed, activity: sleep }
+  barks:
+    work: [bark.brannoc.work1, bark.brannoc.work2]
+- id: ysolde
+  kind: npc
+  model: human
+  color: 0x9b6bb5
+  faction: villager
+  level: 1
+  attrs: { might: 9, finesse: 14, vigor: 10, intellect: 13, spirit: 13, presence: 12 }
+  hp: 10
+  speed: 2.2
+  dialogue: ysolde
+  schedule:
+    - { hour: 8, place: loom_spot, activity: work, roam: 1.5 }
+    - { hour: 12, place: well, activity: eat, roam: 2 }
+    - { hour: 14, place: loom_spot, activity: work, roam: 1.5 }
+    - { hour: 18, place: well, activity: socialize, roam: 3 }
+    - { hour: 21, place: weaver_bed, activity: sleep }
+  barks:
+    socialize: [bark.ysolde.social1, bark.ysolde.social2]
+- id: tam
+  kind: npc
+  model: human
+  color: 0x6f8f3a
+  faction: villager
+  level: 1
+  attrs: { might: 13, finesse: 10, vigor: 13, intellect: 9, spirit: 10, presence: 10 }
+  hp: 14
+  speed: 2.2
+  dialogue: tam
+  schedule:
+    - { hour: 5, place: field, activity: work, roam: 6 }
+    - { hour: 12, place: house_farmer, activity: eat }
+    - { hour: 13, place: field, activity: work, roam: 6 }
+    - { hour: 19, place: tavern_bar, activity: socialize, roam: 2 }
+    - { hour: 22, place: farmer_bed, activity: sleep }
+  barks:
+    work: [bark.tam.work1, bark.tam.work2]
+- id: agathe
+  kind: npc
+  model: human
+  color: 0xe8e8f0
+  faction: villager
+  level: 2
+  attrs: { might: 9, finesse: 10, vigor: 11, intellect: 14, spirit: 17, presence: 14 }
+  hp: 14
+  speed: 2.0
+  dialogue: agathe
+  schedule:
+    - { hour: 6, place: altar_spot, activity: pray, roam: 1.5 }
+    - { hour: 12, place: well, activity: eat, roam: 2 }
+    - { hour: 13, place: chapel_yard, activity: work, roam: 2 }
+    - { hour: 17, place: altar_spot, activity: pray, roam: 1.5 }
+    - { hour: 21, place: agathe_bed, activity: sleep }
+  barks:
+    pray: [bark.agathe.pray1]
+- id: rook
+  kind: npc
+  model: human
+  color: 0xb5452f
+  faction: villager
+  level: 2
+  attrs: { might: 12, finesse: 11, vigor: 12, intellect: 12, spirit: 10, presence: 15 }
+  hp: 16
+  speed: 2.2
+  dialogue: rook
+  shop: rook_tavern
+  schedule:
+    - { hour: 2, place: rook_bed, activity: sleep }
+    - { hour: 9, place: tavern_bar, activity: work, roam: 2 }
+    - { hour: 14, place: tavern_yard, activity: socialize, roam: 2 }
+    - { hour: 16, place: tavern_bar, activity: work, roam: 2 }
+  barks:
+    work: [bark.rook.work1, bark.rook.work2]
+- id: wennick
+  kind: npc
+  model: human
+  color: 0x5a6a4a
+  faction: villager
+  level: 3
+  attrs: { might: 10, finesse: 12, vigor: 11, intellect: 15, spirit: 15, presence: 9 }
+  hp: 18
+  speed: 1.8
+  dialogue: wennick
+  schedule:
+    - { hour: 0, place: hermit_camp, activity: idle, roam: 3 }
+  barks:
+    idle: [bark.wennick.idle1, bark.wennick.idle2]
+# Monsters -------------------------------------------------------------------------
+- id: wolf
+  kind: monster
+  model: wolf
+  color: 0x6a6460
+  faction: wild
+  level: 1
+  attrs: { might: 12, finesse: 14, vigor: 12, intellect: 3, spirit: 10, presence: 6 }
+  hp: 11
+  defense: 12
+  speed: 5.0
+  attack: { damage: 1d6, speed: 4, range: 1.3 }
+  xp: 25
+  loot: wolf
+  aggroRadius: 11
+- id: bandit
+  kind: monster
+  model: human
+  color: 0x5a3a2a
+  faction: bandit
+  level: 2
+  attrs: { might: 13, finesse: 12, vigor: 12, intellect: 10, spirit: 9, presence: 10 }
+  hp: 16
+  defense: 10
+  speed: 3.6
+  skills: { melee: 1 }
+  gear: [{ item: short_sword, equip: true }, { item: leather_armor, equip: true }]
+  xp: 40
+  loot: bandit
+  aggroRadius: 12
+- id: bandit_archer
+  kind: monster
+  model: human
+  color: 0x4a4a2a
+  faction: bandit
+  level: 2
+  attrs: { might: 10, finesse: 15, vigor: 11, intellect: 10, spirit: 9, presence: 10 }
+  hp: 13
+  defense: 10
+  speed: 3.6
+  skills: { ranged: 1 }
+  gear: [{ item: short_bow, equip: true }, { item: leather_armor, equip: true }]
+  xp: 40
+  loot: bandit
+  aggroRadius: 16
+- id: skeleton
+  kind: monster
+  model: skeleton
+  color: 0xd8d0b8
+  faction: undead
+  level: 2
+  attrs: { might: 13, finesse: 11, vigor: 12, intellect: 3, spirit: 3, presence: 3 }
+  hp: 14
+  defense: 11
+  speed: 3.0
+  skills: { melee: 1 }
+  gear: [{ item: rusty_sword, equip: true }]
+  xp: 45
+  loot: skeleton
+  aggroRadius: 10
+- id: skeleton_archer
+  kind: monster
+  model: skeleton
+  color: 0xc8c0a8
+  faction: undead
+  level: 2
+  attrs: { might: 10, finesse: 14, vigor: 10, intellect: 3, spirit: 3, presence: 3 }
+  hp: 11
+  defense: 10
+  speed: 3.0
+  skills: { ranged: 1 }
+  gear: [{ item: short_bow, equip: true }]
+  xp: 45
+  loot: skeleton
+  aggroRadius: 14
+- id: hollow_warden
+  kind: monster
+  model: skeleton
+  color: 0x8ab0a0
+  faction: undead
+  level: 5
+  attrs: { might: 17, finesse: 12, vigor: 16, intellect: 12, spirit: 14, presence: 14 }
+  hp: 70
+  mp: 0
+  defense: 14
+  speed: 3.2
+  skills: { melee: 2, arcana: 1 }
+  abilities: [grave_chill]
+  gear: [{ item: steel_sword, equip: true }, { item: iron_helm, equip: true }]
+  xp: 300
+  loot: warden
+  aggroRadius: 12

@@ -1,0 +1,114 @@
+import type { Entity } from '../ecs';
+import type { Vec2 } from '../math';
+import { isMoving, requestMove } from './movement';
+import type { Simulation } from './simulation';
+
+/**
+ * Resolve a schedule place: a site id, a building id (its interior), a building
+ * door ("<building>.door" → outside point) or an authored usable (e.g. a bed).
+ */
+export function resolvePlace(sim: Simulation, region: string, id: string): Vec2 | null {
+  const r = sim.region(region);
+  const site = r.sites.find((s) => s.id === id);
+  if (site) return { x: site.x, z: site.z };
+  const b = r.buildings.find((s) => s.id === id);
+  if (b) return { ...b.inside };
+  const door = r.buildings.find((s) => `${s.id}.door` === id);
+  if (door) return { ...door.outside };
+  const e = sim.authoredIndex.get(id);
+  if (e !== undefined) {
+    const t = sim.world.get(e, 'transform');
+    if (t && t.region === region) return { x: t.x, z: t.z };
+  }
+  return null;
+}
+
+function inHours(hour: number, [from, to]: [number, number]): boolean {
+  return from <= to ? hour >= from && hour < to : hour >= from || hour < to;
+}
+
+/** Runs every 10 ticks: daily routines, ambient barks, time-gated placements. */
+export function scheduleSystem(sim: Simulation, active: Set<string>): void {
+  const hour = sim.hour;
+  for (const e of sim.world.query('schedule', 'actor', 'transform')) {
+    const s = sim.world.get(e, 'schedule')!;
+    const actor = sim.world.get(e, 'actor')!;
+    const t = sim.world.get(e, 'transform')!;
+    if (actor.dead || actor.talkingTo) continue;
+    const intent = sim.world.get(e, 'intent');
+    if (intent?.type === 'attack') continue;
+    let idx = s.entries.length - 1;
+    for (let i = 0; i < s.entries.length; i++) if (s.entries[i]!.hour <= hour) idx = i;
+    const entry = s.entries[idx]!;
+    if (idx !== s.active) {
+      s.active = idx;
+      s.anchor = resolvePlace(sim, t.region, entry.place);
+      s.roamCooldown = 0;
+      actor.activity = 'walking';
+      if (s.anchor) {
+        if (active.has(t.region)) requestMove(sim, e, s.anchor);
+        else {
+          // Dormant region: nobody is watching, so just be there (DESIGN.md §8.5).
+          t.x = s.anchor.x;
+          t.z = s.anchor.z;
+          actor.activity = entry.activity;
+        }
+      }
+      sim.markDirty(e);
+      continue;
+    }
+    if (!active.has(t.region) || isMoving(sim, e)) continue;
+    if (actor.activity !== entry.activity) {
+      actor.activity = entry.activity;
+      sim.markDirty(e);
+    }
+    if (entry.roam > 0 && s.anchor && --s.roamCooldown <= 0) {
+      s.roamCooldown = 4 + Math.floor(sim.rng.next() * 10);
+      const a = sim.rng.next() * Math.PI * 2;
+      const r = sim.rng.next() * entry.roam;
+      requestMove(sim, e, { x: s.anchor.x + Math.cos(a) * r, z: s.anchor.z + Math.sin(a) * r });
+    }
+  }
+
+  // Ambient barks near players.
+  for (const e of sim.world.query('talker', 'actor', 'transform')) {
+    const tk = sim.world.get(e, 'talker')!;
+    const actor = sim.world.get(e, 'actor')!;
+    const t = sim.world.get(e, 'transform')!;
+    if (actor.dead || actor.talkingTo || !active.has(t.region) || sim.time < tk.nextBark) continue;
+    const lines = tk.barks[actor.activity] ?? tk.barks.any;
+    if (!lines?.length) continue;
+    const nearPc = sim.hashes.get(t.region)?.query(t.x, t.z, 9).some((o) => sim.world.get(o, 'actor')?.kind === 'pc');
+    if (!nearPc) continue;
+    tk.nextBark = sim.time + 25 + sim.rng.next() * 35;
+    sim.emit({ k: 'say', region: t.region, id: e, text: sim.rng.pick(lines) });
+  }
+
+  // Time-gated placements (e.g. night-blooming flowers) appear and vanish.
+  for (const [e, a] of sim.world.store('authored')) {
+    if (!a.hours || !sim.world.has(e, 'transform')) continue;
+    const visible = inHours(hour, a.hours);
+    const hidden = sim.world.has(e, 'hidden');
+    if (visible && hidden) {
+      sim.world.remove(e, 'hidden');
+      sim.markDirty(e);
+    } else if (!visible && !hidden) {
+      sim.world.add(e, 'hidden', true);
+      sim.markDirty(e);
+    }
+  }
+}
+
+/** After a time skip (rest), put every scheduled NPC where they should be now. */
+export function settleSchedules(sim: Simulation): void {
+  for (const e of sim.world.query('schedule')) {
+    const s = sim.world.get(e, 'schedule')!;
+    s.active = -1;
+  }
+  scheduleSystem(sim, new Set());
+}
+
+export function scheduledAt(sim: Simulation, e: Entity): string | null {
+  const s = sim.world.get(e, 'schedule');
+  return s && s.active >= 0 ? s.entries[s.active]!.activity : null;
+}

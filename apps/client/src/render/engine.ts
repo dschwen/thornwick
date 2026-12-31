@@ -1,0 +1,261 @@
+import * as THREE from 'three/webgpu';
+import { dot, float, mix, mrt, normalView, output, pass, renderOutput, screenUV, uniform, vec3, vec4 } from 'three/tsl';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+import type { LightSpot } from '@world/shared';
+import type { Quality } from '../settings';
+
+const SKY_DAY = new THREE.Color(0x9cc8ef);
+const SKY_DUSK = new THREE.Color(0xe39a6a);
+const SKY_NIGHT = new THREE.Color(0x0a1022);
+const SUN_DAY = new THREE.Color(0xfff1d6);
+const SUN_DUSK = new THREE.Color(0xffa060);
+const MOON = new THREE.Color(0x8ea8e0);
+
+export interface QualityProfile {
+  pixelRatio: number;
+  shadowSize: number;
+  csm: boolean;
+  post: boolean;
+  ao: boolean;
+  grass: number;
+  pointLights: number;
+  treeLodDistance: number;
+}
+
+export const PROFILES: Record<Quality, QualityProfile> = {
+  low: { pixelRatio: 0.75, shadowSize: 1024, csm: false, post: false, ao: false, grass: 0, pointLights: 3, treeLodDistance: 40 },
+  medium: { pixelRatio: 1, shadowSize: 2048, csm: false, post: true, ao: false, grass: 0.5, pointLights: 6, treeLodDistance: 70 },
+  high: { pixelRatio: 1.5, shadowSize: 2048, csm: false, post: true, ao: true, grass: 1, pointLights: 10, treeLodDistance: 110 },
+  ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, treeLodDistance: 160 },
+};
+
+/**
+ * Owns the renderer, scene, camera, global lighting, post-processing and the light
+ * budget. WebGPU where available, WebGL2 otherwise (`?webgl` forces it).
+ */
+export class Engine {
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly sun = new THREE.DirectionalLight(0xffffff, 3);
+  readonly hemi = new THREE.HemisphereLight(0xbfd8ff, 0x4a3b2a, 1.2);
+  readonly fog: THREE.Fog;
+  /** 0 = night, 1 = full day. */
+  daylight = 1;
+  indoor = false;
+  profile: QualityProfile = PROFILES.medium;
+  quality: Quality = 'medium';
+  private pipeline: THREE.RenderPipeline | null = null;
+  private csm: CSMShadowNode | null = null;
+  private readonly shadowFocus = new THREE.Vector3();
+  private readonly pool: THREE.PointLight[] = [];
+  private spots: LightSpot[] = [];
+  private lightTimer = 0;
+  private readonly vignette = uniform(0.35);
+  private readonly saturation = uniform(1.08);
+
+  private constructor(readonly renderer: THREE.WebGPURenderer) {
+    this.camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.5, 900);
+    this.fog = new THREE.Fog(SKY_DAY.clone(), 90, 260);
+    this.scene.fog = this.fog;
+    this.scene.background = SKY_DAY.clone();
+    this.sun.castShadow = true;
+    const s = this.sun.shadow.camera;
+    s.left = -45;
+    s.right = 45;
+    s.top = 45;
+    s.bottom = -45;
+    s.near = 1;
+    s.far = 260;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target, this.hemi);
+  }
+
+  static async create(container: HTMLElement): Promise<Engine> {
+    const forceWebGL = new URLSearchParams(location.search).has('webgl');
+    const renderer = new THREE.WebGPURenderer({ antialias: false, forceWebGL, powerPreference: 'high-performance' });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    await renderer.init();
+    container.appendChild(renderer.domElement);
+    const engine = new Engine(renderer);
+    addEventListener('resize', () => engine.resize());
+    return engine;
+  }
+
+  get backendName(): string {
+    return (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL2';
+  }
+
+  /** Apply a quality tier: resolution, shadows, post chain, light budget. */
+  setQuality(q: Quality): void {
+    this.quality = q;
+    this.profile = PROFILES[q];
+    const p = this.profile;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, p.pixelRatio));
+    this.sun.shadow.mapSize.set(p.shadowSize, p.shadowSize);
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    if (p.csm && !this.csm) {
+      try {
+        this.csm = new CSMShadowNode(this.sun, { cascades: 3, maxFar: 180, mode: 'practical', lightMargin: 80 });
+        this.csm.fade = true;
+        this.sun.shadow.shadowNode = this.csm;
+      } catch (err) {
+        console.warn('[engine] CSM unavailable', err);
+        this.csm = null;
+      }
+    } else if (!p.csm && this.csm) {
+      this.sun.shadow.shadowNode = null;
+      this.csm.dispose();
+      this.csm = null;
+    }
+    this.buildPipeline();
+    while (this.pool.length < p.pointLights) {
+      const l = new THREE.PointLight(0xffb060, 0, 14, 1.6);
+      this.pool.push(l);
+      this.scene.add(l);
+    }
+    for (let i = 0; i < this.pool.length; i++) this.pool[i]!.visible = i < p.pointLights;
+  }
+
+  private buildPipeline(): void {
+    this.pipeline?.dispose();
+    this.pipeline = null;
+    if (!this.profile.post) return;
+    try {
+      const scenePass = pass(this.scene, this.camera);
+      let color = scenePass.getTextureNode('output') as unknown as THREE.Node;
+      if (this.profile.ao) {
+        scenePass.setMRT(mrt({ output, normal: normalView }));
+        const aoPass = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), this.camera);
+        aoPass.resolutionScale = 0.5;
+        aoPass.radius.value = 0.6;
+        const tex = scenePass.getTextureNode('output');
+        color = vec4(tex.rgb.mul(aoPass.getTextureNode().r), tex.a) as unknown as THREE.Node;
+      }
+      const glow = bloom(color as never, 0.28, 0.35, 0.82);
+      const lit = (color as unknown as ReturnType<typeof vec4>).add(glow);
+      // Tone map + sRGB first so grading and FXAA work on display values.
+      const display = renderOutput(lit);
+      const lum = dot(display.rgb, vec3(0.2126, 0.7152, 0.0722));
+      const graded = mix(vec3(lum), display.rgb, this.saturation);
+      const d = screenUV.sub(0.5).length();
+      const vig = float(1).sub(d.mul(d).mul(this.vignette));
+      const final = vec4(graded.mul(vig), float(1));
+      const pipeline = new THREE.RenderPipeline(this.renderer);
+      pipeline.outputColorTransform = false;
+      pipeline.outputNode = fxaa(final);
+      this.pipeline = pipeline;
+    } catch (err) {
+      console.warn('[engine] post-processing disabled', err);
+      this.pipeline = null;
+    }
+  }
+
+  resize(): void {
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(innerWidth, innerHeight);
+  }
+
+  setShadowFocus(p: THREE.Vector3): void {
+    this.shadowFocus.copy(p);
+  }
+
+  /** Light spots of the current region; the pool is assigned to the nearest ones. */
+  setLightSpots(spots: LightSpot[]): void {
+    this.spots = spots;
+    this.lightTimer = 0;
+  }
+
+  private assignLights(dt: number): void {
+    this.lightTimer -= dt;
+    if (this.lightTimer > 0) return;
+    this.lightTimer = 0.4;
+    const night = 1 - this.daylight;
+    const f = this.shadowFocus;
+    const lit = this.spots
+      .filter((s) => s.always || night > 0.15)
+      .map((s) => ({ s, d: (s.x - f.x) ** 2 + (s.z - f.z) ** 2 }))
+      .sort((a, b) => a.d - b.d);
+    const n = this.profile.pointLights;
+    for (let i = 0; i < this.pool.length; i++) {
+      const l = this.pool[i]!;
+      const spot = i < n ? lit[i]?.s : undefined;
+      if (!spot) {
+        l.intensity = 0;
+        continue;
+      }
+      l.color.setHex(spot.color);
+      l.position.set(spot.x, spot.y, spot.z);
+      l.userData.base = spot.always ? 22 : 28 * Math.min(1, night * 1.6);
+      l.userData.seed = spot.x * 13.1 + spot.z * 7.7;
+    }
+  }
+
+  /** Drive sun/moon, sky and fog from the game clock (dungeons: dim, cold ambient). */
+  setTimeOfDay(minutes: number, dt: number): void {
+    if (this.indoor) {
+      this.daylight = 0;
+      this.sun.intensity = 0.05;
+      this.sun.position.copy(this.shadowFocus).add(new THREE.Vector3(30, 80, 20));
+      this.sun.target.position.copy(this.shadowFocus);
+      (this.scene.background as THREE.Color).setHex(0x05060a);
+      this.fog.color.setHex(0x05060a);
+      this.fog.near = 25;
+      this.fog.far = 70;
+      this.hemi.intensity = 0.32;
+      this.hemi.color.setHex(0x6a78a0);
+      this.hemi.groundColor.setHex(0x1a1410);
+      this.renderer.toneMappingExposure = 1.25;
+    } else {
+      this.fog.near = 90;
+      this.fog.far = 260;
+      this.hemi.groundColor.setHex(0x4a3b2a);
+      const dayFrac = ((minutes / 60) % 24) / 24;
+      const angle = (dayFrac - 0.25) * Math.PI * 2;
+      const elevation = Math.sin(angle);
+      const day = THREE.MathUtils.smoothstep(elevation, -0.12, 0.25);
+      const dusk = Math.max(0, 1 - Math.abs(elevation) / 0.3) * (elevation > -0.2 ? 1 : 0);
+      this.daylight = day;
+      const isSun = elevation > -0.08;
+      const dir = new THREE.Vector3(Math.cos(angle), Math.max(Math.abs(elevation), 0.15), -0.45).normalize();
+      if (!isSun) dir.x = -dir.x;
+      this.sun.position.copy(this.shadowFocus).addScaledVector(dir, 120);
+      this.sun.target.position.copy(this.shadowFocus);
+      if (isSun) {
+        this.sun.color.copy(SUN_DAY).lerp(SUN_DUSK, dusk * 0.8);
+        this.sun.intensity = 0.4 + 2.8 * day;
+      } else {
+        this.sun.color.copy(MOON);
+        this.sun.intensity = 0.35;
+      }
+      const sky = (this.scene.background as THREE.Color).copy(SKY_NIGHT).lerp(SKY_DAY, day).lerp(SKY_DUSK, dusk * 0.45);
+      this.fog.color.copy(sky);
+      this.hemi.intensity = 0.25 + 1.0 * day;
+      this.hemi.color.copy(SKY_NIGHT).lerp(new THREE.Color(0xbfd8ff), 0.35 + 0.65 * day);
+      this.renderer.toneMappingExposure = 0.85 + 0.25 * day + (1 - day) * 0.6;
+    }
+    this.sun.target.updateMatrixWorld();
+    this.assignLights(dt);
+    // Flicker.
+    const t = performance.now() / 1000;
+    for (const l of this.pool) {
+      const base = (l.userData.base as number | undefined) ?? 0;
+      const seed = (l.userData.seed as number | undefined) ?? 0;
+      l.intensity = base * (0.88 + 0.08 * Math.sin(t * 9 + seed) + 0.04 * Math.sin(t * 23 + seed * 2));
+    }
+  }
+
+  render(): void {
+    if (this.pipeline) this.pipeline.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+}

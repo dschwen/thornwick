@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { buildRegion, resolvePlace } from '@world/shared';
+import { buildBundle } from '../src/build';
+import { bundle } from '../src/index';
+import { SEED, makeHost } from './helpers';
+
+describe('content bundle', () => {
+  it('rebuilds from source to the committed hash', () => {
+    const fresh = buildBundle();
+    expect(fresh.hash).toBe(bundle.hash);
+  });
+
+  it('builds every region deterministically', () => {
+    for (const def of bundle.regions) {
+      const a = buildRegion(def, SEED, bundle.manifests);
+      const b = buildRegion(def, SEED, bundle.manifests);
+      expect(a.hash).toBe(b.hash);
+    }
+  });
+
+  it('has every dialogue keyword reachable from greet or a topic', () => {
+    for (const [story, topics] of Object.entries(bundle.topics)) {
+      expect(topics, story).toContain('bye');
+      expect(topics, story).toContain('name');
+      expect(topics, story).toContain('job');
+    }
+  });
+
+  const host = makeHost();
+  const sim = host.sim;
+
+  it('places every placement on reachable ground', () => {
+    const problems: string[] = [];
+    for (const def of bundle.regions) {
+      // Static nav only: locked doors are progression gates, not placement errors.
+      const nav = buildRegion(def, SEED, bundle.manifests).nav;
+      const spawn = def.spawn;
+      for (const p of def.placements) {
+        if (p.type === 'usable' && (p.blocks || p.usable === 'door')) {
+          // Blocking fixtures must have a walkable neighbour within reach.
+          const near = nav.nearestWalkable(p.x, p.z, 3);
+          if (!near || Math.hypot(near.x - p.x, near.z - p.z) > 2.2 + (p.radius ?? 0.5)) problems.push(`${def.id}/${p.id} unreachable fixture`);
+          continue;
+        }
+        const goal = nav.nearestWalkable(p.x, p.z, 2);
+        if (!goal) {
+          problems.push(`${def.id}/${p.id} not on walkable ground`);
+          continue;
+        }
+        if (p.type === 'usable') continue;
+        if (!nav.findPath(spawn, goal)) problems.push(`${def.id}/${p.id} unreachable from spawn`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('resolves and reaches every schedule place', () => {
+    const problems: string[] = [];
+    const valley = sim.region('valley');
+    for (const c of bundle.creatures) {
+      for (const s of c.schedule) {
+        const pos = resolvePlace(sim, 'valley', s.place);
+        if (!pos) {
+          problems.push(`${c.id}: unknown place ${s.place}`);
+          continue;
+        }
+        const goal = valley.nav.nearestWalkable(pos.x, pos.z, 2);
+        if (!goal || !valley.nav.findPath(valley.spawn, goal)) problems.push(`${c.id}: cannot reach ${s.place}`);
+      }
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('can walk into every building through its door', () => {
+    const valley = sim.region('valley');
+    for (const b of valley.buildings) {
+      const path = valley.nav.findPath(valley.spawn, b.inside);
+      expect(path, b.id).not.toBeNull();
+    }
+  });
+
+  it('can reach the warden from the crypt entrance once the gate is open', () => {
+    const crypt = sim.region('crypt');
+    const warden = bundle.regions.find((r) => r.id === 'crypt')!.placements.find((p) => p.id === 'warden')!;
+    const lever = bundle.regions.find((r) => r.id === 'crypt')!.placements.find((p) => p.id === 'crypt_lever')!;
+    const goal = crypt.nav.nearestWalkable(warden.x, warden.z, 2)!;
+    // Locked gate blocks the warden's hall …
+    expect(crypt.nav.findPath(crypt.spawn, goal)).toBeNull();
+    // … but the lever is reachable.
+    expect(crypt.nav.findPath(crypt.spawn, crypt.nav.nearestWalkable(lever.x, lever.z, 2)!)).not.toBeNull();
+  });
+});

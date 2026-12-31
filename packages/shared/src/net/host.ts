@@ -1,0 +1,375 @@
+import type { ContentDB } from '../content/db';
+import type { Entity } from '../ecs';
+import { applyCommand } from '../sim/apply';
+import type { Command } from '../sim/commands';
+import { rootOf } from '../sim/items';
+import { loadSave, restoreParty, serializeSave, storeParty, type SaveGame } from '../sim/save';
+import type { ScriptRegistry } from '../sim/script';
+import { DT, Simulation, TICK_RATE } from '../sim/simulation';
+import { spawnParty } from '../sim/spawn';
+import { PROTOCOL_VERSION, type ClientMsg, type EntityState, type GameEvent, type ServerMsg, type SnapshotMsg } from './protocol';
+
+/** Anything that can deliver server messages to one client: a WebSocket, a worker port, a test stub. */
+export interface ClientLink {
+  send(msg: ServerMsg): void;
+  close?(reason: string): void;
+}
+
+export interface HostOptions {
+  seed: number;
+  db: ContentDB;
+  scripts: ScriptRegistry;
+  dev?: boolean;
+  world?: string;
+  save?: Record<string, unknown>;
+  /** Map a client token to a stable player id (server: HMAC-signed; worker: fixed). */
+  auth?: (token: string | undefined, name: string) => { playerId: string; token: string } | null;
+  /** Keep parties of players who leave (server worlds) instead of deleting them. */
+  persistent?: boolean;
+  /** Called with a fresh save every `autosaveMinutes` game minutes and when the last player leaves. */
+  autosave?: (save: SaveGame) => void;
+  autosaveMinutes?: number;
+  /** Interest radius in metres (DESIGN.md §7.3). */
+  interestRadius?: number;
+}
+
+export type LogEntry =
+  | { tick: number; k: 'join'; conn: string; name: string; token: string | undefined }
+  | { tick: number; k: 'leave'; conn: string }
+  | { tick: number; k: 'cmd'; player: string; cmd: Command };
+
+interface Session {
+  link: ClientLink;
+  playerId: string | null;
+  name: string;
+  known: Map<Entity, EntityState>;
+}
+
+const sameValue = (a: unknown, b: unknown): boolean => {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+};
+
+function diff(prev: EntityState, next: EntityState): EntityState | null {
+  const out: Record<string, unknown> = { id: next.id };
+  let changed = false;
+  for (const [k, v] of Object.entries(next)) {
+    if (k === 'id') continue;
+    if (!sameValue((prev as unknown as Record<string, unknown>)[k], v)) {
+      out[k] = v;
+      changed = true;
+    }
+  }
+  return changed ? (out as unknown as EntityState) : null;
+}
+
+/**
+ * Authoritative game host. Owns the Simulation, admits clients, queues their
+ * commands and applies them on tick boundaries, and replicates state per client
+ * with interest management and field-level deltas.
+ *
+ * The same class runs in the browser's sim worker (single-player, one link) and in
+ * the Node server (co-op, many links) — see DESIGN.md §6–7.
+ */
+export class GameHost {
+  readonly sim: Simulation;
+  /** Network tick: keeps advancing while the simulation is paused, so client clocks stay in sync. */
+  netTick = 0;
+  readonly log: LogEntry[] = [];
+  recording = true;
+  private readonly sessions = new Map<string, Session>();
+  private readonly queue: { playerId: string; cmd: Command }[] = [];
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private lastAutosave: number;
+  private readonly radius: number;
+
+  constructor(readonly opts: HostOptions) {
+    this.sim = new Simulation({ seed: opts.seed, db: opts.db, scripts: opts.scripts, dev: opts.dev });
+    if (opts.save) loadSave(this.sim, opts.save);
+    this.lastAutosave = this.sim.minutes;
+    this.radius = opts.interestRadius ?? 110;
+  }
+
+  get playerCount(): number {
+    let n = 0;
+    for (const s of this.sessions.values()) if (s.playerId) n++;
+    return n;
+  }
+
+  get playerNames(): string[] {
+    return [...this.sessions.values()].filter((s) => s.playerId).map((s) => s.name);
+  }
+
+  /** Register a transport-level connection. Nothing is sent until it says hello. */
+  connect(connId: string, link: ClientLink): void {
+    this.sessions.set(connId, { link, playerId: null, name: '', known: new Map() });
+  }
+
+  disconnect(connId: string): void {
+    const s = this.sessions.get(connId);
+    if (!s) return;
+    this.sessions.delete(connId);
+    if (!s.playerId) return;
+    if (this.recording) this.log.push({ tick: this.netTick, k: 'leave', conn: connId });
+    const p = this.sim.player(s.playerId);
+    if (p?.dialogue) p.dialogue = null;
+    if (this.opts.persistent) storeParty(this.sim, s.playerId);
+    else this.sim.despawnPlayer(s.playerId);
+    this.sim.players.delete(s.playerId);
+    if (this.playerCount <= 1) {
+      this.sim.paused = false;
+      this.sim.speed = 1;
+    }
+    if (this.playerCount === 0) this.opts.autosave?.(serializeSave(this.sim));
+  }
+
+  receive(connId: string, msg: ClientMsg): void {
+    const s = this.sessions.get(connId);
+    if (!s || typeof msg !== 'object' || msg === null) return;
+    switch (msg.t) {
+      case 'hello':
+        this.hello(connId, s, msg);
+        break;
+      case 'cmd':
+        if (s.playerId && typeof msg.cmd === 'object' && msg.cmd !== null) this.queue.push({ playerId: s.playerId, cmd: msg.cmd });
+        break;
+    }
+  }
+
+  private hello(connId: string, s: Session, msg: Extract<ClientMsg, { t: 'hello' }>): void {
+    if (s.playerId) return;
+    if (msg.protocol !== PROTOCOL_VERSION) {
+      s.link.send({ t: 'error', message: `Protocol mismatch: server ${PROTOCOL_VERSION}, client ${msg.protocol}` });
+      return;
+    }
+    const name = String(msg.name ?? 'Adventurer').slice(0, 24) || 'Adventurer';
+    const auth = this.opts.auth ? this.opts.auth(msg.token, name) : { playerId: `p${connId}`, token: '' };
+    if (!auth) {
+      s.link.send({ t: 'error', message: 'Authentication failed' });
+      return;
+    }
+    if ([...this.sessions.values()].some((o) => o.playerId === auth.playerId)) {
+      s.link.send({ t: 'error', message: 'This character is already connected' });
+      return;
+    }
+    if (this.recording) this.log.push({ tick: this.netTick, k: 'join', conn: connId, name, token: msg.token });
+    s.playerId = auth.playerId;
+    s.name = name;
+    const locale = typeof msg.locale === 'string' && this.sim.db.bundle.locale[msg.locale] ? msg.locale : 'en';
+    this.sim.ensurePlayer(auth.playerId, name, locale);
+    if (!restoreParty(this.sim, auth.playerId) && this.sim.partyOf(auth.playerId).length === 0) {
+      spawnParty(this.sim, auth.playerId, this.playerCount - 1);
+    }
+    const regionHashes: Record<string, string> = {};
+    for (const [id, r] of this.sim.regions) regionHashes[id] = r.hash;
+    s.link.send({
+      t: 'welcome',
+      protocol: PROTOCOL_VERSION,
+      playerId: auth.playerId,
+      token: auth.token,
+      seed: this.opts.seed,
+      tickRate: TICK_RATE,
+      contentHash: this.sim.db.hash,
+      regionHashes,
+      dev: !!this.opts.dev,
+      world: this.opts.world ?? 'default',
+    });
+    s.known.clear();
+    s.link.send(this.snapshotFor(s, new Set(), [], [], true));
+  }
+
+  private applyQueued(): void {
+    const solo = this.playerCount <= 1;
+    for (const { playerId, cmd } of this.queue.splice(0)) {
+      if (this.recording) this.log.push({ tick: this.netTick, k: 'cmd', player: playerId, cmd });
+      const p = this.sim.player(playerId);
+      if (!p) continue;
+      if (cmd.t === 'pause') {
+        if (solo) this.sim.paused = !!cmd.paused;
+        else {
+          p.pauseVote = !!cmd.paused;
+          if (!cmd.paused) for (const o of this.sim.players.values()) o.pauseVote = false;
+          this.sim.paused = [...this.sim.players.values()].every((o) => o.pauseVote);
+        }
+        continue;
+      }
+      if (cmd.t === 'tactical') {
+        p.tactical = !!cmd.on;
+        this.sim.speed = [...this.sim.players.values()].some((o) => o.tactical) ? 0.25 : 1;
+        continue;
+      }
+      try {
+        applyCommand(this.sim, cmd, playerId, { soloTime: solo });
+      } catch (err) {
+        console.warn('[host] command failed', cmd, err);
+      }
+    }
+  }
+
+  /** Advance one network tick. */
+  update(): void {
+    this.applyQueued();
+    this.netTick++;
+    this.sim.step(DT);
+    const events = this.sim.takeEvents();
+    const dirty = this.sim.consumeDirty();
+    const removed = this.sim.takeRemoved();
+    const outbox = this.sim.takeOutbox();
+
+    // Auto-pause when enemies appear (solo only, if the player wants it).
+    if (this.playerCount === 1) {
+      for (const ev of events) if (ev.k === 'sighted' && this.sim.player(ev.to)?.autoPause) this.sim.paused = true;
+    }
+    for (const s of this.sessions.values()) {
+      if (!s.playerId) continue;
+      s.link.send(this.snapshotFor(s, dirty, removed, events, false));
+      for (const o of outbox) if (o.to === s.playerId) s.link.send(o.msg);
+    }
+    const every = this.opts.autosaveMinutes ?? 5;
+    if (this.opts.autosave && this.playerCount > 0 && this.sim.minutes - this.lastAutosave >= every) {
+      this.lastAutosave = this.sim.minutes;
+      this.opts.autosave(serializeSave(this.sim));
+    }
+  }
+
+  /** Entities this player should know about right now. */
+  private interest(playerId: string): Set<Entity> {
+    const sim = this.sim;
+    const w = sim.world;
+    const party = sim.partyOf(playerId);
+    const anchors = party.map((e) => w.get(e, 'transform')!).filter(Boolean);
+    const open = sim.player(playerId)?.open ?? new Set<Entity>();
+    const r2 = this.radius * this.radius;
+    const out = new Set<Entity>();
+    for (const e of w.entities) {
+      if (w.has(e, 'hidden')) continue;
+      const t = w.get(e, 'transform');
+      if (t) {
+        if (party.includes(e) || anchors.some((a) => a.region === t.region && (a.x - t.x) ** 2 + (a.z - t.z) ** 2 <= r2)) out.add(e);
+        continue;
+      }
+      if (!w.has(e, 'item')) continue;
+      const root = rootOf(sim, e);
+      if (party.includes(root)) {
+        out.add(e);
+        continue;
+      }
+      for (let cur: Entity | undefined = w.get(e, 'contained')?.parent; cur !== undefined; cur = w.get(cur, 'contained')?.parent) {
+        if (open.has(cur)) {
+          out.add(e);
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  private eventVisible(ev: GameEvent, playerId: string, regions: Set<string>): boolean {
+    switch (ev.k) {
+      case 'msg':
+        return ev.to === null || ev.to === playerId;
+      case 'level':
+      case 'sighted':
+        return ev.to === playerId;
+      case 'rested':
+        return ev.to === null || ev.to === playerId;
+      default:
+        return regions.has(ev.region);
+    }
+  }
+
+  private snapshotFor(s: Session, dirty: Set<Entity>, removed: Entity[], events: GameEvent[], full: boolean): SnapshotMsg {
+    const playerId = s.playerId!;
+    const visible = this.interest(playerId);
+    const ents: EntityState[] = [];
+    const gone: number[] = [];
+    for (const id of removed) {
+      if (s.known.delete(id)) gone.push(id);
+    }
+    for (const id of [...s.known.keys()]) {
+      if (!visible.has(id)) {
+        s.known.delete(id);
+        gone.push(id);
+      }
+    }
+    for (const e of visible) {
+      const prev = s.known.get(e);
+      if (prev && !dirty.has(e)) continue;
+      const state = this.sim.entityState(e, playerId);
+      if (!state) continue;
+      if (!prev) ents.push(state);
+      else {
+        const d = diff(prev, state);
+        if (d) ents.push(d);
+      }
+      s.known.set(e, state);
+    }
+    const regions = new Set(this.sim.partyOf(playerId).map((e) => this.sim.world.get(e, 'transform')!.region));
+    return {
+      t: 'snap',
+      tick: this.netTick,
+      minutes: Math.round(this.sim.minutes * 100) / 100,
+      paused: this.sim.paused,
+      speed: this.sim.speed,
+      full,
+      ents,
+      gone,
+      ev: events.filter((ev) => this.eventVisible(ev, playerId, regions)),
+      players: this.playerCount,
+      pauseVotes: [...this.sim.players.values()].filter((p) => p.pauseVote).length,
+      combat: !!this.sim.player(playerId)?.inCombat,
+    };
+  }
+
+  /** Persist immediately through the autosave hook (shutdown, unload). */
+  saveNow(): void {
+    this.opts.autosave?.(serializeSave(this.sim));
+  }
+
+  /** Run the fixed-rate loop with catch-up (bounded so a stalled process doesn't spiral). */
+  start(): void {
+    if (this.timer) return;
+    const stepMs = 1000 / TICK_RATE;
+    let last = performance.now();
+    let acc = 0;
+    this.timer = setInterval(() => {
+      const now = performance.now();
+      acc = Math.min(acc + (now - last), stepMs * 5);
+      last = now;
+      while (acc >= stepMs) {
+        this.update();
+        acc -= stepMs;
+      }
+    }, stepMs / 2);
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /**
+   * Re-run a recorded session from its command log on a fresh host and return the
+   * final state hash. Identical hashes prove the simulation is reproducible.
+   */
+  static replay(opts: HostOptions, log: LogEntry[], ticks: number, onTick?: (host: GameHost) => void): GameHost {
+    const host = new GameHost({ ...opts, autosave: undefined });
+    host.recording = false;
+    const sink: ClientLink = { send: () => {} };
+    let i = 0;
+    for (let tick = 0; tick < ticks; tick++) {
+      while (i < log.length && log[i]!.tick === tick) {
+        const e = log[i++]!;
+        if (e.k === 'join') {
+          host.connect(e.conn, sink);
+          host.receive(e.conn, { t: 'hello', protocol: PROTOCOL_VERSION, name: e.name, token: e.token });
+        } else if (e.k === 'leave') host.disconnect(e.conn);
+        else host.queue.push({ playerId: e.player, cmd: e.cmd });
+      }
+      host.update();
+      onTick?.(host);
+    }
+    return host;
+  }
+}

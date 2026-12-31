@@ -1,0 +1,41 @@
+# Thin wrappers so nothing needs a local Node install.
+DC = docker compose
+RUN = $(DC) run --rm --no-deps server
+
+.PHONY: up down build test typecheck sh install prod logs e2e content pipeline
+
+up:            ## start dev client (5173) + server (8080) with hot reload
+	$(DC) up --build
+
+down:
+	$(DC) down
+
+install:       ## reinstall deps after editing package.json
+	$(DC) build && $(DC) run --rm --no-deps -V server npm install
+
+test:
+	$(RUN) npm test
+
+typecheck:
+	$(RUN) npm run typecheck
+
+build:
+	$(RUN) npm run build
+
+sh:
+	$(RUN) sh
+
+logs:
+	$(DC) logs -f
+
+prod:          ## production image: client + server on :8080
+	$(DC) --profile prod up --build game
+
+e2e:           ## Playwright end-to-end tests against the running dev stack
+	$(DC) --profile e2e run --rm e2e
+
+content:       ## rebuild packages/content/dist/bundle.json
+	$(RUN) npm run content
+
+pipeline:      ## optimize assets/**/*.glb → apps/client/public/assets/
+	$(RUN) npm run pipeline

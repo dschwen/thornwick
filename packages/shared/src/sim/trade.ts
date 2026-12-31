@@ -1,0 +1,124 @@
+import type { Entity } from '../ecs';
+import { canFit, defOf, giveItem, goldOf, playerCanReach, rootOf, takeItems, countItems } from './items';
+import type { Simulation } from './simulation';
+
+function stockOf(sim: Simulation, shopId: string): Record<string, number> {
+  let s = sim.shopStock[shopId];
+  if (!s) {
+    s = {};
+    for (const it of sim.db.shops.get(shopId)?.stock ?? []) s[it.item] = it.qty;
+    sim.shopStock[shopId] = s;
+  }
+  return s;
+}
+
+function shopIsOpen(sim: Simulation, merchant: Entity, shopId: string): boolean {
+  const def = sim.db.shops.get(shopId);
+  const a = sim.world.get(merchant, 'actor');
+  if (!def || !a || a.dead) return false;
+  const sched = sim.world.get(merchant, 'schedule');
+  const current = sched && sched.active >= 0 ? sched.entries[sched.active]!.activity : a.activity;
+  return current === def.openActivity;
+}
+
+export function priceOf(sim: Simulation, shopId: string, item: string, buying: boolean): number {
+  const def = sim.db.shops.get(shopId)!;
+  const v = sim.db.item(item).value;
+  return Math.max(1, Math.round(v * (buying ? def.buyMul : def.sellMul)));
+}
+
+export function openShop(sim: Simulation, player: string, merchant: Entity, shopId: string): void {
+  const def = sim.db.shops.get(shopId);
+  if (!def) return;
+  const open = shopIsOpen(sim, merchant, shopId);
+  const stock = stockOf(sim, shopId);
+  sim.send(player, {
+    t: 'shop',
+    shop: shopId,
+    merchant,
+    open,
+    sellMul: def.sellMul,
+    stock: Object.entries(stock).map(([item, qty]) => ({ item, qty, price: priceOf(sim, shopId, item, true) })),
+  });
+  if (!open) sim.message(player, 'msg.shop_closed');
+}
+
+function merchantOf(sim: Simulation, shopId: string): Entity | null {
+  for (const [e, t] of sim.world.store('talker')) if (t.shop === shopId) return e;
+  return null;
+}
+
+export function buy(sim: Simulation, player: string, shopId: string, item: string, qty: number, actor: Entity): void {
+  const merchant = merchantOf(sim, shopId);
+  if (merchant === null || !shopIsOpen(sim, merchant, shopId) || playerCanReach(sim, player, merchant) === null) return;
+  if (!sim.ownedBy(actor, player) || !Number.isInteger(qty) || qty < 1 || qty > 99) return;
+  const stock = stockOf(sim, shopId);
+  if ((stock[item] ?? 0) < qty) {
+    sim.message(player, 'msg.out_of_stock');
+    return;
+  }
+  const cost = priceOf(sim, shopId, item, true) * qty;
+  const party = sim.partyOf(player);
+  if (goldOf(sim, party) < cost) {
+    sim.message(player, 'msg.no_gold');
+    return;
+  }
+  takeItems(sim, party, 'gold', cost);
+  stock[item]! -= qty;
+  giveItem(sim, actor, item, qty);
+  sim.message(player, 'msg.bought', { item, qty, cost });
+  openShop(sim, player, merchant, shopId);
+}
+
+export function sell(sim: Simulation, player: string, shopId: string, item: Entity, actor: Entity): void {
+  const merchant = merchantOf(sim, shopId);
+  if (merchant === null || !shopIsOpen(sim, merchant, shopId) || playerCanReach(sim, player, merchant) === null) return;
+  if (!sim.partyOf(player).includes(rootOf(sim, item)) || !sim.ownedBy(actor, player)) return;
+  const def = defOf(sim, item);
+  if (!def || def.kind === 'gold' || def.kind === 'quest') {
+    sim.message(player, 'msg.wont_buy');
+    return;
+  }
+  const qty = sim.world.get(item, 'item')!.qty;
+  const price = priceOf(sim, shopId, def.id, false) * qty;
+  const stock = stockOf(sim, shopId);
+  stock[def.id] = (stock[def.id] ?? 0) + qty;
+  sim.destroy(item);
+  giveItem(sim, actor, 'gold', price);
+  sim.message(player, 'msg.sold', { item: def.id, qty, price });
+  openShop(sim, player, merchant, shopId);
+}
+
+export function openCraft(sim: Simulation, player: string, station: Entity): void {
+  const u = sim.world.get(station, 'usable');
+  if (!u?.station) return;
+  const recipes = [...sim.db.recipes.values()].filter((r) => r.station === u.station).map((r) => r.id);
+  sim.send(player, { t: 'craft', station, kind: u.station, recipes });
+}
+
+export function craft(sim: Simulation, player: string, station: Entity, recipeId: string, actor: Entity): void {
+  const recipe = sim.db.recipes.get(recipeId);
+  const u = sim.world.get(station, 'usable');
+  if (!recipe || !u || u.station !== recipe.station || !sim.ownedBy(actor, player)) return;
+  if (playerCanReach(sim, player, station) === null) {
+    sim.message(player, 'msg.too_far');
+    return;
+  }
+  const party = sim.partyOf(player);
+  for (const i of recipe.inputs) {
+    if (countItems(sim, party, i.item) < i.qty) {
+      sim.message(player, 'msg.missing_ingredients');
+      return;
+    }
+  }
+  for (const i of recipe.inputs) takeItems(sim, party, i.item, i.qty);
+  for (const o of recipe.outputs) {
+    const e = giveItem(sim, actor, o.item, o.qty);
+    if (!canFit(sim, actor, e)) sim.message(player, 'msg.dropped_full', { item: o.item });
+  }
+  const a = sim.world.get(actor, 'actor')!;
+  a.action = 'use';
+  a.actionSeq++;
+  sim.markDirty(actor);
+  sim.message(player, 'msg.crafted', { recipe: recipeId });
+}

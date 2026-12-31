@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest';
+import { createContent } from '@world/content';
+import { PROTOCOL_VERSION, type ServerMsg } from '@world/shared';
+import { TokenAuth } from '../src/auth';
+import { WorldStore } from '../src/store';
+import { WorldManager } from '../src/worlds';
+
+describe('token auth', () => {
+  const auth = new TokenAuth('test-secret');
+  it('issues verifiable, world-bound tokens', () => {
+    const { playerId, token } = auth.issue('w1');
+    expect(auth.verify('w1', token)).toBe(playerId);
+    expect(auth.verify('w2', token)).toBeNull();
+    expect(auth.verify('w1', token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A'))).toBeNull();
+    expect(auth.verify('w1', 'v1.u_000000000000.forged')).toBeNull();
+  });
+  it('gives a fresh identity for a forged token', () => {
+    const r = auth.forWorld('w1')('v1.u_aaaaaaaaaaaa.nope');
+    expect(r.playerId).not.toBe('u_aaaaaaaaaaaa');
+  });
+});
+
+describe('worlds and persistence', () => {
+  it('creates worlds, persists saves and restores parties by token', () => {
+    const store = new WorldStore(':memory:');
+    const auth = new TokenAuth('s');
+    const content = createContent();
+    const mgr = new WorldManager(store, content, auth, { dev: false, defaultSeed: 1337 });
+    expect(mgr.list().map((w) => w.id)).toEqual(['thornwick']);
+    const w = mgr.create('My Keep!', 42);
+    expect(w.id).toMatch(/^my-keep-[0-9a-f]{4}$/);
+    const host = mgr.host(w.id)!;
+    host.stop();
+    const msgs: ServerMsg[] = [];
+    host.connect('c1', { send: (m) => msgs.push(m) });
+    host.receive('c1', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Ann' });
+    const welcome = msgs.find((m) => m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
+    expect(welcome.token).toMatch(/^v1\./);
+    const leader = host.sim.partyOf(welcome.playerId)[0]!;
+    host.sim.world.get(leader, 'actor')!.name = 'Annika';
+    host.sim.markDirty(leader);
+    host.sim.touched.add(leader);
+    host.disconnect('c1'); // last player out → autosave
+    expect(store.loadSave(w.id)).not.toBeNull();
+    mgr.shutdown();
+
+    // A new manager on the same store reloads the world from SQLite.
+    const mgr2 = new WorldManager(store, content, auth, { dev: false, defaultSeed: 1337 });
+    const host2 = mgr2.host(w.id)!;
+    host2.stop();
+    const msgs2: ServerMsg[] = [];
+    host2.connect('c2', { send: (m) => msgs2.push(m) });
+    host2.receive('c2', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Ann', token: welcome.token });
+    const w2 = msgs2.find((m) => m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
+    expect(w2.playerId).toBe(welcome.playerId);
+    const party = host2.sim.partyOf(w2.playerId);
+    expect(party.length).toBe(4);
+    expect(host2.sim.world.get(party[0]!, 'actor')!.name).toBe('Annika');
+    mgr2.shutdown();
+  });
+});

@@ -1,0 +1,19 @@
+{
+  "name": "@world/content",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./build": "./src/build.ts"
+  },
+  "scripts": {
+    "build": "tsx src/cli.ts",
+    "watch": "tsx src/cli.ts --watch",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@world/shared": "*",
+    "yaml": "^2.9.1"
+  }
+}

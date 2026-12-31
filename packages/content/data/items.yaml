@@ -1,0 +1,49 @@
+# Item definitions. Names/descriptions live in locale/<lang>.yaml as item.<id> / item.<id>.desc
+- { id: gold, kind: gold, weight: 0.01, bulk: 0.01, value: 1, stackable: true, look: { shape: coins, color: 0xe8c44a } }
+# weapons
+- { id: dagger, kind: weapon, slot: mainhand, weight: 1, bulk: 1, value: 8, look: { shape: dagger, color: 0xb8bcc4 }, weapon: { damage: 1d4, speed: 3, range: 1.3, skill: melee, attr: finesse } }
+- { id: short_sword, kind: weapon, slot: mainhand, weight: 2, bulk: 2, value: 20, look: { shape: sword, color: 0xc0c4cc }, weapon: { damage: 1d6, speed: 5, range: 1.5, skill: melee, attr: might } }
+- { id: long_sword, kind: weapon, slot: mainhand, weight: 3, bulk: 3, value: 50, look: { shape: sword, color: 0xd4d8e0 }, weapon: { damage: 1d8, speed: 6, range: 1.6, skill: melee, attr: might } }
+- { id: steel_sword, kind: weapon, slot: mainhand, weight: 3, bulk: 3, value: 120, look: { shape: sword, color: 0xeef2ff }, weapon: { damage: 1d10, speed: 6, range: 1.6, skill: melee, attr: might } }
+- { id: rusty_sword, kind: weapon, slot: mainhand, weight: 3, bulk: 3, value: 3, look: { shape: sword, color: 0x8a6a4a }, weapon: { damage: 1d6-1, speed: 6, range: 1.5, skill: melee, attr: might } }
+- { id: war_axe, kind: weapon, slot: mainhand, weight: 5, bulk: 3, value: 60, look: { shape: axe, color: 0xa0a4ac }, weapon: { damage: 1d10, speed: 7, range: 1.5, skill: melee, attr: might } }
+- { id: mace, kind: weapon, slot: mainhand, weight: 4, bulk: 2, value: 30, look: { shape: mace, color: 0x9a9ea6 }, weapon: { damage: 1d6+1, speed: 6, range: 1.4, skill: melee, attr: might } }
+- { id: staff, kind: weapon, slot: mainhand, weight: 3, bulk: 3, value: 10, look: { shape: staff, color: 0x7a5a3a }, weapon: { damage: 1d6, speed: 6, range: 1.7, skill: melee, attr: might } }
+- { id: short_bow, kind: weapon, slot: mainhand, weight: 2, bulk: 3, value: 30, look: { shape: bow, color: 0x8a6a3a }, weapon: { damage: 1d6, speed: 6, range: 18, ranged: true, skill: ranged, attr: finesse } }
+- { id: long_bow, kind: weapon, slot: mainhand, weight: 3, bulk: 4, value: 70, look: { shape: bow, color: 0x6a4a2a }, weapon: { damage: 1d8, speed: 7, range: 22, ranged: true, skill: ranged, attr: finesse } }
+# armour
+- { id: robe, kind: armor, slot: body, weight: 2, bulk: 2, value: 8, look: { shape: robe, color: 0x5a4a8a }, armor: { defense: 0 } }
+- { id: leather_armor, kind: armor, slot: body, weight: 6, bulk: 4, value: 25, look: { shape: armor, color: 0x7a5232 }, armor: { defense: 2 } }
+- { id: chainmail, kind: armor, slot: body, weight: 14, bulk: 5, value: 90, look: { shape: armor, color: 0x9aa0aa }, armor: { defense: 4 } }
+- { id: moonweave_cloak, kind: armor, slot: body, weight: 1, bulk: 1, value: 150, look: { shape: robe, color: 0xc8d8ff }, armor: { defense: 2 } }
+- { id: wooden_shield, kind: shield, slot: offhand, weight: 4, bulk: 3, value: 15, look: { shape: shield, color: 0x8a6232 }, armor: { defense: 1 } }
+- { id: iron_helm, kind: helm, slot: head, weight: 3, bulk: 2, value: 25, look: { shape: helm, color: 0xa8acb4 }, armor: { defense: 1 } }
+- { id: boots, kind: boots, slot: feet, weight: 1, bulk: 1, value: 6, look: { shape: boots, color: 0x4a3222 }, armor: { defense: 0 } }
+# food & potions
+- { id: bread, kind: food, weight: 0.3, bulk: 0.5, value: 2, stackable: true, look: { shape: bread, color: 0xc89a5a }, consumable: { heal: 1d4, effect: well_fed } }
+- { id: apple, kind: food, weight: 0.2, bulk: 0.3, value: 1, stackable: true, look: { shape: apple, color: 0xc8322a }, consumable: { heal: "1" } }
+- { id: ale, kind: drink, weight: 0.5, bulk: 0.5, value: 2, stackable: true, look: { shape: mug, color: 0xa87a2a }, consumable: { heal: "1" } }
+- { id: water_flask, kind: drink, weight: 0.6, bulk: 0.5, value: 1, stackable: true, look: { shape: flask, color: 0x5a8ac8 }, consumable: { heal: "1" } }
+- { id: healing_potion, kind: potion, weight: 0.3, bulk: 0.3, value: 25, stackable: true, look: { shape: potion, color: 0xd83a3a }, consumable: { heal: 2d8+2 } }
+- { id: mana_potion, kind: potion, weight: 0.3, bulk: 0.3, value: 30, stackable: true, look: { shape: potion, color: 0x3a5ad8 }, consumable: { mana: 2d6+2 } }
+# containers & tools
+- { id: backpack, kind: container, weight: 1, bulk: 2, value: 10, look: { shape: bag, color: 0x6a4a2a }, container: { maxWeight: 30, maxBulk: 15 } }
+- { id: pouch, kind: container, weight: 0.2, bulk: 0.5, value: 3, look: { shape: pouch, color: 0x8a6a4a }, container: { maxWeight: 5, maxBulk: 3 } }
+- { id: rope, kind: tool, weight: 2, bulk: 1, value: 5, look: { shape: rope, color: 0xb89a6a } }
+- { id: lockpick, kind: tool, weight: 0.05, bulk: 0.05, value: 5, stackable: true, look: { shape: pick, color: 0x8a8a8a } }
+- { id: empty_flask, kind: misc, weight: 0.2, bulk: 0.5, value: 1, stackable: true, look: { shape: flask, color: 0xc8d0d8 } }
+# reagents & quest items
+- { id: wheat, kind: reagent, weight: 0.5, bulk: 0.5, value: 1, stackable: true, look: { shape: sheaf, color: 0xe0c060 } }
+- { id: flour, kind: reagent, weight: 0.5, bulk: 0.5, value: 2, stackable: true, look: { shape: sack, color: 0xf0ece0 } }
+- { id: iron_ore, kind: reagent, weight: 2, bulk: 1, value: 4, stackable: true, look: { shape: ore, color: 0x7a5a4a } }
+- { id: coal, kind: reagent, weight: 1, bulk: 1, value: 2, stackable: true, look: { shape: ore, color: 0x2a2a2a } }
+- { id: iron_ingot, kind: reagent, weight: 2, bulk: 1, value: 12, stackable: true, look: { shape: ingot, color: 0xa0a4ac } }
+- { id: wolf_pelt, kind: misc, weight: 1.5, bulk: 2, value: 6, stackable: true, look: { shape: pelt, color: 0x6a6460 } }
+- { id: moonpetal, kind: reagent, weight: 0.05, bulk: 0.1, value: 8, stackable: true, look: { shape: flower, color: 0xb8d0ff } }
+- { id: smith_hammer, kind: quest, weight: 3, bulk: 2, value: 0, look: { shape: hammer, color: 0x8a8a8a } }
+- { id: ledger, kind: quest, weight: 1, bulk: 1, value: 0, look: { shape: book, color: 0x6a3a2a } }
+- { id: barrow_key, kind: key, weight: 0.1, bulk: 0.1, value: 0, keyId: barrow_gate, look: { shape: key, color: 0x8ab0a0 } }
+- { id: old_key, kind: key, weight: 0.1, bulk: 0.1, value: 0, keyId: crypt_chest, look: { shape: key, color: 0x9a7a4a } }
+- { id: warden_crown, kind: misc, weight: 2, bulk: 1, value: 200, look: { shape: crown, color: 0xb0a070 } }
+- { id: village_chronicle, kind: misc, weight: 1, bulk: 1, value: 15, use: read, look: { shape: book, color: 0x3a4a7a } }
+- { id: hermit_journal, kind: misc, weight: 1, bulk: 1, value: 5, use: read, look: { shape: book, color: 0x4a3a2a } }

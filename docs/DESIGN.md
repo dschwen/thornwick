@@ -1,0 +1,790 @@
+# 3dWorld — Engine Design Document
+
+> A browser-native engine for third-person, party-based fantasy RPGs in the tradition of
+> *Ultima VII* (a living, fully interactive world) and *Baldur's Gate* (tactical party control),
+> rendered with modern real-time 3D (WebGPU, PBR, dynamic lighting) and built to support
+> online co-op from day one.
+
+| | |
+|---|---|
+| Status | Living document. Milestones M1–M8 implemented as a vertical slice (see §21, §23) |
+| Last updated | 2026-12-31 |
+| Scope | General-purpose engine + a reference fantasy setting used to drive it |
+
+---
+
+## Contents
+
+1. [Vision & pillars](#1-vision--pillars)
+2. [Scope & non-goals](#2-scope--non-goals)
+3. [Technology stack](#3-technology-stack)
+4. [Repository layout](#4-repository-layout)
+5. [Architecture overview](#5-architecture-overview)
+6. [Simulation core](#6-simulation-core)
+7. [Networking](#7-networking)
+8. [World model](#8-world-model)
+9. [Navigation & movement](#9-navigation--movement)
+10. [Rendering](#10-rendering)
+11. [Gameplay systems](#11-gameplay-systems)
+12. [Content, data & scripting](#12-content-data--scripting)
+13. [Blender asset pipeline](#13-blender-asset-pipeline)
+14. [Tools & editor](#14-tools--editor)
+15. [UI & input](#15-ui--input)
+16. [Audio](#16-audio)
+17. [Persistence & save games](#17-persistence--save-games)
+18. [Docker, build & deployment](#18-docker-build--deployment)
+19. [Testing strategy](#19-testing-strategy)
+20. [Performance budgets](#20-performance-budgets)
+21. [Roadmap](#21-roadmap)
+22. [Risks & open questions](#22-risks--open-questions)
+23. [Decision log](#23-decision-log)
+
+---
+
+## 1. Vision & pillars
+
+**The player directs a small party through a hand-crafted world that keeps living
+whether or not they are looking.** Every pillar below is a feature test. If a system
+doesn't serve one of them, it waits.
+
+1. **A world of real things.** Every visible object is a simulated entity: bread can be
+   eaten, a chair moved, a crate stacked on another crate to reach a window, a key hidden
+   in a sack inside a chest. (U7's defining trait.)
+2. **A world that lives on a clock.** NPCs have homes, jobs, meals and bedtimes. Shops
+   close at night. Guards change shifts. The player learns the town by watching it.
+3. **Tactical party control.** Box-select, formations, real-time-with-pause combat,
+   per-character AI scripts. The camera is a high, rotatable tactical view (BG-style).
+4. **Conversation as exploration.** Dialogue is branching *and* keyword-driven. Learning a
+   name or a rumour unlocks new topics with everyone who might know about it.
+5. **Modern presentation, browser convenience.** PBR, dynamic lights and shadows, day/night,
+   weather. It loads from a URL in seconds and runs on an integrated-GPU laptop.
+6. **Together if you like.** The same world can be played solo or in small co-op groups
+   (2–6 players, each with a party), with no separate "multiplayer mode" codebase.
+
+## 2. Scope & non-goals
+
+**In scope**: the engine (simulation, networking, rendering, tools, pipeline) and a
+*reference setting*: an original low-fantasy valley with a village, wilderness and
+a dungeon, used to drive and validate every system. All names, art and lore are original.
+
+**Non-goals (for now)**
+- MMO scale. The target is ≤ 6 players per world instance (§7.8 describes the path beyond).
+- Twitch action combat, physics-driven gameplay, ragdolls.
+- Fully procedural worlds. Procedural tools support hand authoring (terrain noise,
+  scattering), but they never replace it.
+- A visual node-based scripting editor. Scripts are TypeScript.
+- Native/mobile builds. Mobile browsers are a stretch target only.
+
+## 3. Technology stack
+
+| Concern | Choice | Notes / alternatives considered |
+|---|---|---|
+| Language | **TypeScript** (strict) everywhere | One language for client, server, tools and content scripts |
+| Monorepo | **npm workspaces** | `@world/shared`, `@world/client`, `@world/server`. Moving to pnpm/turbo is easy later |
+| Client build | **Vite** | HMR, worker bundling, asset hashing |
+| Renderer | **three.js `WebGPURenderer`** (r188+) | WebGPU with automatic WebGL2 fallback. Shaders in **TSL** compile to WGSL *and* GLSL. Babylon.js is more batteries-included but less flexible. A raw WebGPU engine is too much yak-shaving |
+| Simulation | Own **ECS** in `@world/shared` | Plain-object components → trivial save/replicate. Storage can be swapped for SoA later |
+| Navigation | Own **grid A\*** (sim) | Deterministic and patchable at runtime. Recast optional, client-side only (§9) |
+| Physics | **Rapier** (WASM), *when needed* | Only for projectile arcs, thrown items and camera collision. The sim does not depend on rigid-body physics |
+| Server | **Node 22** + **ws** | Same `GameHost` class as the single-player worker |
+| UI | **DOM overlay**. Plain DOM in M1, **Preact + signals** from M2 | Inventory/dialogue/journals are far better in HTML/CSS than in WebGL |
+| Dialogue | **Ink** (inkjs) | Proven narrative scripting; keyword layer on top (§11.4) |
+| Assets | **glTF 2.0** + **KTX2/Basis** + **Meshopt** | Via `gltf-transform` in the pipeline |
+| Audio | Web Audio API | Spatial panner nodes, music stems |
+| Persistence | **IndexedDB/OPFS** (client), **SQLite** → Postgres (server) | Diff-based saves (§17) |
+| Tests | **Vitest** (unit/sim), **Playwright** (visual/e2e) | Both run in Docker |
+| Containers | **Docker** + **Compose** | dev / build / prod targets from one Dockerfile |
+
+## 4. Repository layout
+
+```
+/
+├── docs/DESIGN.md            ← this document
+├── Dockerfile                ← targets: dev, build, prod
+├── docker-compose.yml        ← dev stack (client+server), prod profile
+├── Makefile                  ← make up / test / typecheck / prod
+├── packages/
+│   └── shared/               ← @world/shared: runs in browser AND Node
+│       ├── src/math.ts           deterministic math, PRNG, noise
+│       ├── src/ecs.ts            entity/component store
+│       ├── src/components.ts     component types
+│       ├── src/world/            terrain, navgrid, worldgen (static world)
+│       ├── src/sim/              Simulation, commands, systems
+│       ├── src/net/              protocol, GameHost
+│       ├── src/content/          starter content (moves to /content data files)
+│       └── test/
+├── apps/
+│   ├── client/               ← @world/client: Vite + three.js
+│   │   └── src/
+│   │       ├── main.ts           boot, wiring, frame loop
+│   │       ├── sim.worker.ts     single-player GameHost
+│   │       ├── net/              Transport (worker | WebSocket)
+│   │       ├── state/            ClientWorld (replicated mirror + interpolation)
+│   │       ├── render/           engine, terrain, props, actors, camera, overlays
+│   │       ├── input/            controller (input → Commands)
+│   │       └── ui/               HUD (→ Preact in M2)
+│   └── server/               ← @world/server: Node, ws, static hosting in prod
+├── tools/blender/            ← exporter add-on & scripts (M6)
+├── assets/                   ← source .blend files, textures (LFS)
+└── content/                  ← data: items, NPCs, dialogue, quests (M4)
+```
+
+**Dependency rule:** `shared` imports nothing from `client` or `server`, and nothing
+DOM- or Node-specific beyond timers. `client` never imports `server` and vice versa.
+
+## 5. Architecture overview
+
+```
+          ┌─────────────────────────── Browser main thread ────────────────────────────┐
+          │                                                                             │
+ input ─► │ Controller ──Command──► Transport ─────────────┐        ┌─► Renderer (rAF)  │
+          │                                                │        │   three.js WebGPU │
+          │ HUD/UI (DOM) ◄── ClientWorld (mirror, interp) ◄┼────────┘                    │
+          └────────────────────────────────────────────────┼────────────────────────────┘
+                                   local: postMessage      │      remote: WebSocket
+          ┌────────────────────────────────────────────────▼────────────────────────────┐
+          │  GameHost  (Web Worker in single-player  |  Node process for online play)   │
+          │   ├─ sessions, validation, command queue                                    │
+          │   ├─ Simulation (fixed 20 Hz tick)                                          │
+          │   │    ECS world · static world (terrain, nav, props) · systems             │
+          │   └─ replication: full snapshot on join, deltas per tick                    │
+          └─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Core rules**
+
+1. **The simulation is authoritative and lives in exactly one place.** In single-player that
+   place is a Web Worker. Online, it is the server. The client never mutates game state.
+2. **Commands are the only input to the simulation.** UI, AI helpers, replays, tests and
+   remote players all produce the same `Command` objects.
+3. **Rendering is a view.** It reads `ClientWorld` and the static world. It may predict
+   cosmetic things (move markers, footstep sounds), never gameplay.
+4. **The static world is rebuilt, not transmitted.** Terrain, props and nav are produced
+   from a seed plus content files on every machine. Only dynamic state crosses the wire.
+5. **Fixed-step simulation, variable-step rendering.** 20 Hz sim, render at display rate,
+   interpolating between snapshots.
+
+## 6. Simulation core
+
+### 6.1 Tick
+
+- `TICK_RATE = 20` (50 ms). RPG pacing doesn't need more, and it keeps bandwidth and
+  server CPU low.
+- `GameHost.update()`: drain command queue → `netTick++` → `Simulation.step()` →
+  broadcast delta.
+- `netTick` advances even while paused; `Simulation.tick` does not. That keeps client clock
+  estimation stable through pauses.
+- Bounded catch-up (max 5 ticks) prevents a spiral of death after a stall.
+
+### 6.2 ECS
+
+- Entities are integers; components are plain JSON-compatible objects (`components.ts`).
+- `World.query(a, b, …)` iterates the first store and filters. Fine up to tens of thousands
+  of entities. If profiling demands it, switch storage to typed-array SoA behind the same
+  API.
+- **Systems** are functions over the world, run in a fixed order:
+
+  | Order | System | Rate |
+  |---|---|---|
+  | 1 | commands (applied by host) | every tick |
+  | 2 | schedule (NPC daily routines) | every 10 ticks |
+  | 3 | AI / combat decisions (M5) | every tick, budgeted |
+  | 4 | movement (path following) | every tick |
+  | 5 | separation (agent avoidance) | every tick |
+  | 6 | triggers / interactions (M3) | every tick |
+  | 7 | replication (dirty tracking) | every tick |
+
+- **Dirty tracking:** systems call `markDirty(e)` (today implicitly in `Simulation`). Only
+  dirty entities are serialised in a delta.
+
+### 6.3 Determinism policy
+
+Full lockstep determinism is **not** required. The server is authoritative and replicates
+state. Two narrower guarantees are required:
+
+1. **Static world generation is bit-exact** across engines (V8, SpiderMonkey,
+   JavaScriptCore). Generation code may only use integer ops, `+ - * /`, `Math.sqrt`,
+   `Math.floor`, `Math.imul`. Not `sin/cos/exp/pow`, which are not guaranteed
+   correctly-rounded. Authored data (village layout) is literal numbers. Enforced by a
+   test today (same seed ⇒ identical arrays) and by a cross-browser golden hash in CI (M2).
+2. **Sim is reproducible on one engine** given a seed and a command log. That enables
+   replays, bug repro and server-side regression tests. All randomness comes from seeded
+   `mulberry32` streams owned by the simulation, never `Math.random()`.
+
+### 6.4 Commands
+
+```ts
+type Command =
+  | { t: 'move'; ids: number[]; x: number; z: number }
+  | { t: 'stop'; ids: number[] }
+  | { t: 'pause'; paused: boolean }
+  | { t: 'advanceTime'; minutes: number }          // dev only
+  // planned: use, pickUp, drop, give, equip, attack, cast, talk, say(keyword), formation, …
+```
+
+The host validates everything: ownership, finite numbers, array caps, rate limits. An
+invalid command is dropped silently. Logging it is fine, but a bad command must never
+crash the host.
+
+### 6.5 Time
+
+- 1 real second = 1 game minute by default (a day = 24 real minutes; configurable per world).
+- Clock state lives in the sim (`minutes`) and is replicated in every snapshot.
+- Calendar (days, seasons, moon phases) is derived from `minutes`. Weather is a seeded
+  Markov chain sampled per game hour (M7).
+
+## 7. Networking
+
+### 7.1 Topology
+
+**Authoritative server with a listen-server single-player mode.**
+
+- *Single-player:* `GameHost` runs in a **Web Worker** and talks over `postMessage` with
+  structured-cloned `ServerMsg`/`ClientMsg`. Zero latency, works offline, and keeps
+  sim spikes off the render thread.
+- *Online co-op:* the same `GameHost` runs in Node and talks over **WebSocket** (JSON in
+  M1, binary from M3). One process hosts one world instance.
+- The client chooses with a URL parameter today (`?server`). A lobby comes in M5.
+
+Peer-to-peer/WebRTC was rejected: NAT pain, trust issues, and an authoritative world clock
+is needed anyway for schedules and persistence.
+
+### 7.2 Protocol (v1)
+
+```
+C→S  hello { protocol, name }
+C→S  cmd   { cmd: Command }
+S→C  welcome { protocol, playerId, seed, tickRate }
+S→C  snap  { tick, minutes, paused, full, entities: EntityState[], removed: id[], players }
+S→C  error { message }
+```
+
+- `PROTOCOL_VERSION` is checked on hello. Mismatch ⇒ error, no session.
+- **Join:** welcome → client builds static world from `seed` → full snapshot → deltas.
+- `EntityState` holds only *replicated* fields. Paths, schedules, AI memory and inventories
+  of distant containers stay server-side.
+
+### 7.3 Replication
+
+| Phase | Mechanism |
+|---|---|
+| M1 (now) | Full snapshot on join; per-tick delta of dirty entities (whole `EntityState`) to every client |
+| M3 | Per-component deltas; quantised positions (cm, uint16 yaw); **binary encoding** (DataView schema, or msgpack as an interim) |
+| M3 | **Interest management:** clients receive entities within their parties' region cells (≈ 96 m radius) plus "global" entities (party, quest NPCs). Entering/leaving interest ⇒ spawn/despawn messages |
+| M5 | Priority accumulator per client for bandwidth caps (combat > nearby NPCs > ambient) |
+
+Bandwidth target: **< 10 KB/s per client** in a busy town scene after M3.
+
+### 7.4 Client interpolation
+
+- `ClientWorld` keeps a short sample history per entity.
+- Server-time estimation: `baseTime = min(arrival − tick·dt)`, drifting slowly upward. The
+  client renders at `serverTick − 2.5` ticks (~125 ms) and interpolates linearly (angles
+  via shortest arc).
+- An entity that was idle and starts moving gets its old pose pinned at `tick − 1`, so the
+  interpolation spans one tick rather than the whole idle gap.
+
+### 7.5 Prediction
+
+Click-to-move RPGs tolerate latency well. **No gameplay prediction.** Cosmetic feedback
+is immediate: move marker, selection, acknowledgement voice line. A party member starts
+walking after one RTT, which at < 150 ms feels responsive. If needed later, *path preview
+prediction* (client computes the same A* path from the same nav grid and starts walking
+visually) is possible because the nav grid is identical on both sides.
+
+### 7.6 Shared time & pause in co-op
+
+- Solo session (1 player): pause and time skip are instant.
+- Co-op: **pause requests become votes** (M5). Combat uses a *"tactical slow-mo"* option
+  (e.g. 25 % speed while any player holds the tactical key) instead of hard pause.
+  Dialogue with an NPC pauses nothing; other players see a speech bubble.
+- Resting/sleeping requires all parties near a bed/campfire (classic co-op solution).
+
+### 7.7 Security
+
+- Never trust the client: ownership checks, numeric sanity, list caps, per-connection
+  message rate limit (60/s), 16 KB max payload. All of that is implemented.
+- Interaction range and line-of-sight checks on `use/pickUp/talk` (M3).
+- Server-side command log per session for abuse investigation and replays.
+- Auth: anonymous in M1; signed session tokens (JWT) with an account service in M5.
+
+### 7.8 Scaling path (beyond the 6-player target)
+
+One Node process per world instance; a tiny matchmaker maps `worldId → process`. Large
+worlds can be split into **region shards** with entity hand-off at boundaries. The
+region-cell structure in §8.2 is designed so this stays possible, but it's not planned work.
+
+## 8. World model
+
+### 8.1 Two layers
+
+| Layer | What | Source | Networked |
+|---|---|---|---|
+| **Static** | Terrain heights, splat maps, buildings' shells, trees, rocks, nav grid, authored sites | Seed + content/Blender export; rebuilt on every machine | No (hash-verified) |
+| **Dynamic** | Characters, items, doors, containers, light sources that can be carried, corpses, quest state | Simulation (ECS) | Yes |
+
+Static objects can become dynamic when the player interacts with them: chopping a
+tree spawns logs and patches the nav grid. Doing that sends a small "static override"
+record that is saved and replicated like any other state.
+
+### 8.2 Space & streaming
+
+- Units: metres, Y up. The ground plane is X/Z. Characters are ~1.7 m.
+- The world is divided into **regions** (256 m × 256 m, M1's whole map is one region),
+  each subdivided into **chunks** (64 m) for rendering and streaming.
+- Client streams chunks around the camera focus: hi-detail ring (≤ 1 chunk), low-detail
+  ring (impostor trees, merged buildings), beyond = fog/horizon card.
+- Server keeps *active* regions (any party within 1 region) at full tick rate and
+  *dormant* regions on a coarse schedule simulation (§8.5).
+
+### 8.3 Terrain
+
+- Heightfield at 1 m spacing per region, `Float32`, bilinear queries.
+- M1 generates from seeded fBm + rim mountains + flattened village plateau.
+- Since M6, heightfields can be **authored in Blender** and exported in the region
+  manifest (Float32, base64; §13.2). `export-region` turns the generator into a starting
+  point for that. Ground colour comes from slope/height/path rules in the shader; splat
+  maps are deferred until there is painted terrain.
+- Water: a global level per region plus authored water bodies (rivers as spline meshes).
+
+### 8.4 Objects are entities (the U7 rule)
+
+Every item has an `Item` component (`defId`, `stack`, `condition`) and a location that
+is one of:
+
+- `InWorld { x, z, y, rot }`: lying around, rendered, pickable.
+- `InContainer { container: Entity, slot? }`: nested arbitrarily (bag → chest → cart).
+- `Equipped { owner: Entity, slot }`.
+
+Containers have `Container { capacityWeight, capacityVolume, locked?, keyId? }`.
+Weight and volume are enforced, and items have both. Moving an item is a `move item`
+command validated for reach (≤ 2 m, line of sight) and capacity.
+
+Usable world objects (doors, levers, beds, ovens, wells, bells) carry a `Usable` component
+pointing at a script handler (§12.3). "Double-click to use" is the universal verb, as in U7,
+with a radial context menu for alternatives (look, take, talk, use with…).
+
+### 8.5 NPC schedules & off-screen life
+
+- `Schedule { entries: [{ hour, place, activity, roam }] }`. **Implemented in M1** (six
+  villagers with homes, workplaces, meals, tavern evenings, bedtimes).
+- Places reference authored **sites** or building doors by ID. In M3, activities bind to
+  **smart objects** (a bed says "sleep here", an anvil says "work here" with an animation
+  and facing).
+- Off-screen (dormant region): no path following. On each schedule change the NPC is
+  teleported to the target if the trip would be finished by now. When the region wakes,
+  everyone is placed consistently. Cost is O(NPCs) per game hour.
+
+### 8.6 Interiors and multi-level
+
+- Buildings are authored as **shell + interior** with floors as separate *levels*.
+- Each building has a **roof group** (and upper-floor groups). When a party member is
+  inside the building's interior volume, the client fades/cuts away the roof and upper
+  floors (dithered alpha to avoid sorting issues). Already tagged in M1 (`userData.roof`).
+- Navigation supports multiple **nav layers** (ground, floor 1, cellar) linked by
+  stair/ladder/door **portals**. Positions gain a `level` field.
+- Dungeons are separate regions reached through portals (no seamless caves at first).
+
+## 9. Navigation & movement
+
+### 9.1 Why a grid
+
+The sim uses a **1 m walkability grid with 8-way A\*** and greedy line-of-sight string pulling:
+
+- Deterministic and identical on server and client, which allows path preview and debug overlays.
+- Trivially **patchable** at runtime: doors open/close, crates pushed, barricades built.
+- Matches the item/obstacle granularity of a U7-style world.
+- Simple to serialise as part of static overrides.
+
+Recast/Detour (`recast-navigation-js`) remains an option for the client (e.g. smoother
+cosmetic paths) but is not used in the authoritative sim.
+
+### 9.2 Improvements
+
+| Need | Approach | Status |
+|---|---|---|
+| Doors | Cell state `CLOSED` (pathable, not walkable) / `LOCKED` (blocked) / `OPEN`; a door may cover a footprint of cells (`radius`) so wide gates seal their opening. Movement auto-opens unlocked doors on the way and keeps them open while occupied | ✅ |
+| Larger maps | Per-tick path budget (node expansions) instead of HPA*; regions stay ≤ 256 m | ✅ (budget); HPA* deferred |
+| Multi-level | Separate regions joined by portals (barrow entrance ↔ crypt exit), each with its own grid | ✅ |
+| Dynamic obstacles | Stacked dynamic blocks (crates, carts) over the static grid | ✅ |
+| Crowds | `SpatialHash` for separation and interest queries | ✅ |
+| Clearance | Per-cell distance field for large creatures | deferred |
+
+### 9.3 Formations
+
+The group move command places the leader at the target and members in a staggered V
+behind them, aligned with the travel direction, each slot snapped to the nearest
+walkable cell (M1). Later: selectable formations (line, column, wedge, loose), rotation
+by right-drag (BG-style), and "keep formation" movement where faster members match the
+slowest.
+
+## 10. Rendering
+
+### 10.1 Pipeline
+
+- `THREE.WebGPURenderer` (WebGPU, falls back to WebGL2 automatically; `?webgl` forces it).
+- HDR linear pipeline → ACES filmic tone mapping (AgX under evaluation) → sRGB output.
+- Post stack via `THREE.RenderPipeline` + TSL nodes (M7): GTAO, bloom (lanterns, spells),
+  depth-of-field for dialogue close-ups, colour grading LUT per region/time of day,
+  FXAA/TAA.
+
+### 10.2 Lighting & shadows
+
+- One **sun/moon directional** light driven by the world clock. The shadow frustum
+  follows the camera focus (M1). **Cascaded shadow maps** (3 cascades) in M7.
+- Hemisphere ambient lerped day ↔ night, plus fog colour matched to sky (M1).
+- **Many local lights** (torches, hearths, spells): three.js WebGPU's clustered lighting
+  via TSL. Budget: ≤ 64 visible local lights, ≤ 4 shadow-casting point lights (nearest to
+  party). Lanterns already light at dusk in M1.
+- Interiors: light probes baked in Blender (M7) to avoid flat interiors.
+
+### 10.3 Materials
+
+- glTF PBR metal/rough. Shared material library so instances batch.
+- Stylised-realistic art direction: slightly saturated, painterly textures, readable
+  silhouettes from a high camera angle. Placeholder low-poly flat-shaded in M1.
+- Custom TSL materials for terrain (splat blend + triplanar on cliffs + macro variation),
+  water (depth fade, normal-map scroll, shore foam), and foliage (wind sway in vertex
+  stage).
+
+### 10.4 Terrain & vegetation
+
+- 64 m chunk meshes, vertex-coloured in M1. Splat-mapped with 4–8 layers in M7. LOD by
+  quadtree skirts at distance.
+- Trees/rocks/props: `InstancedMesh` per prototype per chunk (M1 uses per-map instancing).
+  LOD0/1 meshes plus an octahedral impostor for far trees.
+- Grass: GPU-instanced blades generated in a compute pass around the camera (WebGPU only;
+  WebGL2 gets cards).
+
+### 10.5 Characters
+
+- Skinned glTF, one shared humanoid skeleton (Blender rig, Mixamo-compatible bone names
+  so animations retarget).
+- Modular equipment: armour pieces as skinned meshes bound to the same skeleton,
+  swapped at runtime when gear changes (visible equipment is a must).
+- Animation graph: locomotion blend space (idle/walk/run by speed), upper-body layer for
+  actions (attack, cast, use), additive hit reactions, IK foot placement on slopes.
+- Crowd budget: ≤ 60 animated characters on screen. Distant characters animate at reduced
+  rate (every 2nd/4th frame).
+
+### 10.6 Tactical readability
+
+- Selection rings, hover rings (M1); path preview line; AoE spell templates as projected
+  decals; formation ghost on right-drag.
+- **Occlusion:** characters behind walls get a silhouette outline (stencil/depth-test
+  pass). Occluding roofs and walls near the camera-to-party line fade with screen-door
+  dithering.
+- Optional "highlight interactables" key (Tab) outlines usable objects and items.
+
+### 10.7 Quality tiers
+
+`low / medium / high / ultra` presets adjust shadow resolution & cascades, AO, grass
+density, view distance, pixel ratio, and animation LOD. Auto-detected from a 3-second
+benchmark at first launch.
+
+## 11. Gameplay systems
+
+### 11.1 Party & control
+
+- Up to 6 party members per player; one leader (followed when no orders are given).
+- Selection: click, Shift-click, box drag, 1–6 hotkeys, select-all (M1).
+- Per-member **AI script presets** (BG-style): *Passive*, *Defend leader*, *Ranged
+  support*, *Healer (heal < 40 %)*, *Aggressive*. Editable as small TS rule lists later.
+- Party inventory is per character (U7-style) with a shared "party view" UI to drag between.
+
+### 11.2 Combat: real-time with pause
+
+- Built on **rounds** of 6 game seconds, subdivided into an initiative order; actions take
+  a number of *segments*. That gives BG's feel: real-time motion, discrete action cadence.
+- Pause (solo) / tactical slow-mo (co-op) at any time; orders are queued per member.
+- Auto-pause options: enemy sighted, member low HP, spell finished, round end.
+- Deterministic resolution in `rules/` using the sim's seeded RNG; all rolls logged to a
+  combat log the UI displays.
+
+### 11.3 Rules module
+
+A pure, swappable module (`packages/shared/src/rules/`, M5):
+
+- Six attributes, derived stats, skills, levels, classes-as-templates, feats/talents.
+- `check(actor, skill, difficulty)`, `attack(attacker, defender, weapon)`,
+  `applyEffect(target, effect)`; effects are data (duration, stacking, modifiers).
+- **License note:** use an original ruleset or the SRD 5.1 (CC-BY-4.0) with attribution.
+  Do not reuse proprietary rules text or names from specific commercial games.
+
+### 11.4 Dialogue
+
+- **Ink** for branching scripts, one `.ink` file per NPC or conversation cluster.
+- **Keyword layer** (U7-style): every NPC has a topic table `{ keyword → knot }`. Topics the
+  party has *learned* (global `knownKeywords`) appear as clickable words; others can be
+  typed. Ink scripts can `~ learn("bandits")`.
+- Dialogue runs server-side (authoritative quest flags); the client renders text and
+  choices. In co-op, the conversing player chooses, and others can watch and vote.
+- Bark system for ambient one-liners triggered by schedule/activity/context.
+
+### 11.5 Quests, flags & journal
+
+- Global and per-player flag stores (`int | bool | string`), readable from Ink and scripts.
+- Quests as data: stages, conditions, rewards; the journal auto-writes entries from stage
+  text. No mandatory quest markers. Hints come from dialogue and the journal (Ultima spirit),
+  with an accessibility option to show markers.
+
+### 11.6 Interaction verbs
+
+`look`, `use` (double-click), `take`, `drop`, `give`, `talk`, `attack`, `cast`, `lockpick`,
+`push`. Each maps to a command and, server-side, to a handler chosen by the target's
+components and scripts.
+
+### 11.7 Economy, crafting, survival-lite
+
+- Shops with schedules (open hours) and per-merchant stock that restocks over time.
+- Simple crafting from world objects (flour + water at an oven → bread) via recipes on
+  usable objects.
+- Food matters lightly (well-fed buff, not starvation micromanagement); configurable per
+  world.
+
+## 12. Content, data & scripting
+
+### 12.1 Data files
+
+- `/content/**/*.yaml`: items, NPC definitions, schedules, shops, loot tables, quests,
+  spells. Each file validated against a **JSON Schema / Zod** schema at build time and on
+  server start.
+- Stable string IDs (`item.bread`, `npc.edda_miller`). Never numeric IDs in content.
+- Content is compiled into a single versioned bundle (`content-<hash>.json`) that both
+  server and client load; the hash is part of `welcome` (static-world verification).
+
+### 12.2 Localisation
+
+All player-facing text goes through string keys (`npc.edda.greeting`) with
+`/content/locale/<lang>.yaml`. Ink files are per-locale. M1 hard-codes English names.
+
+### 12.3 Scripting
+
+- Content scripts are **TypeScript modules** in `/content/scripts`, compiled with the
+  rest, executed only by the host. Example handler signature:
+  `export function onUse(ctx: ScriptContext, self: Entity, user: Entity): void`.
+- `ScriptContext` exposes a **narrow API** (spawn, move item, set flag, start dialogue,
+  play effect, schedule callback). Scripts never touch the ECS directly, which keeps them
+  replicable and save-safe.
+- **Modding:** later, scripts load from user packs inside a sandboxed worker (QuickJS-WASM)
+  with the same API. The API is designed for that from the start.
+
+## 13. Blender asset pipeline
+
+### 13.1 Conventions
+
+- One `.blend` per asset family (`props_village.blend`, `char_human.blend`) plus
+  **level files** per region (`region_valley.blend`) that *link* assets.
+- Scale 1 unit = 1 m, +Z up in Blender (exporter converts to +Y up), origins at the base.
+- Collections: `LOD0`, `LOD1`, `COL` (simple collision boxes), `NAV_BLOCK`, `ROOF`,
+  `FLOOR_1`…, `INTERIOR_VOLUME`.
+- **Custom properties** on objects drive engine data:
+  - `entity = "npc.edda_miller"`: spawn a dynamic entity from content defs.
+  - `site = "forge"`: register a named site.
+  - `usable = "door"`, `container = "chest_small"`, `light = "torch"`.
+  - `nav = "block" | "walk" | "door"`.
+
+### 13.2 Tooling
+
+- `tools/blender/world_export.py` (Blender 4.2+ add-on, sidebar → *Thornwick*; also
+  usable headless with `blender -b file.blend -P world_export.py`). Collections
+  `Terrain`, `Props`, `NavBlocks`, `Models`:
+  1. Ray-casts the terrain meshes on a 1 m grid → Float32 heightfield (base64).
+  2. Props (custom property `kind`, optional `radius` for nav blocking), nav-block
+     bounding boxes, and set-piece models (each exported as GLB at the origin; the
+     placement goes into the manifest).
+  3. Writes `packages/content/regions/<id>.manifest.json`; a region YAML uses it with
+     `generator: manifest`. **Import** loads a manifest back for editing.
+- `npm run export-region -- valley` bakes a procedural region into a manifest (the
+  starting point for hand-authoring it in Blender). A test proves the round trip: a
+  baked valley rebuilds through the manifest loader to identical heights, props and nav.
+- `npm run pipeline` (`tools/pipeline/optimize.ts`, gltf-transform + meshoptimizer):
+  dedup → instance → flatten → join → weld → simplify → resample → prune → meshopt
+  (reorder, quantize, `EXT_meshopt_compression`), writing `<name>.glb` and a 25 %
+  `<name>.lod1.glb` to `apps/client/public/assets/`. `--check` fails when a model breaks its
+  budget (20 k triangles / 1.5 MB). KTX2 texture encoding is left for when there are textured assets.
+- Dev: `content` compose service rebuilds the bundle on YAML/Ink/locale changes; the
+  server and Vite reload.
+
+### 13.3 Characters & animation
+
+- Shared clip vocabulary (`idle`, `walk`, `attack`, `cast`, `hit`, `die`, `sleep`, `work`,
+  `pray`) played through `THREE.AnimationMixer` with cross-fades and one-shots.
+- The reference setting uses **procedural rigs** (human, skeleton, wolf). Joints are
+  `THREE.Bone`s, and all parts are merged into one rigidly weighted `SkinnedMesh` with vertex
+  colours, so a character is one draw call per pass. A skinned glTF from Blender with the
+  same bone and clip names drops into the same code path.
+- Root motion is *not* used. The sim moves characters, and animation speed matches velocity.
+
+## 14. Tools & editor
+
+1. **Debug overlays** ✅ F3 nav grid, path preview line, AoE preview, formation ghosts.
+2. **Dev console** ✅ (`` ` ``): `give`, `spawn`, `tp`, `time`, `flag`, `quest`, `heal`,
+   `kill`, `god`, `export`, `quality`, `nav`, `fps`. Console commands are privileged `dev`
+   Commands; hosts without dev mode reject them.
+3. **In-engine editor** ✅ (F1, dev mode): palette of creatures/items to place, select /
+   move / delete, nav paint (block/clear), NPC schedule editor, region export. The dev
+   server's `POST /api/dev/region` writes placements, nav overrides and schedules back into
+   `regions/<id>.yaml` / `data/creatures.yaml` (YAML document API, so comments survive).
+   Blender stays the source of truth for static geometry.
+4. **Replay viewer** ✅ Esc menu → *Replay ⤓* downloads the command log; main menu →
+   *Replay…* plays it back in the worker at 0.5–4× speed. Replays reproduce the state hash.
+
+## 15. UI & input
+
+- DOM overlay above the canvas. **Preact + @preact/signals** from M2 binding to a reactive
+  view of `ClientWorld`. Windows are draggable (inventory bags open as separate windows, as
+  in U7), with a parchment/wood theme in CSS.
+- Screens: HUD (party portraits, clock, combat log), inventory/paper doll, container
+  windows, dialogue panel (portrait + text + keywords), journal, map (auto-mapped
+  fog-of-war), spellbook, options.
+- **Input mapping** layer: actions → bindings (keyboard/mouse now, gamepad later with a
+  cursor-free "soft lock" tactical mode). Rebindable.
+- Accessibility: UI scale, dyslexia-friendly font option, colour-blind-safe selection colours,
+  subtitle sizing, "hold" vs "toggle" options, reduce motion.
+
+Implemented: HUD (clock, region, co-op players/votes, renderer stats), party portraits
+with HP/MP, effects and AI preset, formation picker, ability bar with cooldowns and
+targeting, a filterable log, toasts, hover tooltips, context menus, paper-doll inventory with
+drag-and-drop (equip, bags, other members, ground), container/corpse windows, shop,
+crafting, dialogue (keywords, typed topics, Ink choices), journal (active/completed/
+known topics), auto-mapped fog-of-war map with quest hints, spellbook, options
+(quality, volumes, language, accessibility, "hold" vs "toggle" tactical key), rebindable
+keys. Panel headers drag their windows. The current bindings are listed in README.md.
+
+## 16. Audio
+
+- Web Audio graph: master → {music, ambience, sfx, voice} buses with per-bus volume.
+- Spatial `PannerNode` (HRTF) for SFX at world positions; distance culling.
+- **Ambience by region × time-of-day × weather** (birds by day, crickets at night, rain).
+- Music: layered stems crossfaded by state (explore / town / tension / combat).
+- Assets: Opus in WebM/Ogg, with AAC fallback for Safari if needed.
+
+## 17. Persistence & save games
+
+- **Diff-based saves:** a save = `{ worldSeed, contentHash, minutes, flags, dynamic
+  entities that differ from their authored state, static overrides, player parties }`.
+  Unchanged authored entities are not stored, so saves stay small (tens of KB) even in
+  huge worlds.
+- Format: JSON → gzip (CompressionStream) → IndexedDB/OPFS (single-player) or SQLite rows
+  per world (server; Postgres when hosted).
+- `saveVersion` + **migration functions** per version bump. Content ID renames are
+  handled via an alias table.
+- Single-player save/load is just "serialise the worker's sim". In co-op the host world
+  persists continuously (autosave every 5 game minutes and on last player leaving), and
+  each player's party can also be exported as a portable character file.
+
+## 18. Docker, build & deployment
+
+**Everything runs in containers. No local Node install required.**
+
+| Target | Purpose |
+|---|---|
+| `dev` | Toolchain image (Node 22 alpine, deps installed). Source bind-mounted; runs Vite and `tsx watch` with hot reload. Runs as the `node` user so files stay owned by the host user |
+| `build` | Copies source, runs **typecheck → tests → build**. A failing test fails the image |
+| `prod` | ~170 MB: bundled server (`esbuild`) + static client. One port serves the client, `/ws` and `/healthz`; Docker `HEALTHCHECK` included |
+
+- `docker compose up` → client `:5173`, server `:8787` (host ports configurable via
+  `CLIENT_PORT`/`SERVER_PORT`). Vite proxies `/ws` to the server container.
+- `docker compose --profile prod up --build game` → production build on `:8787`.
+- `make test | typecheck | build | sh | install | prod` wrap the above.
+- `node_modules` lives in a named volume (musl binaries never leak into the host tree).
+  After changing dependencies: `make install`.
+- **CI** ✅ (`.github/workflows/ci.yml`): builds the `prod` target (which runs content
+  build → typecheck → unit tests → client/server builds), smoke-tests the image
+  (`/healthz`, `/api/worlds`, static client), runs the Playwright suite against the dev
+  stack, and syntax-checks the Blender add-on. Pushing to GHCR is left to the deployment.
+- Services: `content` (bundle watcher), `server` (dev mode, writes worlds to `.data/`),
+  `client` (Vite), `game` (prod profile, `/data` volume), `e2e` (Playwright profile).
+- **Hosting:** any container host (Fly.io, a VPS with Caddy for TLS). WebSockets need
+  sticky routing only when one world spans multiple processes (not planned).
+- Blender export also runs in a container (`linuxserver/blender` or a custom image) so
+  asset builds are reproducible (M6).
+
+## 19. Testing strategy
+
+| Layer | Tooling | Examples |
+|---|---|---|
+| Unit | Vitest | noise determinism, A* correctness, ECS queries |
+| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night |
+| Host/protocol | Vitest with stub links | welcome → full → delta; disconnect cleanup; version mismatch |
+| Content | Vitest | bundle rebuild hash, every placement/schedule place reachable, buildings enterable, dialogue has required topics, locked gate seals the warden room |
+| Gameplay | Vitest, headless host | quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
+| Golden | Vitest | static-world hash per seed (catches accidental worldgen changes) |
+| Replay | Vitest | recorded command logs must yield identical end-state hashes |
+| Pipeline | Vitest | meshopt optimizer output; procedural → manifest round trip |
+| Server | Vitest | token auth, SQLite world persistence, party restore by token |
+| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; two-client co-op with pause voting |
+| Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
+
+## 20. Performance budgets
+
+Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome, 1080p.
+
+| Budget | Target |
+|---|---|
+| Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) |
+| Draw calls | < 500 |
+| Triangles | < 1.5 M visible |
+| Main-thread JS per frame | < 4 ms |
+| Sim tick (worker or server) | < 5 ms at 200 active actors |
+| Initial download | < 15 MB to first playable frame; rest streamed |
+| Time to first frame | < 5 s on broadband |
+| Memory | < 1.5 GB GPU, < 500 MB JS heap |
+| Network | < 10 KB/s per client steady state |
+
+## 21. Roadmap
+
+| # | Milestone | Content | Status |
+|---|---|---|---|
+| **M1** | **Foundation** | Monorepo, Docker dev/build/prod, shared sim (ECS, terrain, nav grid, A*), GameHost in worker *and* server, protocol v1, snapshot interpolation, WebGPU renderer with fallback, chunked terrain, instanced props, village, day/night & lanterns, tactical camera, selection & formation moves, NPC daily schedules, HUD, nav debug overlay, tests | ✅ |
+| **M2** | **Characters & UI** | Animated procedural rigs (AnimationMixer clips, skinned single-draw bodies), Preact UI shell, dev console, golden + e2e tests in CI, per-player party colours | ✅ |
+| **M3** | **Living objects** | Item/container/equipment model, use/take/drop/use-with, doors in nav, hollow buildings with roof dither fade, region portals, binary protocol + interest management, save/load (IndexedDB + SQLite) | ✅ |
+| **M4** | **Conversation** | Ink integration, keyword topics, flags, quests & journal, barks, shops | ✅ |
+| **M5** | **Combat** | Hearth & Steel rules, RTwP, abilities/spells with AoE decals, party AI presets, auto-pause, co-op pause voting, token identities, world lobby | ✅ |
+| **M6** | **Pipeline & editor** | Blender region add-on (heightfield, props, nav blocks, models; import + export), gltf-transform/meshopt pipeline with LODs, in-engine editor with write-back to YAML | ✅ (KTX2 deferred) |
+| **M7** | **Presentation** | CSM (ultra), pooled point lights, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, procedural audio and music, quality tiers with auto-benchmark | ✅ (weather deferred) |
+| **M8** | **Vertical slice** | Thornwick Vale (village, forest, bandit camp, wolf den, hermit) + barrow crypt; 10 quests, 7 NPCs with schedules, EN + partial DE | ✅ |
+
+## 22. Risks & open questions
+
+| Risk | Mitigation |
+|---|---|
+| WebGPU driver variance / bugs | WebGL2 fallback path tested in CI (`?webgl`); avoid compute-only features for gameplay-critical visuals |
+| Scope explosion ("general engine") | Every feature must ship in the reference setting first; the engine is extracted from real use |
+| Content production cost (art) | Strong conventions, modular kits, instancing; art direction tolerant of stylisation |
+| Co-op pacing (pause, dialogue, rest) | Decided early (§7.6); prototype with two players in M5 |
+| JSON replication cost | Binary protocol + interest management in M3, before content scales |
+| Static world drift between client/server | Determinism rules (§6.3) + static-world hash in `welcome` (M2) |
+| Large worlds & memory | Regions joined by portals, 64 m render chunks with LOD; HPA* if regions outgrow 256 m |
+
+**Open questions**
+
+1. Target group size for co-op: is 4 parties × 4 members (16 PCs) the real upper bound?
+2. ~~Ruleset~~ Decided: original *Hearth & Steel* rules (§11.3), so there are no licensing ties.
+3. Hosting model: self-hosted dedicated servers by players (ship the Docker image), or a
+   central service?
+4. Should single-player be able to "open to co-op" (worker world migrated to a server)? The
+   architecture allows it via save/load. Is it worth a UX flow?
+
+## 23. Decision log
+
+| Date | Decision | Why |
+|---|---|---|
+| 2026-12-31 | three.js WebGPURenderer + TSL | Modern API with built-in WebGL2 fallback; large ecosystem |
+| 2026-12-31 | Authoritative host; worker for single-player | One code path for solo and co-op; offline play; sim off the main thread |
+| 2026-12-31 | Server-replicated state, not lockstep | Robust to engine float differences and late joiners; simpler for persistence |
+| 2026-12-31 | Static world rebuilt from seed/content | Near-zero join bandwidth; requires determinism rules for generation |
+| 2026-12-31 | Grid A* in the sim instead of Recast | Deterministic, patchable for doors/items, shareable with client |
+| 2026-12-31 | 20 Hz tick, 1 game minute per real second | RPG pacing; low bandwidth/CPU; a day is 24 real minutes |
+| 2026-12-31 | DOM UI overlay | Text- and window-heavy RPG UI is cheaper and more accessible in HTML/CSS |
+| 2026-12-31 | Docker-first workflow (dev/build/prod targets) | Reproducible toolchain; prod build gated on typecheck + tests |
+| 2026-12-31 | Server host port defaults to 8787 | 8080 is commonly occupied on dev machines |
+| 2026-12-31 | Regions + portals instead of multi-level nav grids | Dungeons are separate regions with their own grid and lighting mode; portals are ordinary usables |
+| 2026-12-31 | Path expansion budget instead of HPA* | Regions ≤ 256 m keep A* cheap (0.3 ms/tick for 4 parties); HPA* stays an option |
+| 2026-12-31 | Procedural rigid rigs merged into one SkinnedMesh | No character art needed for the slice; one draw call per character; same clip names as future glTF characters |
+| 2026-12-31 | AI think cadence derived from the clock (`entity % 10` phase) | No per-entity timer to save, so untouched authored creatures round-trip saves without drift |
+| 2026-12-31 | Authored entities saved as diffs | Saves stay small; content updates flow into old saves for untouched objects |
+| 2026-12-31 | Ink choices at knot level, keywords as `[[kw]]` markup | Ink's compiler requires diverts for choices inside conditionals; markup keeps keyword teaching in the writer's hands |
+| 2026-12-31 | Opaque HMAC tokens instead of accounts | Co-op identity (rejoin your party) without a user database; accounts can be layered on later |
+| 2026-12-31 | e2e via host networking on `localhost` | Keeps the page a secure context (WebGPU, `crypto.randomUUID`, CompressionStream) |

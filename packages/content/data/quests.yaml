@@ -1,0 +1,52 @@
+# Ten quests for the Thornwick vertical slice. Text: locale quest.<id> and quest.<id>.<stage>
+- id: q_mill
+  stages:
+    - { id: 10, objective: { type: have, item: wheat, qty: 4 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 60 } }
+- id: q_feast
+  stages:
+    - { id: 10, objective: { type: have, item: bread, qty: 3 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 80, gold: 30 } }
+- id: q_hammer
+  stages:
+    - { id: 10, objective: { type: have, item: smith_hammer }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 70 } }
+- id: q_wolves
+  stages:
+    - { id: 10, objective: { type: kill, creature: wolf, count: 3 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 90, gold: 25 } }
+- id: q_moonpetal
+  stages:
+    - { id: 10, objective: { type: have, item: moonpetal, qty: 3 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 80 } }
+- id: q_bell
+  stages:
+    - { id: 10, objective: { type: flag, flag: bell_fixed }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 50 } }
+- id: q_well
+  stages:
+    - { id: 10, objective: { type: have, item: old_key }, next: 100 }
+    - { id: 100, complete: true, reward: { xp: 40 } }
+- id: q_ledger
+  stages:
+    - { id: 10, objective: { type: have, item: ledger }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 100, gold: 40 } }
+- id: q_iron
+  stages:
+    - { id: 10, objective: { type: have, item: iron_ore, qty: 3 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 60 } }
+- id: q_barrow
+  stages:
+    - { id: 10 }
+    - { id: 20, objective: { type: flag, flag: barrow_entered }, next: 30 }
+    - { id: 30, objective: { type: kill, creature: hollow_warden, count: 1 }, next: 40 }
+    - { id: 40 }
+    - { id: 100, complete: true, reward: { xp: 300, gold: 100 } }

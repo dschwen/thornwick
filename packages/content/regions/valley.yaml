@@ -1,0 +1,106 @@
+# Thornwick Vale — the starting region. Terrain is procedural (generator: valley);
+# buildings, sites and placements are authored here (or exported by the editor).
+id: valley
+kind: overworld
+generator: valley
+size: 256
+seed: 0
+water: 0
+ambience: outdoor
+music: explore
+spawn: { x: 131, z: 134 }
+buildings:
+  - { id: house_miller, x: 128, z: 110, hx: 4, hz: 3, door: s }
+  - { id: smithy, x: 147, z: 122, hx: 3, hz: 4, door: w, roof: 0x5a4a3a, wall: 0xb8a890 }
+  - { id: house_weaver, x: 143, z: 143, hx: 3.5, hz: 3.5, door: n, wall: 0xe8dcc0 }
+  - { id: house_farmer, x: 113, z: 145, hx: 4, hz: 3, door: n, wall: 0xd9c9a6 }
+  - { id: chapel, x: 108, z: 124, hx: 3, hz: 4.5, door: e, height: 3.6, roof: 0x5a5f6a, wall: 0xe8e4dc }
+  - { id: tavern, x: 128, z: 152, hx: 6, hz: 4, door: n, height: 3.6, wall: 0xcfbf9f }
+sites:
+  - { id: well, x: 130.5, z: 130.5 }
+  - { id: mill_yard, x: 124, z: 116.5 }
+  - { id: forge_spot, x: 146.5, z: 121.5 }
+  - { id: loom_spot, x: 141.5, z: 142.5 }
+  - { id: field, x: 100, z: 128 }
+  - { id: altar_spot, x: 107.5, z: 122.5 }
+  - { id: chapel_yard, x: 113.5, z: 121.5 }
+  - { id: altar, x: 113, z: 124 }
+  - { id: tavern_yard, x: 131, z: 145 }
+  - { id: tavern_bar, x: 128.5, z: 152.5 }
+  - { id: hermit_camp, x: 200, z: 106 }
+  - { id: wolf_den, x: 185, z: 78 }
+  - { id: bandit_camp, x: 72, z: 76 }
+lights:
+  - { x: 130.5, z: 146.5 }
+  - { x: 130.5, z: 125.5 }
+  - { x: 112.5, z: 127.5 }
+  - { x: 201.5, z: 107.5, y: 0.6, color: 0xff8a3a }
+  - { x: 73.5, z: 77.5, y: 0.6, color: 0xff8a3a }
+  - { x: 124, z: 153.5, y: 1.0, color: 0xff7a2a, always: true }
+placements:
+  # village fixtures
+  - { id: well, type: usable, usable: well, def: well, x: 128, z: 128, radius: 1.4, script: well_use }
+  - { id: millstone, type: usable, usable: station, station: millstone, def: millstone, x: 121.5, z: 116.5, radius: 0.9 }
+  - { id: chapel_bell, type: usable, usable: lever, def: bell, x: 114.5, z: 119.5, script: bell_use, blocks: true }
+  - { id: tavern_sign, type: usable, usable: sign, def: sign, x: 125.5, z: 146.5, text: sign.tavern, blocks: true }
+  - { id: village_sign, type: usable, usable: sign, def: sign, x: 136.5, z: 136.5, text: sign.village, blocks: true }
+  # interiors
+  - { id: miller_bed, type: usable, usable: bed, def: bed, x: 125.5, z: 108.5 }
+  - { id: miller_chest, type: usable, usable: chest, def: chest, x: 130.5, z: 108.5, contents: [{ item: flour, qty: 2 }, { item: apple, qty: 3 }] }
+  - { id: smithy_forge, type: usable, usable: station, station: forge, def: forge, x: 147.5, z: 119.5 }
+  - { id: smithy_bed, type: usable, usable: bed, def: bed, x: 148.5, z: 124.5 }
+  - { id: smithy_chest, type: usable, usable: chest, def: chest, x: 145.5, z: 119.5, locked: true, lockDC: 16, contents: [{ item: coal, qty: 3 }, { item: iron_ingot, qty: 1 }, { item: gold, qty: 12 }] }
+  - { id: weaver_bed, type: usable, usable: bed, def: bed, x: 145.5, z: 144.5 }
+  - { id: weaver_loom, type: usable, usable: misc, def: loom, x: 140.5, z: 144.5, blocks: true }
+  - { id: weaver_chest, type: usable, usable: chest, def: chest, x: 140.5, z: 140.5, contents: [{ item: pouch }, { item: apple, qty: 2 }] }
+  - { id: farmer_bed, type: usable, usable: bed, def: bed, x: 110.5, z: 146.5 }
+  - { id: farmer_chest, type: usable, usable: chest, def: chest, x: 115.5, z: 146.5, contents: [{ item: wheat, qty: 1 }, { item: bread, qty: 1 }] }
+  - { id: agathe_bed, type: usable, usable: bed, def: bed, x: 106.5, z: 120.5 }
+  - { id: chapel_altar, type: usable, usable: station, station: altar, def: altar, x: 106.5, z: 124.5 }
+  - { id: chronicle, type: item, def: village_chronicle, x: 108.5, z: 126.5 }
+  - { id: tavern_oven, type: usable, usable: station, station: oven, def: oven, x: 123.5, z: 154.5 }
+  - { id: rook_bed, type: usable, usable: bed, def: bed, x: 132.5, z: 154.5 }
+  - { id: guest_bed, type: usable, usable: bed, def: bed, x: 127.5, z: 154.5 }
+  - { id: tavern_table1, type: usable, usable: misc, def: table, x: 125.5, z: 151.5, blocks: true }
+  - { id: tavern_table2, type: usable, usable: misc, def: table, x: 131.5, z: 151.5, blocks: true }
+  - { id: tavern_barrel, type: usable, usable: barrel, def: barrel, x: 123.5, z: 149.5, pushable: true, contents: [{ item: apple, qty: 4 }, { item: ale, qty: 2 }] }
+  - { id: yard_crate, type: usable, usable: barrel, def: crate, x: 134.5, z: 146.5, pushable: true }
+  # field
+  - { id: wheat1, type: item, def: wheat, x: 97.5, z: 125.5 }
+  - { id: wheat2, type: item, def: wheat, x: 99.5, z: 131.5 }
+  - { id: wheat3, type: item, def: wheat, x: 102.5, z: 127.5 }
+  - { id: wheat4, type: item, def: wheat, x: 96.5, z: 129.5 }
+  - { id: wheat5, type: item, def: wheat, x: 101.5, z: 124.5 }
+  - { id: wheat6, type: item, def: wheat, x: 98.5, z: 133.5 }
+  # villagers
+  - { id: npc_edda, type: creature, def: edda, x: 124, z: 116 }
+  - { id: npc_brannoc, type: creature, def: brannoc, x: 146.5, z: 121.5 }
+  - { id: npc_ysolde, type: creature, def: ysolde, x: 141.5, z: 142.5 }
+  - { id: npc_tam, type: creature, def: tam, x: 100, z: 128 }
+  - { id: npc_agathe, type: creature, def: agathe, x: 107.5, z: 122.5 }
+  - { id: npc_rook, type: creature, def: rook, x: 128.5, z: 152.5 }
+  - { id: npc_wennick, type: creature, def: wennick, x: 200, z: 106 }
+  # hermit camp
+  - { id: hermit_fire, type: usable, usable: campfire, def: campfire, x: 201.5, z: 107.5 }
+  - { id: hermit_journal, type: item, def: hermit_journal, x: 198.5, z: 108.5 }
+  # wolf den
+  - { id: wolf1, type: creature, def: wolf, x: 185, z: 78 }
+  - { id: wolf2, type: creature, def: wolf, x: 188, z: 76 }
+  - { id: wolf3, type: creature, def: wolf, x: 183, z: 81 }
+  - { id: wolf4, type: creature, def: wolf, x: 190, z: 81 }
+  - { id: lost_hammer, type: item, def: smith_hammer, x: 186.5, z: 74.5 }
+  # bandit camp
+  - { id: bandit1, type: creature, def: bandit, x: 72, z: 74 }
+  - { id: bandit2, type: creature, def: bandit, x: 75, z: 78 }
+  - { id: bandit3, type: creature, def: bandit_archer, x: 69, z: 79 }
+  - { id: bandit_fire, type: usable, usable: campfire, def: campfire, x: 73.5, z: 77.5 }
+  - { id: bandit_chest, type: usable, usable: chest, def: chest, x: 70.5, z: 73.5, locked: true, lockDC: 14, contents: [{ item: ledger }, { item: gold, qty: 30 }, { item: healing_potion, qty: 1 }] }
+  # wilderness resources
+  - { id: ore1, type: item, def: iron_ore, x: 168.5, z: 96.5 }
+  - { id: ore2, type: item, def: iron_ore, x: 80.5, z: 100.5 }
+  - { id: moonpetal1, type: item, def: moonpetal, x: 141.5, z: 161.5, hours: [21, 4] }
+  - { id: moonpetal2, type: item, def: moonpetal, x: 144.5, z: 159.5, hours: [21, 4] }
+  - { id: moonpetal3, type: item, def: moonpetal, x: 137.5, z: 162.5, hours: [21, 4] }
+  - { id: moonpetal4, type: item, def: moonpetal, x: 146.5, z: 157.5, hours: [21, 4] }
+  # the barrow
+  - { id: barrow_entrance, type: usable, usable: portal, def: barrow_door, x: 150.5, z: 38.5, locked: true, keyId: barrow_gate, script: barrow_door, portal: { region: crypt, x: 5, z: 37 }, blocks: true }

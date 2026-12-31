@@ -1,0 +1,359 @@
+import { COMPONENT_NAMES, type Components } from '../components';
+import type { ContentDB } from '../content/db';
+import { World, type Entity } from '../ecs';
+import { Rng, type Vec2 } from '../math';
+import type { GameEvent, LocText, PlayerMsg } from '../net/protocol';
+import { buildRegion, type StaticWorld } from '../world/worldgen';
+import { combatSystem, effectsSystem, isHostile } from './combat';
+import type { Formation } from './commands';
+import type { DialogueSession } from './dialogue';
+import { intentSystem } from './interact';
+import { movementSystem, processPathQueue, separationSystem } from './movement';
+import { questSystem } from './quests';
+import { scheduleSystem } from './schedule';
+import type { ScriptRegistry } from './script';
+import { spawnRegionContent } from './spawn';
+import { SpatialHash } from './spatial';
+import { buildEntityState } from './state';
+
+export const TICK_RATE = 20;
+export const DT = 1 / TICK_RATE;
+/** Game minutes per real second: 1 → a full day takes 24 real minutes. */
+export const GAME_MINUTES_PER_SECOND = 1;
+export const START_MINUTES = 8 * 60;
+/** A* searches allowed per tick (count-based so replays stay deterministic). */
+export const PATH_BUDGET = 16;
+
+export type FlagValue = number | string | boolean;
+
+export interface PlayerState {
+  id: string;
+  name: string;
+  locale: string;
+  keywords: Set<string>;
+  /** Containers this player currently has open (their contents replicate to them). */
+  open: Set<Entity>;
+  autoPause: boolean;
+  tactical: boolean;
+  pauseVote: boolean;
+  dialogue: DialogueSession | null;
+  formation: Formation;
+  god: boolean;
+  inCombat: boolean;
+  journalDirty: boolean;
+}
+
+export interface QuestState {
+  stage: number;
+  complete: boolean;
+  log: number[];
+  /** Kill counter snapshot when the current stage began (for kill objectives). */
+  base: number;
+}
+
+export interface SimOptions {
+  seed: number;
+  db: ContentDB;
+  scripts: ScriptRegistry;
+  dev?: boolean;
+}
+
+/**
+ * The authoritative game simulation. Pure logic: no timers, no I/O, no rendering.
+ * It runs identically inside the browser worker (single-player) and the Node server.
+ * Systems live in sibling modules and operate on this object.
+ */
+export class Simulation {
+  readonly world = new World<Components>();
+  readonly db: ContentDB;
+  readonly scripts: ScriptRegistry;
+  readonly seed: number;
+  readonly dev: boolean;
+  readonly regions = new Map<string, StaticWorld>();
+  rng: Rng;
+  /** Simulation seconds (scaled by speed, frozen while paused). */
+  time = 0;
+  /** `time` before the current step (systems detect interval crossings with it). */
+  prevTime = 0;
+  tick = 0;
+  minutes = START_MINUTES;
+  paused = false;
+  speed = 1;
+
+  flags: Record<string, FlagValue> = {};
+  quests = new Map<string, QuestState>();
+  kills: Record<string, number> = {};
+  shopStock: Record<string, Record<string, number>> = {};
+  readonly players = new Map<string, PlayerState>();
+  timers: { at: number; script: string; args: Record<string, unknown> }[] = [];
+  /** Parties of players who left a co-op world, keyed by player id. */
+  storedParties: Record<string, import('./save').SavedEntity[]> = {};
+
+  events: GameEvent[] = [];
+  outbox: { to: string; msg: PlayerMsg }[] = [];
+  dirty = new Set<Entity>();
+  /** Entities changed since spawn (saves include them). */
+  touched = new Set<Entity>();
+  removed: Entity[] = [];
+  removedAuthored = new Set<string>();
+  readonly authoredIndex = new Map<string, Entity>();
+  /** `${region}:${cx}:${cz}` → door entity */
+  readonly doorCells = new Map<string, Entity>();
+  pathQueue: Entity[] = [];
+  readonly hashes = new Map<string, SpatialHash>();
+
+  constructor(opts: SimOptions) {
+    this.db = opts.db;
+    this.scripts = opts.scripts;
+    this.seed = opts.seed;
+    this.dev = !!opts.dev;
+    this.rng = new Rng(opts.seed ^ 0xa11ce);
+    for (const def of this.db.regions.values()) this.regions.set(def.id, buildRegion(def, opts.seed, this.db.bundle.manifests));
+    for (const id of this.regions.keys()) spawnRegionContent(this, id);
+    this.touched.clear();
+  }
+
+  get hour(): number {
+    return Math.floor(this.minutes / 60) % 24;
+  }
+
+  region(id: string): StaticWorld {
+    const r = this.regions.get(id);
+    if (!r) throw new Error(`Unknown region '${id}'`);
+    return r;
+  }
+
+  get startRegion(): string {
+    return this.db.bundle.startRegion;
+  }
+
+  // ---------------------------------------------------------------- bookkeeping
+
+  markDirty(e: Entity): void {
+    this.dirty.add(e);
+    this.touched.add(e);
+  }
+
+  destroy(e: Entity): void {
+    if (!this.world.alive(e)) return;
+    // Contained/equipped items go with their holder.
+    for (const child of this.childrenOf(e)) this.destroy(child);
+    const authored = this.world.get(e, 'authored');
+    if (authored) {
+      this.removedAuthored.add(authored.id);
+      this.authoredIndex.delete(authored.id);
+    }
+    this.world.destroy(e);
+    this.dirty.delete(e);
+    this.touched.delete(e);
+    this.removed.push(e);
+    for (const p of this.players.values()) p.open.delete(e);
+  }
+
+  /** Remove a player's party and everything it carries. */
+  despawnPlayer(playerId: string): void {
+    for (const e of this.partyOf(playerId)) this.destroy(e);
+  }
+
+  childrenOf(e: Entity): Entity[] {
+    const out: Entity[] = [];
+    for (const [c, v] of this.world.store('contained')) if (v.parent === e) out.push(c);
+    for (const [c, v] of this.world.store('equipped')) if (v.owner === e) out.push(c);
+    return out;
+  }
+
+  emit(ev: GameEvent): void {
+    this.events.push(ev);
+  }
+
+  send(to: string, msg: PlayerMsg): void {
+    this.outbox.push({ to, msg });
+  }
+
+  /** Localised log line for one player (or everyone when `to` is null). */
+  message(to: string | null, key: string, p?: LocText['p']): void {
+    this.emit({ k: 'msg', to, text: { key, p } });
+  }
+
+  player(id: string): PlayerState | undefined {
+    return this.players.get(id);
+  }
+
+  ensurePlayer(id: string, name: string, locale = 'en'): PlayerState {
+    let p = this.players.get(id);
+    if (!p) {
+      p = {
+        id,
+        name,
+        locale,
+        keywords: new Set(['name', 'job', 'bye']),
+        open: new Set(),
+        autoPause: true,
+        tactical: false,
+        pauseVote: false,
+        dialogue: null,
+        formation: 'v',
+        god: false,
+        inCombat: false,
+        journalDirty: true,
+      };
+      this.players.set(id, p);
+    } else {
+      p.name = name;
+      p.locale = locale;
+      p.journalDirty = true;
+    }
+    return p;
+  }
+
+  /** Living and downed PCs of a player, in creation order. */
+  partyOf(playerId: string): Entity[] {
+    const out: Entity[] = [];
+    for (const [e, o] of this.world.store('owner')) if (o.playerId === playerId && this.world.has(e, 'actor')) out.push(e);
+    return out.sort((a, b) => a - b);
+  }
+
+  ownedBy(e: Entity, playerId: string): boolean {
+    return this.world.get(e, 'owner')?.playerId === playerId;
+  }
+
+  leaderOf(playerId: string): Entity | null {
+    for (const e of this.partyOf(playerId)) if (!this.world.get(e, 'actor')!.dead) return e;
+    return null;
+  }
+
+  /** Regions with at least one player character in them run at full fidelity. */
+  activeRegions(): Set<string> {
+    const s = new Set<string>();
+    for (const e of this.world.query('owner', 'transform')) s.add(this.world.get(e, 'transform')!.region);
+    return s;
+  }
+
+  hostile(a: Entity, b: Entity): boolean {
+    return isHostile(this, a, b);
+  }
+
+  setFlag(name: string, value: FlagValue): void {
+    this.flags[name] = value;
+    for (const p of this.players.values()) p.journalDirty = true;
+  }
+
+  learn(playerId: string, keyword: string): void {
+    const p = this.players.get(playerId);
+    if (!p || p.keywords.has(keyword)) return;
+    p.keywords.add(keyword);
+    p.journalDirty = true;
+    this.message(playerId, 'msg.learned', { keyword });
+  }
+
+  posOf(e: Entity): Vec2 & { region: string } | null {
+    const t = this.world.get(e, 'transform');
+    return t ? { x: t.x, z: t.z, region: t.region } : null;
+  }
+
+  // ---------------------------------------------------------------- tick
+
+  step(dt: number): void {
+    if (this.paused) return;
+    const sdt = dt * this.speed;
+    this.tick++;
+    this.prevTime = this.time;
+    this.time += sdt;
+    this.minutes += GAME_MINUTES_PER_SECOND * sdt;
+    const active = this.activeRegions();
+    this.rebuildHashes(active);
+    if (this.tick % 10 === 0) scheduleSystem(this, active);
+    combatSystem(this, active);
+    intentSystem(this, active);
+    processPathQueue(this, PATH_BUDGET);
+    movementSystem(this, sdt, active);
+    separationSystem(this, active);
+    effectsSystem(this, active);
+    if (this.tick % 20 === 0) questSystem(this);
+    this.runTimers();
+  }
+
+  private rebuildHashes(active: Set<string>): void {
+    for (const r of active) {
+      let h = this.hashes.get(r);
+      if (!h) {
+        h = new SpatialHash(4);
+        this.hashes.set(r, h);
+      }
+      h.clear();
+    }
+    for (const e of this.world.query('actor', 'transform')) {
+      const t = this.world.get(e, 'transform')!;
+      if (active.has(t.region) && !this.world.has(e, 'hidden')) this.hashes.get(t.region)!.insert(e, t.x, t.z);
+    }
+  }
+
+  private runTimers(): void {
+    if (!this.timers.length) return;
+    const due = this.timers.filter((t) => t.at <= this.time);
+    if (!due.length) return;
+    this.timers = this.timers.filter((t) => t.at > this.time);
+    for (const t of due) this.runScript(t.script, t.args);
+  }
+
+  runScript(id: string, args: Record<string, unknown>): boolean {
+    const fn = this.scripts.handlers[id];
+    if (!fn) {
+      console.warn(`[sim] missing script '${id}'`);
+      return false;
+    }
+    return fn(this.scripts.context(this), args) !== false;
+  }
+
+  // ---------------------------------------------------------------- replication
+
+  /** Replicated view of an entity for a given viewer (owner gets private detail). */
+  entityState(e: Entity, viewer: string | null) {
+    return buildEntityState(this, e, viewer);
+  }
+
+  consumeDirty(): Set<Entity> {
+    const d = this.dirty;
+    this.dirty = new Set();
+    return d;
+  }
+
+  takeRemoved(): Entity[] {
+    const r = this.removed;
+    this.removed = [];
+    return r;
+  }
+
+  takeEvents(): GameEvent[] {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  takeOutbox(): { to: string; msg: PlayerMsg }[] {
+    const o = this.outbox;
+    this.outbox = [];
+    return o;
+  }
+
+  /** Stable hash of the whole dynamic state (replay verification). */
+  stateHash(): string {
+    const parts: string[] = [String(this.tick), this.minutes.toFixed(4), JSON.stringify(this.flags)];
+    const ids = [...this.world.entities].sort((a, b) => a - b);
+    for (const e of ids) {
+      const comps: Record<string, unknown> = {};
+      for (const name of COMPONENT_NAMES) {
+        const v = this.world.get(e, name);
+        if (v !== undefined) comps[name] = v;
+      }
+      parts.push(`${e}:${JSON.stringify(comps)}`);
+    }
+    let h = 0x811c9dc5;
+    const s = parts.join('|');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(16);
+  }
+}

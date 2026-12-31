@@ -1,0 +1,4 @@
+- { id: wolf, rolls: 1, entries: [{ item: wolf_pelt, weight: 3 }, { item: nothing, weight: 2 }] }
+- { id: bandit, rolls: 2, gold: 2d6, entries: [{ item: healing_potion, weight: 1 }, { item: dagger, weight: 1 }, { item: bread, qty: 1d2, weight: 2 }, { item: lockpick, weight: 1 }, { item: nothing, weight: 3 }] }
+- { id: skeleton, rolls: 1, gold: 1d4, entries: [{ item: rusty_sword, weight: 1 }, { item: iron_ore, weight: 1 }, { item: nothing, weight: 3 }] }
+- { id: warden, rolls: 2, gold: 6d10, entries: [{ item: warden_crown, weight: 1 }, { item: mana_potion, weight: 1 }, { item: healing_potion, weight: 1 }] }

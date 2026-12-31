@@ -1,0 +1,29 @@
+# The starting party. Players may rename them in the main menu.
+- id: aldric
+  name: Aldric
+  cls: warrior
+  color: 0x3d7bd9
+  attrs: { might: 16, finesse: 12, vigor: 15, intellect: 9, spirit: 10, presence: 11 }
+  skills: { melee: 2, survival: 1 }
+  gear: [{ item: long_sword, equip: true }, { item: wooden_shield, equip: true }, { item: leather_armor, equip: true }, { item: bread, qty: 2 }, { item: gold, qty: 25 }]
+- id: brenna
+  name: Brenna
+  cls: ranger
+  color: 0xd9a03d
+  attrs: { might: 11, finesse: 16, vigor: 12, intellect: 11, spirit: 12, presence: 10 }
+  skills: { ranged: 2, lockpicking: 2, survival: 1 }
+  gear: [{ item: short_bow, equip: true }, { item: leather_armor, equip: true }, { item: boots, equip: true }, { item: dagger }, { item: lockpick, qty: 2 }]
+- id: corin
+  name: Corin
+  cls: priest
+  color: 0x4fb06a
+  attrs: { might: 12, finesse: 10, vigor: 13, intellect: 11, spirit: 16, presence: 13 }
+  skills: { faith: 2, melee: 1, persuasion: 1 }
+  gear: [{ item: mace, equip: true }, { item: robe, equip: true }, { item: healing_potion, qty: 2 }]
+- id: selka
+  name: Selka
+  cls: mage
+  color: 0xc24fd0
+  attrs: { might: 8, finesse: 13, vigor: 10, intellect: 17, spirit: 12, presence: 12 }
+  skills: { arcana: 2, lore: 2 }
+  gear: [{ item: staff, equip: true }, { item: robe, equip: true }, { item: mana_potion }, { item: empty_flask }, { item: backpack }]

@@ -1,0 +1,5 @@
+- { id: player, hostile: [wild, bandit, undead] }
+- { id: villager, hostile: [] }
+- { id: wild, hostile: [player] }
+- { id: bandit, hostile: [player] }
+- { id: undead, hostile: [player, villager] }

@@ -1,0 +1,255 @@
+import type { ItemDef, Slot } from '../content/schema';
+import type { Entity } from '../ecs';
+import type { Simulation } from './simulation';
+
+/**
+ * Items are entities (DESIGN.md §8.4). An item is exactly one of: lying in the
+ * world (transform), inside a container (contained), or worn (equipped).
+ */
+
+export type ItemLocation = { container: Entity } | { region: string; x: number; z: number } | { equip: { owner: Entity; slot: Slot } };
+
+export const REACH = 2.2;
+
+export function defOf(sim: Simulation, item: Entity): ItemDef | null {
+  const it = sim.world.get(item, 'item');
+  return it ? sim.db.items.get(it.def) ?? null : null;
+}
+
+/** Top-most holder: the world object or actor that ultimately carries `e`. */
+export function rootOf(sim: Simulation, e: Entity): Entity {
+  let cur = e;
+  for (let guard = 0; guard < 32; guard++) {
+    const c = sim.world.get(cur, 'contained');
+    if (c) {
+      cur = c.parent;
+      continue;
+    }
+    const q = sim.world.get(cur, 'equipped');
+    if (q) {
+      cur = q.owner;
+      continue;
+    }
+    break;
+  }
+  return cur;
+}
+
+/** True if `ancestor` is `e` or holds it at any depth (prevents putting a bag inside itself). */
+export function isWithin(sim: Simulation, e: Entity, ancestor: Entity): boolean {
+  let cur: Entity | undefined = e;
+  for (let guard = 0; guard < 32 && cur !== undefined; guard++) {
+    if (cur === ancestor) return true;
+    cur = sim.world.get(cur, 'contained')?.parent ?? sim.world.get(cur, 'equipped')?.owner;
+  }
+  return false;
+}
+
+export function contentsOf(sim: Simulation, container: Entity): Entity[] {
+  const out: Entity[] = [];
+  for (const [e, c] of sim.world.store('contained')) if (c.parent === container) out.push(e);
+  return out.sort((a, b) => a - b);
+}
+
+export function equipmentOf(sim: Simulation, actor: Entity): Map<Slot, Entity> {
+  const out = new Map<Slot, Entity>();
+  for (const [e, q] of sim.world.store('equipped')) if (q.owner === actor) out.set(q.slot, e);
+  return out;
+}
+
+/** Total weight/bulk of an item including everything inside it. */
+export function itemLoad(sim: Simulation, item: Entity): { weight: number; bulk: number } {
+  const def = defOf(sim, item);
+  const qty = sim.world.get(item, 'item')?.qty ?? 1;
+  let weight = (def?.weight ?? 0) * qty;
+  const bulk = (def?.bulk ?? 0) * qty;
+  for (const child of contentsOf(sim, item)) weight += itemLoad(sim, child).weight;
+  return { weight, bulk };
+}
+
+/** Load directly inside a container (and, for actors, what they wear). */
+export function containerLoad(sim: Simulation, holder: Entity): { weight: number; bulk: number } {
+  let weight = 0;
+  let bulk = 0;
+  for (const child of contentsOf(sim, holder)) {
+    const l = itemLoad(sim, child);
+    weight += l.weight;
+    bulk += l.bulk;
+  }
+  if (sim.world.has(holder, 'actor')) for (const e of equipmentOf(sim, holder).values()) weight += itemLoad(sim, e).weight;
+  return { weight, bulk };
+}
+
+export function canFit(sim: Simulation, container: Entity, item: Entity, qty?: number): boolean {
+  const cap = sim.world.get(container, 'container');
+  if (!cap) return false;
+  const full = itemLoad(sim, item);
+  const have = sim.world.get(item, 'item')?.qty ?? 1;
+  const f = (qty ?? have) / have;
+  const cur = containerLoad(sim, container);
+  // Weight on actors is soft (encumbrance), bulk is hard.
+  if (cur.bulk + full.bulk * f > cap.maxBulk + 1e-6) return false;
+  if (!sim.world.has(container, 'actor') && cur.weight + full.weight * f > cap.maxWeight + 1e-6) return false;
+  return true;
+}
+
+function clearLocation(sim: Simulation, item: Entity): void {
+  sim.world.remove(item, 'contained');
+  sim.world.remove(item, 'equipped');
+  sim.world.remove(item, 'transform');
+}
+
+function place(sim: Simulation, item: Entity, loc: ItemLocation): void {
+  clearLocation(sim, item);
+  if ('container' in loc) sim.world.add(item, 'contained', { parent: loc.container });
+  else if ('equip' in loc) sim.world.add(item, 'equipped', { owner: loc.equip.owner, slot: loc.equip.slot });
+  else sim.world.add(item, 'transform', { region: loc.region, x: loc.x, z: loc.z, yaw: 0 });
+  sim.markDirty(item);
+  const root = rootOf(sim, item);
+  sim.markDirty(root);
+}
+
+/** Merge into an existing stack in `container` if possible. Returns the surviving entity. */
+function mergeInto(sim: Simulation, container: Entity, item: Entity): Entity {
+  const it = sim.world.get(item, 'item')!;
+  const def = sim.db.items.get(it.def);
+  if (!def?.stackable) return item;
+  for (const other of contentsOf(sim, container)) {
+    if (other === item) continue;
+    const o = sim.world.get(other, 'item');
+    if (o && o.def === it.def) {
+      o.qty += it.qty;
+      sim.markDirty(other);
+      sim.destroy(item);
+      return other;
+    }
+  }
+  return item;
+}
+
+export function spawnItem(sim: Simulation, def: string, qty: number, loc: ItemLocation): Entity {
+  sim.db.item(def);
+  const e = sim.world.create();
+  sim.world.add(e, 'item', { def, qty });
+  const d = sim.db.item(def);
+  if (d.container) sim.world.add(e, 'container', { maxWeight: d.container.maxWeight, maxBulk: d.container.maxBulk });
+  place(sim, e, loc);
+  return 'container' in loc ? mergeInto(sim, loc.container, e) : e;
+}
+
+/** Split `qty` off a stack into a new entity at the same location. */
+function split(sim: Simulation, item: Entity, qty: number): Entity {
+  const it = sim.world.get(item, 'item')!;
+  if (qty >= it.qty) return item;
+  it.qty -= qty;
+  sim.markDirty(item);
+  const e = sim.world.create();
+  sim.world.add(e, 'item', { def: it.def, qty });
+  const c = sim.world.get(item, 'contained');
+  const t = sim.world.get(item, 'transform');
+  if (c) sim.world.add(e, 'contained', { parent: c.parent });
+  else if (t) sim.world.add(e, 'transform', { ...t });
+  sim.markDirty(e);
+  return e;
+}
+
+/** Returns an error locale key, or null on success. */
+export function moveItem(sim: Simulation, item: Entity, loc: ItemLocation, qty?: number): string | null {
+  const it = sim.world.get(item, 'item');
+  if (!it) return 'err.not_item';
+  if ('container' in loc) {
+    if (isWithin(sim, loc.container, item)) return 'err.inside_itself';
+    if (!sim.world.has(loc.container, 'container')) return 'err.not_container';
+    if (!canFit(sim, loc.container, item, qty)) return 'err.no_room';
+  }
+  if ('equip' in loc) {
+    const def = sim.db.items.get(it.def);
+    if (!def?.slot || def.slot !== loc.equip.slot) return 'err.wrong_slot';
+    const current = equipmentOf(sim, loc.equip.owner).get(loc.equip.slot);
+    if (current !== undefined && current !== item) {
+      // Swap the old piece into the wearer's pack (or drop it if the pack is full).
+      if (canFit(sim, loc.equip.owner, current)) place(sim, current, { container: loc.equip.owner });
+      else {
+        const t = sim.world.get(loc.equip.owner, 'transform')!;
+        place(sim, current, { region: t.region, x: t.x, z: t.z });
+      }
+    }
+    qty = 1;
+  }
+  const moving = qty !== undefined && qty < it.qty ? split(sim, item, qty) : item;
+  const oldRoot = rootOf(sim, moving);
+  place(sim, moving, loc);
+  sim.markDirty(oldRoot);
+  if ('container' in loc) mergeInto(sim, loc.container, moving);
+  return null;
+}
+
+/** Count items of a def held anywhere inside the given holders. */
+export function countItems(sim: Simulation, holders: Entity[], def: string): number {
+  let n = 0;
+  for (const [e, it] of sim.world.store('item')) {
+    if (it.def !== def) continue;
+    if (holders.some((h) => h !== e && isWithin(sim, e, h))) n += it.qty;
+  }
+  return n;
+}
+
+/** Remove `qty` items of a def from holders. All-or-nothing. */
+export function takeItems(sim: Simulation, holders: Entity[], def: string, qty: number): boolean {
+  if (countItems(sim, holders, def) < qty) return false;
+  let left = qty;
+  const found: Entity[] = [];
+  for (const [e, it] of sim.world.store('item')) if (it.def === def && holders.some((h) => h !== e && isWithin(sim, e, h))) found.push(e);
+  found.sort((a, b) => a - b);
+  for (const e of found) {
+    if (left <= 0) break;
+    const it = sim.world.get(e, 'item')!;
+    const take = Math.min(it.qty, left);
+    left -= take;
+    const root = rootOf(sim, e);
+    if (take === it.qty) sim.destroy(e);
+    else {
+      it.qty -= take;
+      sim.markDirty(e);
+    }
+    sim.markDirty(root);
+  }
+  return true;
+}
+
+/** Give items to an actor: into their pack, or onto the ground at their feet if full. */
+export function giveItem(sim: Simulation, actor: Entity, def: string, qty: number): Entity {
+  const t = sim.world.get(actor, 'transform')!;
+  const e = spawnItem(sim, def, qty, { region: t.region, x: t.x, z: t.z });
+  if (canFit(sim, actor, e)) return spawnItemMoveInto(sim, e, actor);
+  sim.message(sim.world.get(actor, 'owner')?.playerId ?? null, 'msg.dropped_full', { item: def });
+  return e;
+}
+
+function spawnItemMoveInto(sim: Simulation, e: Entity, container: Entity): Entity {
+  place(sim, e, { container });
+  return mergeInto(sim, container, e);
+}
+
+export function goldOf(sim: Simulation, holders: Entity[]): number {
+  return countItems(sim, holders, 'gold');
+}
+
+/** Distance from actor to wherever `target` physically is (its root's position). */
+export function reachDistance(sim: Simulation, actor: Entity, target: Entity): number {
+  const a = sim.world.get(actor, 'transform');
+  const root = rootOf(sim, target);
+  const t = sim.world.get(root, 'transform');
+  if (!a || !t || a.region !== t.region) return Infinity;
+  const r = root === actor ? 0 : sim.world.get(root, 'actor')?.radius ?? 0.3;
+  return Math.max(0, Math.hypot(a.x - t.x, a.z - t.z) - r);
+}
+
+/** Can this player's party currently access the item (carried or within reach)? */
+export function playerCanReach(sim: Simulation, playerId: string, target: Entity): Entity | null {
+  const root = rootOf(sim, target);
+  const party = sim.partyOf(playerId).filter((e) => !sim.world.get(e, 'actor')!.dead);
+  if (party.includes(root)) return root;
+  for (const pc of party) if (reachDistance(sim, pc, target) <= REACH) return pc;
+  return null;
+}

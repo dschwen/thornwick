@@ -1,0 +1,155 @@
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Compiler } from 'inkjs/full';
+import { parse } from 'yaml';
+import { ContentBundle, Hasher, INK_EXTERNALS, RegionManifest, type ContentBundle as Bundle } from '@world/shared';
+
+export const CONTENT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const DATA_FILES = ['items', 'effects', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions'] as const;
+
+function readYaml(file: string): unknown {
+  return parse(readFileSync(file, 'utf8'));
+}
+
+function flatten(obj: unknown, prefix = '', out: Record<string, string> = {}): Record<string, string> {
+  if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+    for (const [k, v] of Object.entries(obj)) flatten(v, prefix ? `${prefix}.${k}` : k, out);
+  } else if (prefix) out[prefix] = String(obj);
+  return out;
+}
+
+const TOPIC = /^\s*===\s*topic_([a-z_]+)\s*===/gm;
+const EXTERNALS = INK_EXTERNALS.map((f) => `EXTERNAL ${f}`).join('\n') + '\n';
+
+function compileInk(file: string): { json: string; topics: string[] } {
+  const src = readFileSync(file, 'utf8');
+  const errors: string[] = [];
+  const offset = 1 + INK_EXTERNALS.length;
+  const errorHandler = (msg: string, type: number): void => {
+    const fixed = msg.replace(/line (\d+)/, (_, n: string) => `line ${Number(n) - offset + 1}`);
+    if (type === 2) errors.push(fixed);
+    else console.warn(`[ink] ${basename(file)}: ${fixed}`);
+  };
+  const compiler = new Compiler(EXTERNALS + src, { errorHandler } as never);
+  let story: ReturnType<Compiler['Compile']> | null = null;
+  try {
+    story = compiler.Compile();
+  } catch (err) {
+    if (!errors.length) errors.push((err as Error).message);
+  }
+  if (errors.length || !story) throw new Error(`Ink errors in ${basename(file)}:\n  ${errors.join('\n  ')}`);
+  const json = story.ToJson();
+  if (typeof json !== 'string') throw new Error(`Ink compile produced no JSON for ${file}`);
+  const topics = [...src.matchAll(TOPIC)].map((m) => m[1]!);
+  return { json, topics };
+}
+
+/** Cross-reference checks that the schema alone cannot express. */
+function validateRefs(b: Bundle): string[] {
+  const errors: string[] = [];
+  const items = new Set(b.items.map((i) => i.id));
+  const creatures = new Set(b.creatures.map((c) => c.id));
+  const abilities = new Set(b.abilities.map((a) => a.id));
+  const effects = new Set(b.effects.map((e) => e.id));
+  const item = (id: string, where: string): void => {
+    if (id !== 'nothing' && !items.has(id)) errors.push(`${where}: unknown item '${id}'`);
+  };
+  for (const c of b.creatures) {
+    c.gear.forEach((g) => item(g.item, `creature ${c.id}`));
+    c.abilities.forEach((a) => abilities.has(a) || errors.push(`creature ${c.id}: unknown ability '${a}'`));
+    if (c.loot && !b.loot.some((l) => l.id === c.loot)) errors.push(`creature ${c.id}: unknown loot '${c.loot}'`);
+    if (c.dialogue && !b.dialogue.en?.[c.dialogue]) errors.push(`creature ${c.id}: missing dialogue '${c.dialogue}'`);
+    if (c.shop && !b.shops.some((s) => s.id === c.shop)) errors.push(`creature ${c.id}: unknown shop '${c.shop}'`);
+  }
+  for (const p of b.party) p.gear.forEach((g) => item(g.item, `party ${p.id}`));
+  for (const l of b.loot) l.entries.forEach((e) => item(e.item, `loot ${l.id}`));
+  for (const s of b.shops) s.stock.forEach((e) => item(e.item, `shop ${s.id}`));
+  for (const r of b.recipes) [...r.inputs, ...r.outputs].forEach((e) => item(e.item, `recipe ${r.id}`));
+  for (const a of b.abilities) if (a.effect && !effects.has(a.effect)) errors.push(`ability ${a.id}: unknown effect '${a.effect}'`);
+  for (const i of b.items) if (i.consumable?.effect && !effects.has(i.consumable.effect)) errors.push(`item ${i.id}: unknown effect`);
+  for (const c of b.classes) c.abilities.forEach((a) => abilities.has(a.ability) || errors.push(`class ${c.id}: unknown ability '${a.ability}'`));
+  for (const q of b.quests) {
+    for (const s of q.stages) {
+      if (s.objective?.type === 'have') item(s.objective.item, `quest ${q.id}`);
+      if (s.objective?.type === 'kill' && !creatures.has(s.objective.creature)) errors.push(`quest ${q.id}: unknown creature`);
+      if (s.next !== undefined && !q.stages.some((x) => x.id === s.next)) errors.push(`quest ${q.id}: stage ${s.id} → missing ${s.next}`);
+      s.reward?.items.forEach((r) => item(r.item, `quest ${q.id} reward`));
+    }
+  }
+  const regionIds = new Set(b.regions.map((r) => r.id));
+  for (const r of b.regions) {
+    const seen = new Set<string>();
+    for (const p of r.placements) {
+      if (seen.has(p.id)) errors.push(`region ${r.id}: duplicate placement id '${p.id}'`);
+      seen.add(p.id);
+      if (p.type === 'creature' && !creatures.has(p.def)) errors.push(`region ${r.id}/${p.id}: unknown creature '${p.def}'`);
+      if (p.type === 'item') item(p.def, `region ${r.id}/${p.id}`);
+      p.contents?.forEach((c) => item(c.item, `region ${r.id}/${p.id}`));
+      if (p.portal && !regionIds.has(p.portal.region)) errors.push(`region ${r.id}/${p.id}: portal to unknown region`);
+    }
+  }
+  if (!regionIds.has(b.startRegion)) errors.push(`startRegion '${b.startRegion}' missing`);
+  // Every item and creature needs an English name.
+  const en = b.locale.en ?? {};
+  for (const i of b.items) if (!en[`item.${i.id}`]) errors.push(`locale en: missing item.${i.id}`);
+  for (const c of b.creatures) if (!en[`creature.${c.id}`]) errors.push(`locale en: missing creature.${c.id}`);
+  for (const q of b.quests) {
+    if (!en[`quest.${q.id}`]) errors.push(`locale en: missing quest.${q.id}`);
+    for (const s of q.stages) if (!en[`quest.${q.id}.${s.id}`]) errors.push(`locale en: missing quest.${q.id}.${s.id}`);
+  }
+  return errors;
+}
+
+export function buildBundle(root = CONTENT_ROOT): Bundle {
+  const data: Record<string, unknown> = {};
+  for (const f of DATA_FILES) data[f] = readYaml(join(root, 'data', `${f}.yaml`)) ?? [];
+
+  const regionDir = join(root, 'regions');
+  const regions: unknown[] = [];
+  const manifests: Record<string, unknown> = {};
+  for (const f of readdirSync(regionDir).sort()) {
+    if (f.endsWith('.yaml')) regions.push(readYaml(join(regionDir, f)));
+    else if (f.endsWith('.manifest.json')) manifests[f] = RegionManifest.parse(JSON.parse(readFileSync(join(regionDir, f), 'utf8')));
+  }
+
+  const dialogue: Record<string, Record<string, string>> = {};
+  const topics: Record<string, string[]> = {};
+  const dlgDir = join(root, 'dialogue');
+  for (const locale of readdirSync(dlgDir).sort()) {
+    dialogue[locale] = {};
+    for (const f of readdirSync(join(dlgDir, locale)).sort()) {
+      if (!f.endsWith('.ink')) continue;
+      const id = f.slice(0, -4);
+      const { json, topics: t } = compileInk(join(dlgDir, locale, f));
+      dialogue[locale]![id] = json;
+      if (locale === 'en') topics[id] = t;
+    }
+  }
+
+  const locale: Record<string, Record<string, string>> = {};
+  for (const f of readdirSync(join(root, 'locale')).sort()) {
+    if (f.endsWith('.yaml')) locale[f.slice(0, -5)] = flatten(readYaml(join(root, 'locale', f)));
+  }
+
+  const draft = { version: 1, hash: '', ...data, regions, manifests, dialogue, topics, locale, startRegion: 'valley' };
+  const parsed = ContentBundle.safeParse(draft);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.slice(0, 30).map((i) => `  ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Content schema errors:\n${lines.join('\n')}`);
+  }
+  const bundle = parsed.data;
+  const errors = validateRefs(bundle);
+  if (errors.length) throw new Error(`Content reference errors:\n  ${errors.join('\n  ')}`);
+  bundle.hash = new Hasher().str(JSON.stringify({ ...bundle, hash: '' })).hex();
+  return bundle;
+}
+
+export function writeBundle(root = CONTENT_ROOT): Bundle {
+  const bundle = buildBundle(root);
+  const out = join(root, 'dist');
+  if (!existsSync(out)) mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, 'bundle.json'), JSON.stringify(bundle));
+  return bundle;
+}

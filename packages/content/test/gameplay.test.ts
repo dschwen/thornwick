@@ -1,0 +1,302 @@
+import { describe, expect, it } from 'vitest';
+import { countItems, decode, encode, GameHost, goldOf, type Entity, type ServerMsg } from '@world/shared';
+import { authored, dist, join, makeHost, run, until, type TestClient } from './helpers';
+
+const dev = (c: TestClient, op: Record<string, unknown>): void => c.cmd({ t: 'dev', op } as never);
+const leader = (host: GameHost, c: TestClient): Entity => host.sim.partyOf(c.playerId)[0]!;
+const lastDialogue = (c: TestClient) => c.last('dialogue');
+
+function talkTo(host: GameHost, c: TestClient, npcId: string): Extract<ServerMsg, { t: 'dialogue' }> {
+  const npc = authored(host.sim, npcId);
+  const p = host.sim.posOf(npc)!;
+  dev(c, { op: 'teleport', region: p.region, x: p.x + 1.5, z: p.z + 1.5 });
+  run(host, 0.1);
+  c.cmd({ t: 'talk', id: leader(host, c), target: npc });
+  expect(until(host, () => !!host.sim.player(c.playerId)!.dialogue, 20)).toBe(true);
+  run(host, 0.1);
+  return lastDialogue(c)!;
+}
+
+function say(host: GameHost, c: TestClient, keyword: string): Extract<ServerMsg, { t: 'dialogue' }> {
+  const before = c.msgs.length;
+  c.cmd({ t: 'say', keyword });
+  run(host, 0.1);
+  const m = c.msgs.slice(before).reverse().find((x) => x.t === 'dialogue');
+  expect(m, `reply to ${keyword}`).toBeTruthy();
+  return m as never;
+}
+
+describe('dialogue and quests', () => {
+  it('runs the mill quest end to end through keywords', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const greet = talkTo(host, c, 'npc_edda');
+    expect(greet.lines.join(' ')).toContain('Edda');
+    expect(greet.topics).toContain('thornwick');
+    const wheat = say(host, c, 'job');
+    expect(wheat.topics).toContain('wheat');
+    say(host, c, 'wheat');
+    expect(host.sim.quests.get('q_mill')?.stage).toBe(10);
+    dev(c, { op: 'give', item: 'wheat', qty: 4 });
+    run(host, 1.1);
+    expect(host.sim.quests.get('q_mill')?.stage).toBe(20);
+    const done = say(host, c, 'wheat');
+    expect(done.lines.join(' ')).toContain('flour');
+    expect(host.sim.quests.get('q_mill')?.complete).toBe(true);
+    expect(countItems(host.sim, host.sim.partyOf(c.playerId), 'flour')).toBe(3);
+    expect(done.topics.filter((t) => t === 'bye').length).toBe(1);
+    run(host, 1.1);
+    const journal = c.last('journal')!;
+    expect(journal.quests.find((q) => q.id === 'q_mill')?.complete).toBe(true);
+    c.cmd({ t: 'say', bye: true });
+    run(host, 0.1);
+    expect(host.sim.player(c.playerId)!.dialogue).toBeNull();
+  });
+
+  it('answers unknown keywords and ends when walking away', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    talkTo(host, c, 'npc_tam');
+    const r = say(host, c, 'dragons');
+    expect(r.lines.join(' ')).toContain("Couldn't tell you");
+    dev(c, { op: 'teleport', region: 'valley', x: 131, z: 134 });
+    run(host, 1.2);
+    expect(host.sim.player(c.playerId)!.dialogue).toBeNull();
+  });
+
+  it('gives the barrow key through an ink choice', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    talkTo(host, c, 'npc_wennick');
+    const r = say(host, c, 'barrow');
+    expect(r.choices.length).toBe(2);
+    c.cmd({ t: 'say', choice: 0 });
+    run(host, 0.1);
+    expect(countItems(host.sim, host.sim.partyOf(c.playerId), 'barrow_key')).toBe(1);
+    expect(host.sim.quests.get('q_barrow')?.stage).toBe(20);
+  });
+});
+
+describe('world interaction', () => {
+  it('fishes the old key out of the well with a rope (script)', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    dev(c, { op: 'give', item: 'rope', qty: 1 });
+    dev(c, { op: 'teleport', region: 'valley', x: 131, z: 131 });
+    run(host, 0.1);
+    const party = host.sim.partyOf(c.playerId);
+    const rope = [...host.sim.world.store('item')].find(([e, it]) => it.def === 'rope' && party.some((p) => host.sim.world.get(e, 'contained')?.parent === p))![0];
+    c.cmd({ t: 'useWith', id: party[0]!, item: rope, target: authored(host.sim, 'well') });
+    expect(until(host, () => !!host.sim.flags.well_key_found, 15)).toBe(true);
+    run(host, 1.1);
+    expect(countItems(host.sim, party, 'old_key')).toBe(1);
+    expect(host.sim.quests.get('q_well')?.complete).toBe(true);
+  });
+
+  it('auto-opens a closed door when walking into a building', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const valley = host.sim.region('valley');
+    const tavern = valley.buildings.find((b) => b.id === 'tavern')!;
+    const door = authored(host.sim, 'tavern.door');
+    expect(host.sim.world.get(door, 'usable')!.open).toBe(false);
+    dev(c, { op: 'teleport', region: 'valley', x: tavern.outside.x, z: tavern.outside.z - 3 });
+    run(host, 0.1);
+    const a = leader(host, c);
+    c.cmd({ t: 'move', ids: [a], x: tavern.inside.x, z: tavern.inside.z });
+    expect(until(host, () => dist(host.sim, a, door) > 1 && host.sim.posOf(a)!.z > tavern.doorCell.z + 0.6, 20)).toBe(true);
+    expect(host.sim.world.get(door, 'usable')!.open).toBe(true);
+  });
+
+  it('picks a lock, loots, crafts and trades', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const sim = host.sim;
+    const party = sim.partyOf(c.playerId);
+    // Crafting: wheat → flour at the millstone.
+    dev(c, { op: 'give', item: 'wheat', qty: 2 });
+    dev(c, { op: 'teleport', region: 'valley', x: 121.5, z: 118.5 });
+    run(host, 0.1);
+    c.cmd({ t: 'use', id: party[0]!, target: authored(sim, 'millstone') });
+    expect(until(host, () => !!c.last('craft'), 10)).toBe(true);
+    c.cmd({ t: 'craft', station: authored(sim, 'millstone'), recipe: 'mill_flour', actor: party[0]! });
+    run(host, 0.1);
+    expect(countItems(sim, party, 'flour')).toBe(1);
+    // Trade: Rook's shop opens at 9.
+    dev(c, { op: 'advanceTime', minutes: 70 });
+    run(host, 1);
+    const rook = authored(sim, 'npc_rook');
+    expect(until(host, () => sim.world.get(rook, 'actor')!.activity === 'work' && dist(sim, rook, authored(sim, 'guest_bed')) < 8, 120)).toBe(true);
+    talkTo(host, c, 'npc_rook');
+    c.cmd({ t: 'say', keyword: 'trade' });
+    run(host, 0.1);
+    const shop = c.last('shop')!;
+    expect(shop.open).toBe(true);
+    const gold = goldOf(sim, party);
+    const price = shop.stock.find((s) => s.item === 'rope')!.price;
+    c.cmd({ t: 'buy', shop: 'rook_tavern', item: 'rope', qty: 1, actor: party[0]! });
+    run(host, 0.1);
+    expect(goldOf(sim, party)).toBe(gold - price);
+    expect(countItems(sim, party, 'rope')).toBe(1);
+  });
+
+  it('rests in a bed when no enemies are near', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    dev(c, { op: 'teleport', region: 'valley', x: 127.5, z: 152.5 });
+    run(host, 0.1);
+    const before = host.sim.minutes;
+    c.cmd({ t: 'rest', at: authored(host.sim, 'guest_bed') });
+    expect(until(host, () => host.sim.minutes > before + 400, 15)).toBe(true);
+  });
+
+  it('travels through the locked barrow portal with the key', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    dev(c, { op: 'give', item: 'barrow_key', qty: 1 });
+    dev(c, { op: 'teleport', region: 'valley', x: 150.5, z: 41.5 });
+    run(host, 0.2);
+    const a = leader(host, c);
+    c.cmd({ t: 'use', id: a, target: authored(host.sim, 'barrow_entrance') });
+    run(host, 2);
+    c.cmd({ t: 'use', id: a, target: authored(host.sim, 'barrow_entrance') });
+    expect(until(host, () => host.sim.posOf(a)!.region === 'crypt', 10)).toBe(true);
+    expect(host.sim.flags.barrow_entered).toBe(true);
+    expect(host.sim.partyOf(c.playerId).every((e) => host.sim.posOf(e)!.region === 'crypt')).toBe(true);
+  });
+});
+
+describe('combat', () => {
+  it('the party kills a wolf and earns experience', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    c.cmd({ t: 'options', autoPause: false });
+    dev(c, { op: 'teleport', region: 'valley', x: 160, z: 100 });
+    run(host, 0.1);
+    dev(c, { op: 'spawn', kind: 'creature', def: 'wolf', x: 166, z: 100 });
+    run(host, 0.1);
+    expect(until(host, () => (host.sim.kills.wolf ?? 0) >= 1, 90)).toBe(true);
+    const xp = host.sim.partyOf(c.playerId).map((e) => host.sim.world.get(e, 'stats')!.xp);
+    expect(Math.max(...xp)).toBeGreaterThan(0);
+  });
+
+  it('auto-pauses when enemies come into view (solo)', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    dev(c, { op: 'teleport', region: 'valley', x: 160, z: 100 });
+    run(host, 0.1);
+    dev(c, { op: 'spawn', kind: 'creature', def: 'bandit', x: 168, z: 100 });
+    expect(until(host, () => host.sim.paused, 10)).toBe(true);
+    expect(c.last('snap')!.paused).toBe(true);
+  });
+
+  it('casts abilities with mana and cooldown', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    c.cmd({ t: 'options', autoPause: false });
+    dev(c, { op: 'teleport', region: 'valley', x: 160, z: 100 });
+    run(host, 0.1);
+    dev(c, { op: 'spawn', kind: 'creature', def: 'skeleton', x: 170, z: 100 });
+    run(host, 0.1);
+    const sim = host.sim;
+    const selka = sim.partyOf(c.playerId).find((e) => sim.world.get(e, 'stats')!.cls === 'mage')!;
+    const skel = [...sim.world.store('actor')].find(([e, a]) => a.def === 'skeleton' && sim.posOf(e)!.region === 'valley')![0];
+    const mp = sim.world.get(selka, 'stats')!.mp;
+    c.cmd({ t: 'cast', id: selka, ability: 'firebolt', target: skel });
+    expect(until(host, () => sim.world.get(selka, 'stats')!.mp < mp, 10)).toBe(true);
+    expect(sim.world.get(selka, 'stats')!.cooldowns.firebolt).toBeGreaterThan(sim.time);
+  });
+});
+
+describe('persistence, replay and networking', () => {
+  it('round-trips a save to an identical state hash', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    dev(c, { op: 'give', item: 'healing_potion', qty: 3 });
+    dev(c, { op: 'quest', id: 'q_wolves', stage: 10 });
+    c.cmd({ t: 'move', ids: host.sim.partyOf(c.playerId), x: 120, z: 120 });
+    run(host, 5);
+    c.cmd({ t: 'save' });
+    run(host, 0.05);
+    const save = JSON.parse(c.last('save')!.data);
+    const loaded = makeHost({ save });
+    // The save is taken before that tick's step; one update brings the copy level.
+    loaded.update();
+    expect(loaded.sim.stateHash()).toBe(host.sim.stateHash());
+    run(host, 3);
+    run(loaded, 3);
+    expect(loaded.sim.stateHash()).toBe(host.sim.stateHash());
+  });
+
+  it('replays a recorded session to the same state hash', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    c.cmd({ t: 'move', ids: host.sim.partyOf(c.playerId), x: 110, z: 125 });
+    run(host, 4);
+    c.cmd({ t: 'talk', id: leader(host, c), target: authored(host.sim, 'npc_tam') });
+    run(host, 6);
+    c.cmd({ t: 'say', keyword: 'wolves' });
+    run(host, 3);
+    const replayed = GameHost.replay({ ...host.opts }, host.log, host.netTick);
+    expect(replayed.sim.stateHash()).toBe(host.sim.stateHash());
+  });
+
+  it('sends deltas and respects interest radius', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const full = c.msgs.find((m) => m.t === 'snap' && m.full) as Extract<ServerMsg, { t: 'snap' }>;
+    const ids = new Set(full.ents.map((e) => e.id));
+    // The wolf den is far away: not replicated.
+    expect(ids.has(authored(host.sim, 'skel1'))).toBe(false); // other region
+    expect(ids.has(authored(host.sim, 'well'))).toBe(true);
+    run(host, 1);
+    const later = c.last('snap')!;
+    expect(later.full).toBe(false);
+    expect(later.ents.length).toBeLessThan(full.ents.length);
+    for (const e of later.ents) expect(Object.keys(e).length).toBeLessThan(12);
+    // Binary codec is lossless at protocol precision and smaller than JSON.
+    const bin = encode(full);
+    expect(decode(bin)).toEqual(JSON.parse(JSON.stringify(full)));
+    expect(bin.byteLength).toBeLessThan(JSON.stringify(full).length);
+  });
+
+  it('runs co-op with two parties, pause votes and stored parties', () => {
+    const host = makeHost({ persistent: true, auth: (token, name) => ({ playerId: token ?? `id-${name}`, token: token ?? `id-${name}` }) });
+    const a = join(host, 'a', 'Ann');
+    const b = join(host, 'b', 'Bob');
+    expect(host.sim.partyOf(a.playerId).length).toBe(4);
+    expect(host.sim.partyOf(b.playerId).length).toBe(4);
+    expect(c(a).players).toBe(2);
+    a.cmd({ t: 'pause', paused: true });
+    run(host, 0.1);
+    expect(host.sim.paused).toBe(false);
+    b.cmd({ t: 'pause', paused: true });
+    run(host, 0.1);
+    expect(host.sim.paused).toBe(true);
+    a.cmd({ t: 'pause', paused: false });
+    run(host, 0.1);
+    expect(host.sim.paused).toBe(false);
+    // Bob leaves: his party is stored, then restored on rejoin.
+    const bobLeader = host.sim.partyOf(b.playerId)[0]!;
+    const name = host.sim.world.get(bobLeader, 'actor')!.name;
+    host.disconnect('b');
+    expect(host.sim.partyOf(b.playerId).length).toBe(0);
+    host.connect('b2', { send: () => {} });
+    host.receive('b2', { t: 'hello', protocol: 2, name: 'Bob', token: b.playerId });
+    const back = host.sim.partyOf(b.playerId);
+    expect(back.length).toBe(4);
+    expect(host.sim.world.get(back[0]!, 'actor')!.name).toBe(name);
+    function c(x: TestClient) {
+      run(host, 0.05);
+      return x.last('snap')!;
+    }
+  });
+
+  it('rejects dev commands when not in dev mode', () => {
+    const host = makeHost({ dev: false });
+    const c = join(host, 'a');
+    dev(c, { op: 'give', item: 'gold', qty: 500 });
+    run(host, 0.1);
+    expect(goldOf(host.sim, host.sim.partyOf(c.playerId))).toBe(25);
+  });
+});

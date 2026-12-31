@@ -1,0 +1,252 @@
+import type { PartyMemberDef, Placement } from '../content/schema';
+import type { Entity } from '../ecs';
+import { DOOR_CLOSED, DOOR_LOCKED, DOOR_OPEN } from '../world/navgrid';
+import { equipmentOf, giveItem, moveItem, spawnItem } from './items';
+import { baseDefense, carryCapacity, maxHpFor, maxMpFor } from '../rules/rules';
+import type { Simulation } from './simulation';
+
+const doorKey = (region: string, x: number, z: number): string => `${region}:${Math.floor(x)}:${Math.floor(z)}`;
+
+function addCommon(sim: Simulation, e: Entity, region: string, x: number, z: number, yaw: number): void {
+  const nav = sim.region(region).nav;
+  const p = nav.walkable(x, z) ? { x, z } : nav.nearestWalkable(x, z) ?? { x, z };
+  sim.world.add(e, 'transform', { region, x: p.x, z: p.z, yaw });
+  sim.world.add(e, 'mover', { path: [], index: 0, pending: null });
+  sim.world.add(e, 'effects', { list: [] });
+}
+
+export function spawnCreature(sim: Simulation, defId: string, region: string, x: number, z: number, yaw = 0): Entity {
+  const def = sim.db.creature(defId);
+  const e = sim.world.create();
+  addCommon(sim, e, region, x, z, yaw);
+  sim.world.add(e, 'actor', {
+    name: defId,
+    kind: def.kind,
+    def: defId,
+    model: def.model,
+    color: def.color,
+    faction: def.faction,
+    speed: def.speed,
+    radius: def.model === 'wolf' ? 0.45 : 0.35,
+    activity: 'idle',
+    action: '',
+    actionSeq: 0,
+    dead: false,
+    talkingTo: null,
+  });
+  sim.world.add(e, 'stats', {
+    level: def.level,
+    xp: 0,
+    cls: null,
+    attrs: { ...def.attrs },
+    skills: { ...def.skills },
+    hp: def.hp,
+    maxHp: def.hp,
+    mp: def.mp,
+    maxMp: def.mp,
+    defense: def.defense,
+    abilities: [...def.abilities],
+    cooldowns: {},
+    natural: def.attack ?? null,
+  });
+  sim.world.add(e, 'container', { maxWeight: carryCapacity(def.attrs), maxBulk: 30 });
+  sim.world.add(e, 'combatant', {
+    readyAt: 0,
+    ai: def.kind === 'monster' ? 'aggressive' : 'passive',
+    aggro: def.aggroRadius,
+    home: { x, z },
+    lastAttacker: null,
+    manualUntil: 0,
+    xp: def.xp,
+    loot: def.loot ?? null,
+    downedAt: 0,
+  });
+  if (def.schedule.length) {
+    sim.world.add(e, 'schedule', { entries: [...def.schedule].sort((a, b) => a.hour - b.hour), active: -1, anchor: null, roamCooldown: 0 });
+  }
+  if (def.dialogue || def.shop || Object.keys(def.barks).length) {
+    sim.world.add(e, 'talker', { story: def.dialogue ?? null, inkState: null, shop: def.shop ?? null, barks: def.barks, nextBark: 0 });
+  }
+  for (const g of def.gear) {
+    const item = giveItem(sim, e, g.item, g.qty);
+    const d = sim.db.item(g.item);
+    if (g.equip && d.slot) moveItem(sim, item, { equip: { owner: e, slot: d.slot } });
+  }
+  sim.markDirty(e);
+  return e;
+}
+
+export function spawnPartyMember(sim: Simulation, def: PartyMemberDef, playerId: string, region: string, x: number, z: number): Entity {
+  const cls = sim.db.classes.get(def.cls);
+  const e = sim.world.create();
+  addCommon(sim, e, region, x, z, 0);
+  sim.world.add(e, 'actor', {
+    name: def.name,
+    kind: 'pc',
+    def: def.id,
+    model: 'human',
+    color: def.color,
+    faction: 'player',
+    speed: 4.2,
+    radius: 0.35,
+    activity: 'idle',
+    action: '',
+    actionSeq: 0,
+    dead: false,
+    talkingTo: null,
+  });
+  const maxHp = maxHpFor(cls, 1, def.attrs);
+  const maxMp = maxMpFor(cls, 1, def.attrs);
+  sim.world.add(e, 'stats', {
+    level: 1,
+    xp: 0,
+    cls: def.cls,
+    attrs: { ...def.attrs },
+    skills: { ...def.skills },
+    hp: maxHp,
+    maxHp,
+    mp: maxMp,
+    maxMp,
+    defense: baseDefense(def.attrs),
+    abilities: cls ? cls.abilities.filter((a) => a.level <= 1).map((a) => a.ability) : [],
+    cooldowns: {},
+    natural: null,
+  });
+  sim.world.add(e, 'owner', { playerId });
+  sim.world.add(e, 'container', { maxWeight: carryCapacity(def.attrs), maxBulk: 30 });
+  sim.world.add(e, 'combatant', {
+    readyAt: 0,
+    ai: cls?.defaultAi ?? 'defend',
+    aggro: 12,
+    home: { x, z },
+    lastAttacker: null,
+    manualUntil: 0,
+    xp: 0,
+    loot: null,
+    downedAt: 0,
+  });
+  for (const g of def.gear) {
+    const item = giveItem(sim, e, g.item, g.qty);
+    const d = sim.db.item(g.item);
+    if (g.equip && d.slot && !equipmentOf(sim, e).has(d.slot)) moveItem(sim, item, { equip: { owner: e, slot: d.slot } });
+  }
+  sim.markDirty(e);
+  return e;
+}
+
+/** Spawn a fresh party for a player around the start region's spawn point. */
+export function spawnParty(sim: Simulation, playerId: string, slot: number): Entity[] {
+  const region = sim.startRegion;
+  const base = sim.region(region).spawn;
+  const ox = (slot % 3) * 4 - 4;
+  const oz = Math.floor(slot / 3) * 4;
+  return sim.db.bundle.party.map((m, i) => spawnPartyMember(sim, m, playerId, region, base.x + ox + (i % 2) * 1.2, base.z + oz + Math.floor(i / 2) * 1.2));
+}
+
+/** Nav cells a door occupies: its own cell, or every cell centre within `radius` (wide gates). */
+export function doorFootprint(x: number, z: number, radius: number): { x: number; z: number }[] {
+  if (radius <= 0) return [{ x, z }];
+  const out: { x: number; z: number }[] = [];
+  const r = Math.ceil(radius);
+  for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) {
+    for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++) {
+      if (Math.hypot(cx + 0.5 - x, cz + 0.5 - z) <= radius) out.push({ x: cx + 0.5, z: cz + 0.5 });
+    }
+  }
+  return out.length ? out : [{ x, z }];
+}
+
+export function setDoorNav(sim: Simulation, door: Entity): void {
+  const u = sim.world.get(door, 'usable')!;
+  const t = sim.world.get(door, 'transform')!;
+  const nav = sim.region(t.region).nav;
+  const state = u.open ? DOOR_OPEN : u.locked ? DOOR_LOCKED : DOOR_CLOSED;
+  for (const c of doorFootprint(t.x, t.z, u.radius)) nav.setDoor(c.x, c.z, state);
+}
+
+/** Recompute dynamic nav (doors, blocking furniture) for every region — after loading a save. */
+export function rebuildDynamicNav(sim: Simulation): void {
+  for (const r of sim.regions.values()) {
+    r.nav.dyn.fill(0);
+    r.nav.door.fill(0);
+  }
+  for (const [e, u] of sim.world.store('usable')) {
+    const t = sim.world.get(e, 'transform');
+    if (!t) continue;
+    if (u.kind === 'door') setDoorNav(sim, e);
+    else if (u.blocks) blockUsable(sim, e, 1);
+  }
+}
+
+/** Add (+1) or remove (-1) a usable's footprint from the dynamic nav layer. */
+export function blockUsable(sim: Simulation, e: Entity, delta: number): void {
+  const u = sim.world.get(e, 'usable')!;
+  const t = sim.world.get(e, 'transform')!;
+  const nav = sim.region(t.region).nav;
+  if (u.radius <= 0) {
+    nav.addDynamic(t.x, t.z, delta);
+    return;
+  }
+  const r = u.radius;
+  for (let z = Math.floor(t.z - r); z <= Math.floor(t.z + r); z++) {
+    for (let x = Math.floor(t.x - r); x <= Math.floor(t.x + r); x++) {
+      if ((x + 0.5 - t.x) ** 2 + (z + 0.5 - t.z) ** 2 <= r * r) nav.addDynamic(x + 0.5, z + 0.5, delta);
+    }
+  }
+}
+
+export function spawnUsable(sim: Simulation, p: Placement, region: string): Entity {
+  const e = sim.world.create();
+  sim.world.add(e, 'transform', { region, x: p.x, z: p.z, yaw: p.yaw });
+  const kind = p.usable ?? 'misc';
+  sim.world.add(e, 'usable', {
+    kind,
+    def: p.def,
+    open: false,
+    locked: !!p.locked,
+    keyId: p.keyId ?? null,
+    lockDC: p.lockDC ?? 15,
+    station: p.station ?? null,
+    portal: p.portal ?? null,
+    text: p.text ?? null,
+    script: p.script ?? null,
+    blocks: p.blocks ?? ['chest', 'bed', 'station', 'barrel', 'well'].includes(kind),
+    radius: p.radius ?? 0,
+    pushable: !!p.pushable,
+  });
+  if (kind === 'chest' || kind === 'barrel' || p.contents) {
+    sim.world.add(e, 'container', { maxWeight: 200, maxBulk: 40 });
+    for (const c of p.contents ?? []) spawnItem(sim, c.item, c.qty, { container: e });
+  }
+  sim.world.add(e, 'authored', { id: p.id, hours: p.hours ?? null });
+  sim.authoredIndex.set(p.id, e);
+  if (kind === 'door') {
+    for (const c of doorFootprint(p.x, p.z, p.radius ?? 0)) sim.doorCells.set(doorKey(region, c.x, c.z), e);
+    setDoorNav(sim, e);
+  } else if (sim.world.get(e, 'usable')!.blocks) blockUsable(sim, e, 1);
+  sim.markDirty(e);
+  return e;
+}
+
+export function spawnPlacement(sim: Simulation, p: Placement, region: string): Entity {
+  let e: Entity;
+  if (p.type === 'creature') e = spawnCreature(sim, p.def, region, p.x, p.z, p.yaw);
+  else if (p.type === 'item') e = spawnItem(sim, p.def, p.qty, { region, x: p.x, z: p.z });
+  else return spawnUsable(sim, p, region);
+  sim.world.add(e, 'authored', { id: p.id, hours: p.hours ?? null });
+  sim.authoredIndex.set(p.id, e);
+  return e;
+}
+
+export function doorAtCell(sim: Simulation, region: string, x: number, z: number): Entity | undefined {
+  return sim.doorCells.get(doorKey(region, x, z));
+}
+
+export function spawnRegionContent(sim: Simulation, region: string): void {
+  const r = sim.region(region);
+  for (const b of r.buildings) {
+    const yaw = b.door === 'n' || b.door === 's' ? 0 : Math.PI / 2;
+    spawnUsable(sim, { id: `${b.id}.door`, type: 'usable', def: 'door', usable: 'door', x: b.doorCell.x, z: b.doorCell.z, yaw, qty: 1, locked: b.locked, keyId: b.keyId }, region);
+  }
+  for (const p of r.def.placements) spawnPlacement(sim, p, region);
+}

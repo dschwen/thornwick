@@ -1,0 +1,56 @@
+# The Sunken Barrow — a hand-drawn tile dungeon (generator: ascii, 2 m per character).
+# '#' wall, '.' floor, 'P' pillar, 'r' rubble, ' ' solid rock.
+id: crypt
+kind: dungeon
+generator: ascii
+size: 64
+cell: 2
+ambience: crypt
+music: tension
+spawn: { x: 5, z: 37 }
+map:
+  - "##############################"
+  - "#............#...............#"
+  - "#.P........P.#..r.........r..#"
+  - "#............#...............#"
+  - "#............................#"
+  - "#.P........P.#...............#"
+  - "#............#######.#########"
+  - "######.#######.......#.......#"
+  - "     #.#     #.......#.......#"
+  - "     #.#     #...P...#.......#"
+  - "######.#######.......#.......#"
+  - "#............#.......#.......#"
+  - "#..r.........#############.###"
+  - "#............#.........#.....#"
+  - "#....................r.#.....#"
+  - "#............#.........#.....#"
+  - "######.###########.#####.....#"
+  - "#........................#...#"
+  - "#...........................r#"
+  - "#........................#...#"
+  - "##############################"
+lights:
+  - { x: 3, z: 35, y: 1.8, color: 0x7ab8ff, always: true }
+  - { x: 13, z: 7, y: 1.8, color: 0x9a7aff, always: true }
+  - { x: 33, z: 21, y: 1.8, color: 0x5affc8, always: true }
+  - { x: 50, z: 18, y: 2.2, color: 0x7ab8ff, always: true }
+  - { x: 13, z: 28, y: 1.8, color: 0x9a7aff, always: true }
+  - { x: 52, z: 28, y: 1.8, color: 0x7ab8ff, always: true }
+placements:
+  - { id: crypt_exit, type: usable, usable: portal, def: stairs, x: 3, z: 38, portal: { region: valley, x: 150.5, z: 41.5 }, blocks: true }
+  - { id: crypt_shrine, type: usable, usable: lever, def: shrine, x: 9, z: 23, script: shrine, blocks: true }
+  - { id: crypt_lever, type: usable, usable: lever, def: lever, x: 57, z: 3, script: crypt_lever, blocks: true }
+  - { id: crypt_gate, type: usable, usable: door, def: gate, x: 41, z: 13, radius: 1.2, locked: true }
+  - { id: crypt_chest, type: usable, usable: chest, def: chest, x: 55, z: 30, locked: true, keyId: crypt_chest, lockDC: 20, contents: [{ item: chainmail }, { item: long_bow }, { item: gold, qty: 60 }, { item: mana_potion, qty: 2 }] }
+  - { id: crypt_ore, type: item, def: iron_ore, x: 44.5, z: 27.5 }
+  - { id: crypt_ore2, type: item, def: iron_ore, x: 41.5, z: 29.5 }
+  - { id: skel1, type: creature, def: skeleton, x: 9, z: 7 }
+  - { id: skel2, type: creature, def: skeleton_archer, x: 21, z: 4 }
+  - { id: skel3, type: creature, def: skeleton, x: 38, z: 5 }
+  - { id: skel4, type: creature, def: skeleton, x: 50, z: 7 }
+  - { id: skel5, type: creature, def: skeleton_archer, x: 36, z: 27 }
+  - { id: skel8, type: creature, def: skeleton_archer, x: 52, z: 16 }
+  - { id: skel6, type: creature, def: skeleton, x: 9, z: 27 }
+  - { id: skel7, type: creature, def: skeleton, x: 20, z: 29 }
+  - { id: warden, type: creature, def: hollow_warden, x: 31, z: 17 }

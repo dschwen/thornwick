@@ -1,0 +1,23 @@
+{
+  "name": "@world/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.12.0",
+    "@world/shared": "*",
+    "preact": "^11.3.0",
+    "three": "^0.188.0",
+    "@world/content": "*"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "vite": "^8.4.6"
+  }
+}

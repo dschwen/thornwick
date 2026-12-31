@@ -1,0 +1,183 @@
+import { COMPONENT_NAMES, type Components } from '../components';
+import type { Entity } from '../ecs';
+import { rebuildDynamicNav } from './spawn';
+import type { FlagValue, QuestState, Simulation } from './simulation';
+
+/**
+ * Diff-based save games (DESIGN.md §17): authored entities that never changed are
+ * not stored — they are rebuilt from content — so saves stay small.
+ */
+export const SAVE_VERSION = 2;
+
+export interface SavedEntity {
+  id: number;
+  c: Partial<Components>;
+}
+
+export interface SaveGame {
+  v: number;
+  seed: number;
+  content: string;
+  time: number;
+  tick: number;
+  minutes: number;
+  rng: number;
+  nextId: number;
+  flags: Record<string, FlagValue>;
+  quests: [string, QuestState][];
+  kills: Record<string, number>;
+  shopStock: Record<string, Record<string, number>>;
+  timers: { at: number; script: string; args: Record<string, unknown> }[];
+  players: { id: string; name: string; keywords: string[] }[];
+  entities: SavedEntity[];
+  removedAuthored: string[];
+  navOverrides: Record<string, { x: number; z: number; block: boolean }[]>;
+  stored: Record<string, SavedEntity[]>;
+}
+
+/** Version upgrades. Each entry migrates a save *from* that version to the next. */
+export const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, unknown>> = {
+  1: (s) => ({ ...s, v: 2, timers: [], stored: {}, navOverrides: {} }),
+};
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+function dump(sim: Simulation, e: Entity): Partial<Components> {
+  const c: Record<string, unknown> = {};
+  for (const name of COMPONENT_NAMES) {
+    const v = sim.world.get(e, name);
+    if (v !== undefined) c[name] = clone(v);
+  }
+  return c as Partial<Components>;
+}
+
+export function serializeSave(sim: Simulation): SaveGame {
+  const entities: SavedEntity[] = [];
+  for (const e of [...sim.world.entities].sort((a, b) => a - b)) {
+    if (!sim.world.has(e, 'authored') || sim.touched.has(e)) entities.push({ id: e, c: dump(sim, e) });
+  }
+  const navOverrides: SaveGame['navOverrides'] = {};
+  for (const [id, r] of sim.regions) if (r.def.navOverrides.length) navOverrides[id] = clone(r.def.navOverrides);
+  return {
+    v: SAVE_VERSION,
+    seed: sim.seed,
+    content: sim.db.hash,
+    time: sim.time,
+    tick: sim.tick,
+    minutes: sim.minutes,
+    rng: sim.rng.state,
+    nextId: sim.world.nextEntityId,
+    flags: clone(sim.flags),
+    quests: clone([...sim.quests.entries()]),
+    kills: clone(sim.kills),
+    shopStock: clone(sim.shopStock),
+    timers: clone(sim.timers),
+    players: [...sim.players.values()].map((p) => ({ id: p.id, name: p.name, keywords: [...p.keywords] })),
+    entities,
+    removedAuthored: [...sim.removedAuthored],
+    navOverrides,
+    stored: clone(sim.storedParties),
+  };
+}
+
+export function migrate(raw: Record<string, unknown>): SaveGame {
+  let s = raw;
+  let guard = 0;
+  while (typeof s.v === 'number' && s.v < SAVE_VERSION && guard++ < 50) {
+    const m = MIGRATIONS[s.v];
+    if (!m) throw new Error(`No migration from save version ${s.v}`);
+    s = m(s);
+  }
+  if (s.v !== SAVE_VERSION) throw new Error(`Unsupported save version ${String(s.v)}`);
+  return s as unknown as SaveGame;
+}
+
+function restoreEntity(sim: Simulation, id: Entity, c: Partial<Components>): void {
+  if (sim.world.alive(id)) for (const name of COMPONENT_NAMES) sim.world.remove(id, name);
+  else sim.world.create(id);
+  for (const name of COMPONENT_NAMES) {
+    const v = c[name];
+    if (v !== undefined) sim.world.add(id, name, clone(v) as never);
+  }
+  const a = sim.world.get(id, 'authored');
+  if (a) sim.authoredIndex.set(a.id, id);
+}
+
+/** Load a save into a freshly constructed Simulation (same seed & content). */
+export function loadSave(sim: Simulation, raw: Record<string, unknown>): void {
+  const s = migrate(raw);
+  if (s.content !== sim.db.hash) console.warn(`[save] content changed since save (${s.content} → ${sim.db.hash}); loading anyway`);
+  sim.time = s.time;
+  sim.tick = s.tick;
+  sim.minutes = s.minutes;
+  sim.rng.state = s.rng;
+  sim.flags = clone(s.flags);
+  sim.quests = new Map(clone(s.quests));
+  sim.kills = clone(s.kills);
+  sim.shopStock = clone(s.shopStock);
+  sim.timers = clone(s.timers);
+  sim.storedParties = clone(s.stored ?? {});
+  for (const id of s.removedAuthored) {
+    const e = sim.authoredIndex.get(id);
+    if (e !== undefined) sim.destroy(e);
+    sim.removedAuthored.add(id);
+  }
+  for (const se of s.entities) restoreEntity(sim, se.id, se.c);
+  sim.world.nextEntityId = s.nextId;
+  for (const [region, ov] of Object.entries(s.navOverrides ?? {})) {
+    const r = sim.regions.get(region);
+    if (!r) continue;
+    r.def.navOverrides = clone(ov);
+    for (const o of ov) if (r.nav.inside(o.x, o.z)) r.nav.blocked[o.z * r.nav.width + o.x] = o.block ? 1 : 0;
+  }
+  rebuildDynamicNav(sim);
+  for (const p of s.players) {
+    const st = sim.ensurePlayer(p.id, p.name);
+    for (const k of p.keywords) st.keywords.add(k);
+  }
+  // Everything restored counts as touched so the next save keeps it.
+  for (const se of s.entities) sim.touched.add(se.id);
+  sim.dirty.clear();
+  sim.removed = [];
+}
+
+/** Detach a player's party (and everything they carry) when they leave a co-op world. */
+export function storeParty(sim: Simulation, playerId: string): void {
+  const party = sim.partyOf(playerId);
+  if (!party.length) return;
+  const all: Entity[] = [];
+  const visit = (e: Entity): void => {
+    all.push(e);
+    for (const c of sim.childrenOf(e)) visit(c);
+  };
+  party.forEach(visit);
+  sim.storedParties[playerId] = all.map((e) => {
+    const c = dump(sim, e);
+    delete c.intent;
+    return { id: e, c };
+  });
+  for (const p of party) sim.destroy(p);
+}
+
+/** Re-create a stored party with fresh entity ids. Returns true if there was one. */
+export function restoreParty(sim: Simulation, playerId: string): boolean {
+  const stored = sim.storedParties[playerId];
+  if (!stored?.length) return false;
+  delete sim.storedParties[playerId];
+  const remap = new Map<number, Entity>();
+  for (const se of stored) remap.set(se.id, sim.world.create());
+  for (const se of stored) {
+    const id = remap.get(se.id)!;
+    const c = clone(se.c);
+    if (c.contained) c.contained.parent = remap.get(c.contained.parent) ?? c.contained.parent;
+    if (c.equipped) c.equipped.owner = remap.get(c.equipped.owner) ?? c.equipped.owner;
+    if (c.combatant) c.combatant.lastAttacker = null;
+    if (c.mover) c.mover = { path: [], index: 0, pending: null };
+    for (const name of COMPONENT_NAMES) {
+      const v = c[name];
+      if (v !== undefined) sim.world.add(id, name, v as never);
+    }
+    sim.markDirty(id);
+  }
+  return true;
+}

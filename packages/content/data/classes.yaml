@@ -1,0 +1,28 @@
+- id: warrior
+  hpPerLevel: 10
+  mpPerLevel: 0
+  primary: might
+  growth: [might, vigor, finesse]
+  defaultAi: aggressive
+  abilities: [{ level: 1, ability: power_strike }, { level: 3, ability: cleave }, { level: 5, ability: rally }]
+- id: ranger
+  hpPerLevel: 8
+  mpPerLevel: 0
+  primary: finesse
+  growth: [finesse, vigor, might]
+  defaultAi: ranged
+  abilities: [{ level: 1, ability: aimed_shot }, { level: 3, ability: volley }]
+- id: priest
+  hpPerLevel: 7
+  mpPerLevel: 6
+  primary: spirit
+  growth: [spirit, vigor, presence]
+  defaultAi: healer
+  abilities: [{ level: 1, ability: heal }, { level: 2, ability: bless }, { level: 3, ability: smite }]
+- id: mage
+  hpPerLevel: 5
+  mpPerLevel: 8
+  primary: intellect
+  growth: [intellect, spirit, finesse]
+  defaultAi: defend
+  abilities: [{ level: 1, ability: firebolt }, { level: 2, ability: frost_ward }, { level: 3, ability: flame_burst }]

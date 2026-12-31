@@ -1,0 +1,196 @@
+ui:
+  tactical_hold: Taktik-Taste halten für Zeitlupe
+  help_hint: "H für Hilfe, Esc für Menü und Optionen."
+  miss: verfehlt
+  title: Thornwick
+  subtitle: Eine Geschichte aus dem Tal
+  new_game: Neues Spiel
+  continue: Fortsetzen
+  load: Laden
+  join_online: Online-Welt betreten
+  world_name: Welt
+  player_name: Dein Name
+  start: Beginnen
+  options: Optionen
+  save: Speichern
+  saved: Spiel gespeichert.
+  load_game: Spiel laden
+  saved_games: Spielstände
+  no_saves: Noch keine Spielstände.
+  delete: Löschen
+  main_menu: Hauptmenü
+  resume: Weiter
+  paused: PAUSE
+  inventory: Inventar
+  journal: Tagebuch
+  map: Karte
+  abilities: Fähigkeiten
+  character: Charakter
+  close: Schließen
+  take_all: Alles nehmen
+  weight: Gewicht
+  defense: Verteidigung
+  level: Stufe
+  xp: Erfahrung
+  hp: Leben
+  mp: Mana
+  gold: Gold
+  equipment: Ausrüstung
+  pack: Gepäck
+  quests: Aufgaben
+  keywords: Bekannte Themen
+  completed: Erledigt
+  active: Aktiv
+  buy: Kaufen
+  sell: Verkaufen
+  price: Preis
+  closed: Geschlossen
+  shop_closed: Der Laden ist gerade geschlossen.
+  craft: Herstellen
+  ingredients: Benötigt
+  ask_about: Fragen nach…
+  goodbye: Auf Wiedersehen
+  combat_log: Protokoll
+  ai: Verhalten
+  formation: Formation
+  look: Ansehen
+  use: Benutzen
+  take: Nehmen
+  talk: Sprechen
+  attack: Angreifen
+  pick_lock: Schloss knacken
+  push: Schieben
+  use_with: Benutzen mit…
+  drop: Ablegen
+  equip: Anlegen
+  unequip: Ablegen
+  consume: Essen / trinken
+  loot: Plündern
+  rest: Rasten
+  open: Öffnen
+  cancel: Abbrechen
+  quality: Grafikqualität
+  quality_low: Niedrig
+  quality_medium: Mittel
+  quality_high: Hoch
+  quality_ultra: Ultra
+  volume_master: Gesamtlautstärke
+  volume_music: Musik
+  volume_ambience: Umgebung
+  volume_sfx: Effekte
+  language: Sprache
+  ui_scale: Oberflächengröße
+  font_dyslexic: Legasthenie-freundliche Schrift
+  colorblind: Farbenblind-sichere Farben
+  reduce_motion: Bewegung reduzieren
+  subtitle_size: Textgröße
+  autopause: Pausieren, wenn Feinde auftauchen
+  show_markers: Aufgabenhinweise auf der Karte
+  keybindings: Tastenbelegung
+  press_key: Taste drücken…
+  help: Hilfe
+  console: Konsole
+  editor: Editor
+  downed: Bewusstlos
+  players: Spieler
+  pause_votes: "{n}/{total} für Pause"
+  tactical: Taktische Zeitlupe
+  connecting: Verbinde…
+  building_world: Die Welt entsteht…
+  disconnected: Verbindung getrennt
+  single_player: Einzelspieler
+  online: Online
+  select_target: Ziel wählen
+  select_point: Zielort wählen
+  need_selection: Wähle zuerst ein Gruppenmitglied.
+  recipes: Rezepte
+  no_recipes: Hier lässt sich nichts herstellen.
+  carry: Trägt
+  region: Gebiet
+time:
+  day: Tag {day}
+  night: Nacht
+  dawn: Morgengrauen
+  morning: Morgen
+  midday: Mittag
+  afternoon: Nachmittag
+  evening: Abend
+attr:
+  might: Kraft
+  finesse: Geschick
+  vigor: Ausdauer
+  intellect: Verstand
+  spirit: Geist
+  presence: Ausstrahlung
+skill:
+  melee: Nahkampf
+  ranged: Fernkampf
+  arcana: Arkanes
+  faith: Glaube
+  lockpicking: Schlösser knacken
+  persuasion: Überzeugen
+  lore: Wissen
+  survival: Überleben
+slot:
+  head: Kopf
+  body: Körper
+  mainhand: Waffenhand
+  offhand: Schildhand
+  feet: Füße
+ai:
+  passive: Passiv
+  defend: Gruppe verteidigen
+  ranged: Fernkampfunterstützung
+  healer: Heiler
+  aggressive: Angriffslustig
+activity:
+  work: arbeitet
+  eat: isst
+  sleep: schläft
+  socialize: plaudert
+  pray: betet
+  walking: geht
+  idle: wartet
+  fighting: kämpft
+  talking: spricht
+  dead: tot
+class:
+  warrior: Krieger
+  ranger: Waldläuferin
+  priest: Priester
+  mage: Magierin
+region:
+  valley: Tal von Thornwick
+  crypt: Das versunkene Hügelgrab
+item:
+  gold: Goldkronen
+  bread: Laib Brot
+  healing_potion: Heiltrank
+  mana_potion: Manatrank
+  rope: Seil
+  wheat: Weizengarbe
+  flour: Mehlsack
+  long_sword: Langschwert
+  short_bow: Kurzbogen
+  leather_armor: Lederrüstung
+  wooden_shield: Holzschild
+creature:
+  wolf: Grauwolf
+  bandit: Bandit
+  skeleton: Skelett
+  hollow_warden: der Hohle Wächter
+msg:
+  intro: "Du und deine Gefährten erreicht Thornwick, ein stilles Dorf im Tal. Sprich mit den Leuten über ihre Arbeit und die Neuigkeiten."
+  slain: "{name} ist besiegt."
+  learned: "Neues Thema: {keyword}"
+  locked: Verschlossen.
+  unlocked: Aufgeschlossen.
+  nothing_happens: Nichts passiert.
+  rest_danger: Mit Feinden in der Nähe kannst du nicht rasten.
+  rested: Ihr rastet die Nacht hindurch und erwacht erholt.
+  quest_started: "Neue Aufgabe: {quest}"
+  quest_updated: "Aufgabe aktualisiert: {quest}"
+  quest_complete: "Aufgabe erledigt: {quest}"
+  no_gold: Nicht genug Gold.
+  saved: Spiel gespeichert.
+  enemies: Feinde!

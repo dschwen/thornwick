@@ -1,0 +1,483 @@
+ui:
+  tactical_hold: Hold the tactical key for slow motion
+  help_hint: "Press H for help, Esc for the menu and options."
+  miss: miss
+  title: Thornwick
+  subtitle: A tale of the Vale
+  new_game: New Game
+  continue: Continue
+  load: Load
+  join_online: Join Online World
+  world_name: World
+  player_name: Your name
+  start: Begin
+  options: Options
+  save: Save
+  saved: Game saved.
+  load_game: Load Game
+  saved_games: Saved Games
+  no_saves: No saved games yet.
+  delete: Delete
+  main_menu: Main Menu
+  resume: Resume
+  paused: PAUSED
+  inventory: Inventory
+  journal: Journal
+  map: Map
+  abilities: Abilities
+  character: Character
+  close: Close
+  take_all: Take all
+  weight: Weight
+  defense: Defense
+  level: Level
+  xp: Experience
+  hp: Health
+  mp: Mana
+  gold: Gold
+  equipment: Equipment
+  pack: Pack
+  quests: Quests
+  keywords: Known topics
+  completed: Completed
+  active: Active
+  buy: Buy
+  sell: Sell
+  price: Price
+  closed: Closed
+  shop_closed: The shop is closed right now.
+  craft: Craft
+  ingredients: Needs
+  ask_about: Ask about…
+  goodbye: Goodbye
+  combat_log: Log
+  ai: Behaviour
+  formation: Formation
+  look: Look
+  use: Use
+  take: Take
+  talk: Talk
+  attack: Attack
+  pick_lock: Pick lock
+  push: Push
+  use_with: Use with…
+  drop: Drop
+  equip: Equip
+  unequip: Unequip
+  consume: Eat / drink
+  loot: Loot
+  rest: Rest
+  open: Open
+  cancel: Cancel
+  quality: Graphics quality
+  quality_low: Low
+  quality_medium: Medium
+  quality_high: High
+  quality_ultra: Ultra
+  volume_master: Master volume
+  volume_music: Music
+  volume_ambience: Ambience
+  volume_sfx: Effects
+  language: Language
+  ui_scale: Interface scale
+  font_dyslexic: Dyslexia-friendly font
+  colorblind: Colour-blind safe colours
+  reduce_motion: Reduce motion
+  subtitle_size: Text size
+  autopause: Pause when enemies appear
+  show_markers: Show quest hints on the map
+  keybindings: Key bindings
+  press_key: Press a key…
+  help: Help
+  console: Console
+  editor: Editor
+  downed: Downed
+  players: players
+  pause_votes: "{n}/{total} voted to pause"
+  tactical: Tactical slow-motion
+  connecting: Connecting…
+  building_world: Building the world…
+  disconnected: Disconnected
+  single_player: Single-player
+  online: Online
+  select_target: Choose a target
+  select_point: Choose where to cast
+  need_selection: Select a party member first.
+  mp_cost: "{n} MP"
+  cooldown: "{n}s"
+  recipes: Recipes
+  no_recipes: Nothing can be made here.
+  qty: Qty
+  carry: Carrying
+  you: You
+  region: Region
+  explored: Explored
+  dev_mode: Developer mode
+  replay: Replay
+  speed: Speed
+  benchmark: Measuring performance…
+time:
+  day: Day {day}
+  night: Night
+  dawn: Dawn
+  morning: Morning
+  midday: Midday
+  afternoon: Afternoon
+  evening: Evening
+help:
+  l1: <b>Left click</b> select · move · default action (talk, take, open, attack)
+  l2: <b>Right click</b> object for actions · <b>right-drag</b> ground for formation facing
+  l3: <b>Drag</b> box-select · <b>Shift</b> add · <b>1–6</b> member · <b>Ctrl+A</b> all
+  l4: <b>WASD</b> pan · <b>Q/E</b> rotate · <b>wheel</b> zoom · <b>Space</b> pause · <b>Tab</b> highlight
+  l5: <b>I</b> inventory · <b>J</b> journal · <b>M</b> map · <b>K</b> abilities · <b>Esc</b> menu · <b>~</b> console · <b>F1</b> editor
+attr:
+  might: Might
+  finesse: Finesse
+  vigor: Vigor
+  intellect: Intellect
+  spirit: Spirit
+  presence: Presence
+skill:
+  melee: Melee
+  ranged: Ranged
+  arcana: Arcana
+  faith: Faith
+  lockpicking: Lockpicking
+  persuasion: Persuasion
+  lore: Lore
+  survival: Survival
+slot:
+  head: Head
+  body: Body
+  mainhand: Main hand
+  offhand: Off hand
+  feet: Feet
+ai:
+  passive: Passive
+  defend: Defend party
+  ranged: Ranged support
+  healer: Healer
+  aggressive: Aggressive
+formation:
+  v: V
+  line: Line
+  column: Column
+  wedge: Wedge
+  loose: Loose
+activity:
+  work: working
+  eat: eating
+  sleep: sleeping
+  socialize: chatting
+  pray: praying
+  walking: walking
+  idle: idle
+  fighting: fighting
+  talking: talking
+  dead: dead
+class:
+  warrior: Warrior
+  ranger: Ranger
+  priest: Priest
+  mage: Mage
+region:
+  valley: Thornwick Vale
+  crypt: The Sunken Barrow
+usable:
+  door: Door
+  gate: Iron gate
+  chest: Chest
+  bed: Bed
+  well: Well
+  millstone: Millstone
+  forge: Forge
+  oven: Oven
+  altar: Altar
+  loom: Loom
+  table: Table
+  barrel: Barrel
+  crate: Crate
+  sign: Sign
+  bell: Chapel bell
+  campfire: Campfire
+  barrow_door: Barrow entrance
+  stairs: Stairs up
+  shrine: Ancient shrine
+  lever: Lever
+station:
+  millstone: Millstone
+  forge: Forge
+  oven: Oven
+  altar: Altar
+recipe:
+  mill_flour: Grind flour
+  bake_bread: Bake bread
+  smelt_iron: Smelt iron
+  forge_long_sword: Forge a long sword
+  brew_potion: Brew healing potion
+ability:
+  power_strike: Power Strike
+  power_strike.desc: A heavy blow that adds 1d6 damage.
+  cleave: Cleave
+  cleave.desc: Strike every enemy around you.
+  rally: Rally
+  rally.desc: Inspire nearby allies (+1 attack, +2 damage).
+  aimed_shot: Aimed Shot
+  aimed_shot.desc: A careful shot for 1d8 extra damage.
+  volley: Volley
+  volley.desc: Rain arrows on an area.
+  heal: Heal
+  heal.desc: Restore 2d6+2 health to an ally.
+  bless: Bless
+  bless.desc: Allies nearby gain +2 attack and +1 defense.
+  smite: Smite
+  smite.desc: Holy damage against one foe.
+  firebolt: Firebolt
+  firebolt.desc: Hurl fire for 2d6 damage.
+  flame_burst: Flame Burst
+  flame_burst.desc: An explosion of fire (3d6) in an area.
+  frost_ward: Frost Ward
+  frost_ward.desc: A shell of ice (+3 defense).
+  grave_chill: Grave Chill
+  grave_chill.desc: Freezing cold that slows the living.
+effect:
+  well_fed: Well fed
+  blessed: Blessed
+  warded: Warded
+  rallied: Rallied
+  chilled: Chilled
+item:
+  gold: gold crowns
+  gold.desc: The coin of the realm.
+  dagger: dagger
+  dagger.desc: Quick and quiet.
+  short_sword: short sword
+  short_sword.desc: A plain, reliable blade.
+  long_sword: long sword
+  long_sword.desc: Balanced steel, a knight's weapon.
+  steel_sword: Brannoc's steel sword
+  steel_sword.desc: The finest blade in the vale.
+  rusty_sword: rusty sword
+  rusty_sword.desc: More rust than sword.
+  war_axe: war axe
+  war_axe.desc: Heavy and brutal.
+  mace: mace
+  mace.desc: A flanged iron head on an ash haft.
+  staff: quarterstaff
+  staff.desc: Six feet of seasoned oak.
+  short_bow: short bow
+  short_bow.desc: Light and quick to draw.
+  long_bow: long bow
+  long_bow.desc: Yew, taller than a man.
+  robe: robe
+  robe.desc: Simple woollen robes.
+  leather_armor: leather armour
+  leather_armor.desc: Boiled leather, oiled and stitched.
+  chainmail: chainmail
+  chainmail.desc: Interlocking rings of iron.
+  moonweave_cloak: moonweave cloak
+  moonweave_cloak.desc: It shimmers like the night sky.
+  wooden_shield: wooden shield
+  wooden_shield.desc: Oak planks with an iron rim.
+  iron_helm: iron helm
+  iron_helm.desc: Keeps the brains in.
+  boots: leather boots
+  boots.desc: Sturdy walking boots.
+  bread: loaf of bread
+  bread.desc: Fresh bread. Eating it leaves you well fed.
+  apple: apple
+  apple.desc: Crisp and red.
+  ale: mug of ale
+  ale.desc: Rook's finest.
+  water_flask: flask of water
+  water_flask.desc: Clear well water.
+  healing_potion: healing potion
+  healing_potion.desc: Restores 2d8+2 health.
+  mana_potion: mana potion
+  mana_potion.desc: Restores 2d6+2 mana.
+  backpack: backpack
+  backpack.desc: Holds a good deal more than pockets.
+  pouch: pouch
+  pouch.desc: A small leather pouch.
+  rope: rope
+  rope.desc: Thirty feet of hemp. Endlessly useful.
+  lockpick: lockpick
+  lockpick.desc: For locks that have lost their keys.
+  empty_flask: empty flask
+  empty_flask.desc: Fill it at a well.
+  wheat: wheat sheaf
+  wheat.desc: Grind two at a millstone for flour.
+  flour: sack of flour
+  flour.desc: Bake it with water at an oven.
+  iron_ore: iron ore
+  iron_ore.desc: Heavy, rust-red rock.
+  coal: lump of coal
+  coal.desc: Burns hot in a forge.
+  iron_ingot: iron ingot
+  iron_ingot.desc: Ready for the anvil.
+  wolf_pelt: wolf pelt
+  wolf_pelt.desc: Thick grey fur.
+  moonpetal: moonpetal
+  moonpetal.desc: It glows faintly, even in daylight.
+  smith_hammer: Brannoc's hammer
+  smith_hammer.desc: A smith's hammer, its haft worn smooth.
+  ledger: Rook's ledger
+  ledger.desc: Every debt in the valley, in red ink.
+  barrow_key: barrow key
+  barrow_key.desc: Green-bronze, heavy and very old.
+  old_key: old key
+  old_key.desc: Found at the bottom of the well.
+  warden_crown: Warden's circlet
+  warden_crown.desc: A tarnished circlet of office.
+  village_chronicle: Chronicle of Thornwick
+  village_chronicle.desc: A thin, well-thumbed book.
+  village_chronicle.text: "«In the year the river froze, the Warden of the Vale was laid beneath the north hill with his key and his oath. Should the lights ever burn over his barrow, the oath has woken, and he will guard against the living as once he guarded them.»"
+  hermit_journal: Wennick's notes
+  hermit_journal.desc: Scrawled notes, smelling of smoke.
+  hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
+creature:
+  edda: Edda the Miller
+  brannoc: Brannoc the Smith
+  ysolde: Ysolde the Weaver
+  tam: Tam the Farmer
+  agathe: Mother Agathe
+  rook: Rook the Innkeeper
+  wennick: Old Wennick
+  wolf: grey wolf
+  bandit: bandit
+  bandit_archer: bandit archer
+  skeleton: skeleton
+  skeleton_archer: skeleton archer
+  hollow_warden: the Hollow Warden
+quest:
+  q_mill: Wheat for the Mill
+  q_mill.10: Edda the miller needs four wheat sheaves from Tam's storm-flattened field, west of the chapel.
+  q_mill.20: I have the wheat. I should bring it to Edda at the mill yard.
+  q_mill.100: Edda ground the wheat into flour and gave me three sacks.
+  q_feast: Bread for the Harvest Feast
+  q_feast.10: Rook wants three loaves of bread for his harvest feast. Flour and a flask of water make two loaves at the tavern oven.
+  q_feast.20: I have three loaves. Rook will be pleased.
+  q_feast.100: Rook's feast is saved, and he paid me well.
+  q_hammer: The Smith's Hammer
+  q_hammer.10: Brannoc dropped his hammer near the wolf den in the north-east woods.
+  q_hammer.20: I found Brannoc's hammer. I should return it to the smithy.
+  q_hammer.100: Brannoc has his hammer back and forged me a helm.
+  q_wolves: Wolves at the Fold
+  q_wolves.10: Tam asked me to kill three wolves from the den in the north-east woods.
+  q_wolves.20: Three wolves are dead. Tam will want to hear.
+  q_wolves.100: Tam's sheep are safe. He paid what he could.
+  q_moonpetal: Threads of Moonlight
+  q_moonpetal.10: Ysolde can weave a moonweave cloak from three moonpetals. They bloom on the lake shore south-east of the tavern between 21:00 and 4:00.
+  q_moonpetal.20: I have three moonpetals for Ysolde.
+  q_moonpetal.100: Ysolde wove me a cloak of moonweave.
+  q_bell: The Silent Bell
+  q_bell.10: Mother Agathe's chapel bell has no rope. I should fix a rope to the bell frame in the chapel yard.
+  q_bell.20: The bell rings again. Agathe will be glad.
+  q_bell.100: Agathe thanked me with healing potions.
+  q_well: Something in the Well
+  q_well.10: Rook says something glints at the bottom of the village well. A rope might reach it.
+  q_well.100: I fished an old key out of the well. What does it open?
+  q_ledger: The Innkeeper's Ledger
+  q_ledger.10: Bandits camped north-west of the village stole Rook's ledger.
+  q_ledger.20: I have Rook's ledger. Time to return it.
+  q_ledger.100: Rook has his ledger back.
+  q_iron: Iron for the Forge
+  q_iron.10: Brannoc needs three lumps of iron ore — from the hills, or the barrow.
+  q_iron.20: I have three lumps of iron ore for Brannoc.
+  q_iron.100: Brannoc forged me a sword of fine steel.
+  q_barrow: The Sunken Barrow
+  q_barrow.10: Green lights burn above the old barrow on the north hill. Mother Agathe sent me to Old Wennick, the hermit of the eastern woods.
+  q_barrow.20: Wennick gave me the barrow key. The entrance is on the north hill.
+  q_barrow.30: I have entered the barrow. Somewhere within lies the Hollow Warden. A lever in the east hall opens his gate.
+  q_barrow.40: The Hollow Warden is destroyed. I should tell Mother Agathe.
+  q_barrow.100: The barrow is quiet again. Thornwick is safe.
+sign:
+  tavern: "THE WANDERING LANTERN — Food · Drink · Beds"
+  village: "THORNWICK. Travellers welcome. Ask at the Wandering Lantern."
+dlg:
+  unknown: "\"I don't know anything about that.\""
+bark:
+  edda:
+    work1: The stone won't turn itself…
+    work2: Where's that wheat when you need it?
+    social1: Another ale, Rook!
+  brannoc:
+    work1: "*clang* *clang*"
+    work2: Hotter… hotter…
+  ysolde:
+    social1: Lovely evening, isn't it?
+    social2: The petals should be out tonight.
+  tam:
+    work1: Blasted storm.
+    work2: Wolves again last night…
+  agathe:
+    pray1: Light keep us…
+  rook:
+    work1: Ale! Bread! Gossip!
+    work2: Who's paying for this round?
+  wennick:
+    idle1: The crows are restless.
+    idle2: Hmph.
+msg:
+  intro: "You and your companions arrive in Thornwick, a quiet village in the vale. Talk to the villagers — ask about their job and the local news."
+  slain: "{name} is slain."
+  learned: "New topic: {keyword}"
+  no_path: "{name} can't find a way there."
+  locked: It's locked.
+  unlocked: Unlocked.
+  locked_it: Locked.
+  blocked: Something is in the way.
+  nothing_happens: Nothing happens.
+  not_locked: It isn't locked.
+  need_lockpick: You need a lockpick.
+  pick_ok: "The lock clicks open ({roll} vs {dc})."
+  pick_fail: "The lock resists ({roll} vs {dc})."
+  pick_broke: The lockpick snaps!
+  wont_budge: It won't budge.
+  cannot_consume: You can't eat or drink that.
+  consumed: "{name} consumes the {item}."
+  rest_danger: You cannot rest with enemies nearby.
+  rest_wait: Everyone must gather here before resting.
+  rested: You rest through the night and wake refreshed.
+  cannot_cast: Not enough mana, or not ready.
+  party_defeated: Darkness… You wake at the chapel, bruised but alive.
+  revived: "{name} gets back up."
+  downed: "{name} falls!"
+  xp: "Each conscious party member gains {xp} experience."
+  dropped_full: "No room in the pack — the {item} lands on the ground."
+  received: "Received: {qty} × {item}"
+  check_ok: "{skill} check succeeded ({roll} vs {dc})."
+  check_fail: "{skill} check failed ({roll} vs {dc})."
+  busy_talking: They're talking to someone else.
+  quest_started: "New quest: {quest}"
+  quest_updated: "Quest updated: {quest}"
+  quest_complete: "Quest complete: {quest}"
+  shop_closed: Come back during opening hours.
+  out_of_stock: Out of stock.
+  no_gold: Not enough gold.
+  bought: "Bought {qty} × {item} for {cost} gold."
+  wont_buy: The merchant won't buy that.
+  sold: "Sold {qty} × {item} for {price} gold."
+  too_far: Too far away.
+  missing_ingredients: You don't have the ingredients.
+  crafted: "Made: {recipe}"
+  filled_flask: You fill the flask with cold well water.
+  well_empty: Only water and old leaves down there now.
+  well_key: You lower the rope and fish up… an old key!
+  well_look: A deep, cold well.
+  well_glint: Something glints far down in the dark water. A rope might reach it.
+  bell_fixed: You tie the new rope to the bell frame.
+  bell_broken: The bell rope has snapped. A new rope is needed.
+  bell_rings: The chapel bell rings out across the valley.
+  lever: With a grinding of old iron, a gate opens somewhere.
+  shrine_spent: The shrine's light has faded.
+  shrine: Warm light washes over you. Your wounds close.
+  saved: Game saved.
+  loaded: Game loaded.
+  enemies: Enemies!
+err:
+  not_item: That isn't an item.
+  inside_itself: You can't put something inside itself.
+  not_container: That can't hold anything.
+  no_room: There's no room for that.
+  wrong_slot: That doesn't go there.

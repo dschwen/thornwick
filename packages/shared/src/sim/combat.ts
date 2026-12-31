@@ -1,0 +1,490 @@
+import type { Combatant, Intent } from '../components';
+import type { AbilityDef } from '../content/schema';
+import type { Entity } from '../ecs';
+import {
+  SEGMENT_SECONDS,
+  attackBonus,
+  levelForXp,
+  maxHpFor,
+  maxMpFor,
+  mod,
+  resolveAttack,
+  roll,
+  type Attrs,
+} from '../rules/rules';
+import { equipmentOf, spawnItem } from './items';
+import { requestMove, stopMoving } from './movement';
+import type { Simulation } from './simulation';
+
+export interface Weapon {
+  damage: string;
+  speed: number;
+  range: number;
+  ranged: boolean;
+  skill: string;
+  attr: keyof Attrs;
+  fx: string;
+}
+
+const UNARMED: Weapon = { damage: '1d3', speed: 4, range: 1.2, ranged: false, skill: 'melee', attr: 'might', fx: 'punch' };
+
+export function isHostile(sim: Simulation, a: Entity, b: Entity): boolean {
+  const fa = sim.world.get(a, 'actor')?.faction;
+  const fb = sim.world.get(b, 'actor')?.faction;
+  if (!fa || !fb) return false;
+  return sim.db.hostile(fa, fb);
+}
+
+export function effectMods(sim: Simulation, e: Entity): { attack: number; defense: number; damage: number; speedMul: number } {
+  const out = { attack: 0, defense: 0, damage: 0, speedMul: 1 };
+  for (const fx of sim.world.get(e, 'effects')?.list ?? []) {
+    const d = sim.db.effects.get(fx.id);
+    if (!d) continue;
+    out.attack += d.attack;
+    out.defense += d.defense;
+    out.damage += d.damage;
+    out.speedMul *= d.speedMul;
+  }
+  return out;
+}
+
+export function weaponOf(sim: Simulation, e: Entity): Weapon {
+  const main = equipmentOf(sim, e).get('mainhand');
+  if (main !== undefined) {
+    const def = sim.db.items.get(sim.world.get(main, 'item')!.def);
+    if (def?.weapon) {
+      const w = def.weapon;
+      return { damage: w.damage, speed: w.speed, range: w.range, ranged: w.ranged, skill: w.skill, attr: w.attr, fx: w.ranged ? 'arrow' : 'slash' };
+    }
+  }
+  const nat = sim.world.get(e, 'stats')?.natural;
+  if (nat) return { damage: nat.damage, speed: nat.speed, range: nat.range, ranged: nat.range > 3, skill: 'melee', attr: 'might', fx: nat.range > 3 ? 'arrow' : 'bite' };
+  return UNARMED;
+}
+
+export function defenseOf(sim: Simulation, e: Entity): number {
+  const st = sim.world.get(e, 'stats');
+  if (!st) return 10;
+  let d = st.defense;
+  for (const item of equipmentOf(sim, e).values()) d += sim.db.items.get(sim.world.get(item, 'item')!.def)?.armor?.defense ?? 0;
+  return d + effectMods(sim, e).defense;
+}
+
+export function alive(sim: Simulation, e: Entity): boolean {
+  const a = sim.world.get(e, 'actor');
+  return !!a && !a.dead && !sim.world.has(e, 'hidden');
+}
+
+function setIntent(sim: Simulation, e: Entity, intent: Partial<Intent> & Pick<Intent, 'type'>): void {
+  sim.world.add(e, 'intent', { target: null, point: null, ability: null, item: null, player: null, manual: false, repathAt: 0, ...intent });
+}
+
+export function clearIntent(sim: Simulation, e: Entity): void {
+  sim.world.remove(e, 'intent');
+}
+
+function nearestHostile(sim: Simulation, e: Entity, radius: number, filter?: (o: Entity) => boolean): Entity | null {
+  const t = sim.world.get(e, 'transform')!;
+  const nav = sim.region(t.region).nav;
+  let best: Entity | null = null;
+  let bestD = Infinity;
+  for (const o of sim.hashes.get(t.region)?.query(t.x, t.z, radius) ?? []) {
+    if (o === e || !alive(sim, o) || !isHostile(sim, e, o)) continue;
+    if (filter && !filter(o)) continue;
+    const ot = sim.world.get(o, 'transform')!;
+    const d = Math.hypot(ot.x - t.x, ot.z - t.z);
+    if (d < bestD && nav.lineWalkable(t, ot)) {
+      bestD = d;
+      best = o;
+    }
+  }
+  return best;
+}
+
+function abilityReady(sim: Simulation, e: Entity, ab: AbilityDef): boolean {
+  const st = sim.world.get(e, 'stats')!;
+  return st.mp >= ab.cost && (st.cooldowns[ab.id] ?? 0) <= sim.time;
+}
+
+/** AI decisions (monsters and party presets) plus downed/wipe handling. */
+export function combatSystem(sim: Simulation, active: Set<string>): void {
+  const engagedPlayers = new Set<string>();
+  for (const e of sim.world.query('combatant', 'actor', 'transform')) {
+    if (!sim.world.alive(e)) continue;
+    const t = sim.world.get(e, 'transform')!;
+    if (!active.has(t.region)) continue;
+    const a = sim.world.get(e, 'actor')!;
+    const c = sim.world.get(e, 'combatant')!;
+    const intent = sim.world.get(e, 'intent');
+    if (a.dead) {
+      if (a.kind === 'pc') reviveCheck(sim, e, c);
+      continue;
+    }
+    if (intent?.type === 'attack' && intent.target !== null) {
+      const owner = sim.world.get(intent.target, 'owner')?.playerId;
+      if (owner) engagedPlayers.add(owner);
+      const mine = sim.world.get(e, 'owner')?.playerId;
+      if (mine) engagedPlayers.add(mine);
+    }
+    // Think twice a second, staggered by entity id. Derived from the clock alone so
+    // untouched authored creatures need no saved AI timer.
+    const phase = (e % 10) * 0.1;
+    if (Math.floor(sim.time * 2 + phase) === Math.floor(sim.prevTime * 2 + phase)) continue;
+    if (a.kind === 'monster') monsterThink(sim, e, c);
+    else if (a.kind === 'pc' && c.manualUntil <= sim.time && !(intent?.manual)) partyThink(sim, e, c);
+  }
+  for (const p of sim.players.values()) {
+    const was = p.inCombat;
+    p.inCombat = engagedPlayers.has(p.id);
+    if (p.inCombat && !was) sim.emit({ k: 'sighted', to: p.id });
+  }
+}
+
+function monsterThink(sim: Simulation, e: Entity, c: Combatant): void {
+  const t = sim.world.get(e, 'transform')!;
+  const intent = sim.world.get(e, 'intent');
+  const homeD = Math.hypot(t.x - c.home.x, t.z - c.home.z);
+  // Leash: too far from home → go back and recover.
+  if (homeD > c.aggro * 2.5) {
+    clearIntent(sim, e);
+    const st = sim.world.get(e, 'stats')!;
+    st.hp = st.maxHp;
+    sim.markDirty(e);
+    requestMove(sim, e, c.home);
+    return;
+  }
+  if (intent?.type === 'attack' && intent.target !== null && alive(sim, intent.target)) {
+    maybeUseAbility(sim, e, intent.target);
+    return;
+  }
+  const target = (c.lastAttacker !== null && alive(sim, c.lastAttacker) ? c.lastAttacker : null) ?? nearestHostile(sim, e, c.aggro);
+  if (target !== null) {
+    setIntent(sim, e, { type: 'attack', target });
+    sim.world.get(e, 'actor')!.activity = 'fighting';
+    sim.markDirty(e);
+  } else if (intent) {
+    clearIntent(sim, e);
+  }
+}
+
+function maybeUseAbility(sim: Simulation, e: Entity, target: Entity): void {
+  const st = sim.world.get(e, 'stats')!;
+  for (const id of st.abilities) {
+    const ab = sim.db.abilities.get(id);
+    if (!ab || !abilityReady(sim, e, ab) || sim.rng.next() > 0.35) continue;
+    if (ab.target === 'enemy' || ab.target === 'point') {
+      setIntent(sim, e, { type: 'cast', target, ability: id });
+      return;
+    }
+    if (ab.target === 'self') {
+      setIntent(sim, e, { type: 'cast', target: e, ability: id });
+      return;
+    }
+  }
+}
+
+function partyThink(sim: Simulation, e: Entity, c: Combatant): void {
+  const owner = sim.world.get(e, 'owner')!.playerId;
+  const party = sim.partyOf(owner).filter((p) => alive(sim, p));
+  const intent = sim.world.get(e, 'intent');
+  if (intent?.type === 'attack' && intent.target !== null && alive(sim, intent.target)) return;
+  if (intent?.type === 'cast') return;
+  if (c.ai === 'passive') return;
+  const st = sim.world.get(e, 'stats')!;
+
+  if (c.ai === 'healer') {
+    const healId = st.abilities.find((id) => sim.db.abilities.get(id)?.heal && sim.db.abilities.get(id)!.target === 'ally');
+    const ab = healId ? sim.db.abilities.get(healId) : undefined;
+    if (ab && abilityReady(sim, e, ab)) {
+      const hurt = party
+        .map((p) => ({ p, s: sim.world.get(p, 'stats')! }))
+        .filter(({ s }) => s.hp / s.maxHp < 0.4)
+        .sort((x, y) => x.s.hp / x.s.maxHp - y.s.hp / y.s.maxHp)[0];
+      if (hurt) {
+        setIntent(sim, e, { type: 'cast', target: hurt.p, ability: ab.id });
+        return;
+      }
+    }
+  }
+  const threatensParty = (o: Entity): boolean => {
+    const oi = sim.world.get(o, 'intent');
+    return oi?.type === 'attack' && oi.target !== null && party.includes(oi.target);
+  };
+  const radius = c.ai === 'aggressive' ? 14 : 10;
+  const target = nearestHostile(sim, e, radius, c.ai === 'aggressive' ? undefined : threatensParty);
+  if (target !== null) setIntent(sim, e, { type: 'attack', target });
+  else if (intent?.type === 'attack') clearIntent(sim, e);
+}
+
+function reviveCheck(sim: Simulation, e: Entity, c: Combatant): void {
+  const t = sim.world.get(e, 'transform')!;
+  const owner = sim.world.get(e, 'owner')!.playerId;
+  const party = sim.partyOf(owner);
+  if (party.every((p) => sim.world.get(p, 'actor')!.dead)) {
+    // Total party defeat: wake at the chapel, battered but alive.
+    const region = sim.startRegion;
+    const spot = sim.region(region).sites.find((s) => s.id === 'altar') ?? sim.region(region).spawn;
+    party.forEach((p, i) => {
+      const pa = sim.world.get(p, 'actor')!;
+      const pt = sim.world.get(p, 'transform')!;
+      const ps = sim.world.get(p, 'stats')!;
+      pa.dead = false;
+      ps.hp = Math.max(1, Math.floor(ps.maxHp / 4));
+      pt.region = region;
+      pt.x = spot.x + (i % 2) * 1.2;
+      pt.z = spot.z + Math.floor(i / 2) * 1.2;
+      clearIntent(sim, p);
+      stopMoving(sim, p);
+      sim.markDirty(p);
+    });
+    sim.message(owner, 'msg.party_defeated');
+    return;
+  }
+  // Downed members get back up once no enemy is near for 10 s.
+  const threat = sim.hashes.get(t.region)?.query(t.x, t.z, 20).some((o) => alive(sim, o) && isHostile(sim, e, o));
+  if (threat) {
+    c.downedAt = sim.time;
+    return;
+  }
+  if (sim.time - c.downedAt > 10) {
+    const a = sim.world.get(e, 'actor')!;
+    const st = sim.world.get(e, 'stats')!;
+    a.dead = false;
+    st.hp = 1;
+    a.activity = 'idle';
+    sim.markDirty(e);
+    sim.message(owner, 'msg.revived', { name: a.name });
+  }
+}
+
+// ---------------------------------------------------------------- resolution
+
+function face(sim: Simulation, e: Entity, target: { x: number; z: number }): void {
+  const t = sim.world.get(e, 'transform')!;
+  t.yaw = Math.atan2(target.x - t.x, target.z - t.z);
+}
+
+function playAction(sim: Simulation, e: Entity, action: string): void {
+  const a = sim.world.get(e, 'actor')!;
+  a.action = action;
+  a.actionSeq++;
+  sim.markDirty(e);
+}
+
+export function performAttack(sim: Simulation, e: Entity, target: Entity): void {
+  const st = sim.world.get(e, 'stats')!;
+  const c = sim.world.get(e, 'combatant')!;
+  const w = weaponOf(sim, e);
+  const at = sim.world.get(e, 'transform')!;
+  const tt = sim.world.get(target, 'transform')!;
+  face(sim, e, tt);
+  playAction(sim, e, w.ranged ? 'shoot' : 'attack');
+  const mods = effectMods(sim, e);
+  const bonus = attackBonus(st.level, st.attrs[w.attr], st.skills[w.skill] ?? 0) + mods.attack;
+  const dmgBonus = (w.ranged ? 0 : mod(st.attrs.might)) + mods.damage;
+  const r = resolveAttack(sim.rng, bonus, defenseOf(sim, target), w.damage, dmgBonus);
+  if (w.ranged) sim.emit({ k: 'fx', region: at.region, fx: w.fx, from: [at.x, at.z], to: [tt.x, tt.z], radius: 0 });
+  c.readyAt = sim.time + w.speed * SEGMENT_SECONDS;
+  if (r.hit) damage(sim, target, r.damage, e, r.crit);
+  else sim.emit({ k: 'miss', region: at.region, src: e, dst: target });
+  sim.emit({ k: 'sound', region: at.region, s: r.hit ? (w.ranged ? 'arrow_hit' : 'hit') : 'swing', x: tt.x, z: tt.z });
+}
+
+/** Returns false if the ability could not be used (no mana, cooldown...). */
+export function performAbility(sim: Simulation, e: Entity, abilityId: string, target: Entity | null, point: { x: number; z: number } | null): boolean {
+  const ab = sim.db.abilities.get(abilityId);
+  const st = sim.world.get(e, 'stats')!;
+  const c = sim.world.get(e, 'combatant')!;
+  if (!ab || !st.abilities.includes(abilityId) || !abilityReady(sim, e, ab)) return false;
+  const at = sim.world.get(e, 'transform')!;
+  const tp = target !== null ? sim.world.get(target, 'transform')! : point ?? at;
+  face(sim, e, tp);
+  playAction(sim, e, ab.kind === 'spell' ? 'cast' : 'attack');
+  st.mp -= ab.cost;
+  st.cooldowns[ab.id] = sim.time + ab.cooldown;
+  c.readyAt = sim.time + ab.segments * SEGMENT_SECONDS;
+  sim.emit({ k: 'fx', region: at.region, fx: ab.fx, from: [at.x, at.z], to: [tp.x, tp.z], radius: ab.radius });
+  sim.emit({ k: 'sound', region: at.region, s: ab.kind === 'spell' ? 'spell' : 'swing', x: at.x, z: at.z });
+
+  // Who is affected?
+  let victims: Entity[];
+  const friendly = ab.target === 'ally' || ab.target === 'self';
+  if (ab.radius > 0) {
+    victims = (sim.hashes.get(at.region)?.query(tp.x, tp.z, ab.radius) ?? []).filter((o) => alive(sim, o) && (friendly ? !isHostile(sim, e, o) : isHostile(sim, e, o)));
+  } else victims = target !== null ? [target] : [];
+
+  const power = mod(st.attrs[ab.attr]) + (st.skills[ab.skill] ?? 0);
+  for (const v of victims) {
+    if (ab.damage || ab.weapon) {
+      if (ab.kind === 'martial') {
+        const w = weaponOf(sim, e);
+        const r = resolveAttack(sim.rng, attackBonus(st.level, st.attrs[w.attr], st.skills[w.skill] ?? 0) + 2, defenseOf(sim, v), w.damage, power + (ab.damage ? roll(sim.rng, ab.damage) : 0));
+        if (r.hit) damage(sim, v, r.damage, e, r.crit);
+        else sim.emit({ k: 'miss', region: at.region, src: e, dst: v });
+      } else damage(sim, v, Math.max(1, roll(sim.rng, ab.damage!) + power), e, false);
+    }
+    if (ab.heal) heal(sim, v, Math.max(1, roll(sim.rng, ab.heal) + power));
+    if (ab.effect && alive(sim, v)) applyEffect(sim, v, ab.effect);
+  }
+  return true;
+}
+
+export function damage(sim: Simulation, target: Entity, amount: number, src: Entity | null, crit: boolean): void {
+  const st = sim.world.get(target, 'stats');
+  const a = sim.world.get(target, 'actor');
+  if (!st || !a || a.dead) return;
+  const owner = sim.world.get(target, 'owner')?.playerId;
+  if (owner && sim.players.get(owner)?.god) amount = 0;
+  st.hp = Math.max(0, st.hp - amount);
+  const t = sim.world.get(target, 'transform')!;
+  sim.emit({ k: 'hit', region: t.region, src: src ?? 0, dst: target, dmg: amount, crit });
+  const c = sim.world.get(target, 'combatant');
+  if (c && src !== null) c.lastAttacker = src;
+  if (a.kind !== 'pc' && src !== null && !sim.world.get(target, 'intent')) {
+    // Retaliate (or, for villagers, flee towards home).
+    if (a.kind === 'monster') sim.world.add(target, 'intent', { type: 'attack', target: src, point: null, ability: null, item: null, player: null, manual: false, repathAt: 0 });
+  }
+  if (amount > 0) playAction(sim, target, 'hit');
+  sim.markDirty(target);
+  if (st.hp <= 0) kill(sim, target, src);
+}
+
+export function heal(sim: Simulation, target: Entity, amount: number): void {
+  const st = sim.world.get(target, 'stats');
+  const a = sim.world.get(target, 'actor');
+  if (!st || !a) return;
+  if (a.dead && a.kind === 'pc') {
+    a.dead = false;
+    a.activity = 'idle';
+  }
+  const before = st.hp;
+  st.hp = Math.min(st.maxHp, st.hp + amount);
+  const t = sim.world.get(target, 'transform')!;
+  sim.emit({ k: 'heal', region: t.region, dst: target, amt: st.hp - before });
+  sim.markDirty(target);
+}
+
+export function kill(sim: Simulation, e: Entity, killer: Entity | null): void {
+  const a = sim.world.get(e, 'actor')!;
+  const t = sim.world.get(e, 'transform')!;
+  a.dead = true;
+  a.activity = 'dead';
+  clearIntent(sim, e);
+  stopMoving(sim, e);
+  sim.emit({ k: 'death', region: t.region, id: e });
+  // Anyone targeting the dead stops.
+  for (const [o, i] of sim.world.store('intent')) if (i.target === e && (i.type === 'attack' || i.type === 'cast')) sim.world.remove(o, 'intent');
+  sim.markDirty(e);
+  if (a.kind === 'pc') {
+    const c = sim.world.get(e, 'combatant')!;
+    c.downedAt = sim.time;
+    sim.message(sim.world.get(e, 'owner')!.playerId, 'msg.downed', { name: a.name });
+    return;
+  }
+  sim.kills[a.def] = (sim.kills[a.def] ?? 0) + 1;
+  const c = sim.world.get(e, 'combatant');
+  if (c?.loot) rollLoot(sim, e, c.loot);
+  sim.world.add(e, 'corpse', { despawnAt: sim.time + 900 });
+  const killerOwner = killer !== null ? sim.world.get(killer, 'owner')?.playerId : undefined;
+  if (killerOwner && c && c.xp > 0) awardXp(sim, killerOwner, c.xp);
+}
+
+function rollLoot(sim: Simulation, corpse: Entity, tableId: string): void {
+  const table = sim.db.loot.get(tableId);
+  if (!table) return;
+  if (!sim.world.has(corpse, 'container')) sim.world.add(corpse, 'container', { maxWeight: 100, maxBulk: 40 });
+  const total = table.entries.reduce((s, x) => s + x.weight, 0);
+  for (let i = 0; i < table.rolls; i++) {
+    let r = sim.rng.next() * total;
+    for (const entry of table.entries) {
+      r -= entry.weight;
+      if (r <= 0) {
+        if (entry.item !== 'nothing') spawnItem(sim, entry.item, Math.max(1, roll(sim.rng, entry.qty)), { container: corpse });
+        break;
+      }
+    }
+  }
+  if (table.gold) {
+    const g = roll(sim.rng, table.gold);
+    if (g > 0) spawnItem(sim, 'gold', g, { container: corpse });
+  }
+}
+
+export function awardXp(sim: Simulation, playerId: string, xp: number): void {
+  const party = sim.partyOf(playerId).filter((p) => !sim.world.get(p, 'actor')!.dead);
+  if (!party.length) return;
+  const share = Math.max(1, Math.floor(xp / party.length));
+  for (const p of party) {
+    const st = sim.world.get(p, 'stats')!;
+    st.xp += share;
+    const newLevel = levelForXp(st.xp);
+    while (st.level < newLevel) levelUp(sim, p);
+    sim.markDirty(p);
+  }
+  sim.message(playerId, 'msg.xp', { xp: share });
+}
+
+export function levelUp(sim: Simulation, e: Entity): void {
+  const st = sim.world.get(e, 'stats')!;
+  const cls = st.cls ? sim.db.classes.get(st.cls) : undefined;
+  st.level++;
+  if (cls) {
+    const attr = cls.growth[(st.level - 2) % cls.growth.length]!;
+    st.attrs[attr]++;
+    for (const a of cls.abilities) if (a.level === st.level && !st.abilities.includes(a.ability)) st.abilities.push(a.ability);
+  }
+  st.maxHp = maxHpFor(cls, st.level, st.attrs);
+  st.maxMp = maxMpFor(cls, st.level, st.attrs);
+  st.hp = st.maxHp;
+  st.mp = st.maxMp;
+  const owner = sim.world.get(e, 'owner')?.playerId;
+  if (owner) sim.emit({ k: 'level', to: owner, id: e, level: st.level });
+  sim.markDirty(e);
+}
+
+export function applyEffect(sim: Simulation, e: Entity, id: string): void {
+  const def = sim.db.effects.get(id);
+  const fx = sim.world.get(e, 'effects');
+  if (!def || !fx) return;
+  const existing = fx.list.find((x) => x.id === id);
+  if (existing) existing.until = sim.time + def.duration;
+  else fx.list.push({ id, until: sim.time + def.duration, nextTick: sim.time + 3 });
+  sim.markDirty(e);
+}
+
+/** Effect expiry, regeneration ticks, mana regen, corpse cleanup. */
+export function effectsSystem(sim: Simulation, active: Set<string>): void {
+  for (const e of sim.world.query('effects', 'transform')) {
+    if (!sim.world.alive(e)) continue;
+    if (!active.has(sim.world.get(e, 'transform')!.region)) continue;
+    const fx = sim.world.get(e, 'effects')!;
+    const a = sim.world.get(e, 'actor');
+    if (a?.dead) continue;
+    if (fx.list.length) {
+      for (const x of fx.list) {
+        const d = sim.db.effects.get(x.id);
+        if (d?.regen && sim.time >= x.nextTick) {
+          x.nextTick += 3;
+          if (d.regen > 0) heal(sim, e, d.regen);
+          else damage(sim, e, -d.regen, null, false);
+        }
+      }
+      const before = fx.list.length;
+      fx.list = fx.list.filter((x) => x.until > sim.time);
+      if (fx.list.length !== before) sim.markDirty(e);
+    }
+    const st = sim.world.get(e, 'stats');
+    if (st && st.mp < st.maxMp && sim.tick % 80 === e % 80) {
+      st.mp++;
+      sim.markDirty(e);
+    }
+  }
+  if (sim.tick % 100 === 0) {
+    for (const [e, c] of sim.world.store('corpse')) {
+      if (sim.time < c.despawnAt) continue;
+      const hasLoot = sim.childrenOf(e).length > 0;
+      if (!hasLoot) sim.destroy(e);
+    }
+  }
+}
+

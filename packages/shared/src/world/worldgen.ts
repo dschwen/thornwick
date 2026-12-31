@@ -1,0 +1,261 @@
+import type { BuildingDef, RegionDef, RegionManifest } from '../content/schema';
+import { Hasher, mulberry32, type Vec2 } from '../math';
+import { NavGrid } from './navgrid';
+import { Terrain } from './terrain';
+
+export type PropKind = 'oak' | 'pine' | 'rock' | 'wall' | 'pillar' | 'rubble' | 'model' | (string & {});
+
+export interface PropInstance {
+  kind: PropKind;
+  x: number;
+  z: number;
+  /** Visual only (never used by simulation). */
+  yaw: number;
+  scale: number;
+}
+
+/** Building with derived door geometry. Walls are hollow; the door cell is a usable entity. */
+export interface Building extends BuildingDef {
+  /** Centre of the door cell (inside the wall line). */
+  doorCell: Vec2;
+  /** Point just outside the door. */
+  outside: Vec2;
+  /** Point inside, near the centre. */
+  inside: Vec2;
+}
+
+export interface LightSpot {
+  x: number;
+  z: number;
+  y: number;
+  color: number;
+  always: boolean;
+}
+
+export interface StaticWorld {
+  region: string;
+  def: RegionDef;
+  terrain: Terrain;
+  nav: NavGrid;
+  props: PropInstance[];
+  buildings: Building[];
+  sites: { id: string; x: number; z: number }[];
+  lights: LightSpot[];
+  models: RegionManifest['models'];
+  spawn: Vec2;
+  /** Hash of everything that must match between server and client. */
+  hash: string;
+}
+
+const DOOR_DIR: Record<BuildingDef['door'], [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+
+export function deriveBuilding(b: BuildingDef): Building {
+  const [dx, dz] = DOOR_DIR[b.door];
+  // Door cell sits on the wall line (same cells blockWalls uses) at the middle of the door side.
+  const wallX = dx < 0 ? Math.floor(b.x - b.hx) : dx > 0 ? Math.ceil(b.x + b.hx) - 1 : Math.floor(b.x);
+  const wallZ = dz < 0 ? Math.floor(b.z - b.hz) : dz > 0 ? Math.ceil(b.z + b.hz) - 1 : Math.floor(b.z);
+  const doorCell = { x: wallX + 0.5, z: wallZ + 0.5 };
+  return {
+    ...b,
+    doorCell,
+    outside: { x: doorCell.x + dx * 1.5, z: doorCell.z + dz * 1.5 },
+    inside: { x: doorCell.x - dx * 1.5, z: doorCell.z - dz * 1.5 },
+  };
+}
+
+/** Block the perimeter cells of a building, leaving the door cell open (the door entity blocks it). */
+function blockWalls(nav: NavGrid, b: Building): void {
+  const x0 = Math.floor(b.x - b.hx);
+  const x1 = Math.ceil(b.x + b.hx) - 1;
+  const z0 = Math.floor(b.z - b.hz);
+  const z1 = Math.ceil(b.z + b.hz) - 1;
+  const dcx = Math.floor(b.doorCell.x);
+  const dcz = Math.floor(b.doorCell.z);
+  for (let z = z0; z <= z1; z++) {
+    for (let x = x0; x <= x1; x++) {
+      const edge = x === x0 || x === x1 || z === z0 || z === z1;
+      if (!edge || (x === dcx && z === dcz) || !nav.inside(x, z)) continue;
+      nav.blocked[z * nav.width + x] = 1;
+    }
+  }
+}
+
+function hashWorld(w: Omit<StaticWorld, 'hash'>): string {
+  const h = new Hasher().str(w.region);
+  h.bytes(new Uint8Array(w.terrain.heights.buffer, w.terrain.heights.byteOffset, w.terrain.heights.byteLength));
+  h.bytes(w.nav.blocked);
+  for (const p of w.props) h.str(p.kind).num(p.x).num(p.z);
+  for (const b of w.buildings) h.str(b.id).num(b.x).num(b.z);
+  return h.hex();
+}
+
+function finish(w: Omit<StaticWorld, 'hash'>): StaticWorld {
+  for (const o of w.def.navOverrides) if (w.nav.inside(o.x, o.z)) w.nav.blocked[o.z * w.nav.width + o.x] = o.block ? 1 : 0;
+  return { ...w, hash: hashWorld(w) };
+}
+
+function lightsOf(def: RegionDef): LightSpot[] {
+  return def.lights.map((l) => ({ x: l.x, z: l.z, y: l.y, color: l.color, always: l.always }));
+}
+
+/** Procedural valley with authored buildings, sites and lanterns. */
+/** Nav footprint of a procedural valley prop. */
+function propRadius(p: PropInstance): number {
+  return p.kind === 'rock' ? 0.55 * p.scale : 0.45;
+}
+
+/**
+ * Bake a procedurally generated region into a manifest (DESIGN.md §13.3): the
+ * starting point for hand-authoring it in Blender, and the reference input for the
+ * manifest loader (a baked region rebuilds to the same nav grid and props).
+ */
+export function bakeManifest(world: StaticWorld): RegionManifest {
+  return {
+    version: 1,
+    size: world.terrain.size,
+    heights: encodeHeights(world.terrain.heights),
+    props: world.props.map((p) => ({ kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, scale: p.scale, radius: propRadius(p) })),
+    navBlocks: [],
+    models: world.models.map((m) => ({ ...m })),
+  };
+}
+
+function buildValley(def: RegionDef, worldSeed: number): StaticWorld {
+  const seed = (worldSeed + def.seed) | 0;
+  const size = def.size;
+  const C = size / 2;
+  const terrain = Terrain.valley({ seed, size, waterLevel: def.water });
+  const nav = NavGrid.fromTerrain(terrain);
+  const buildings = def.buildings.map(deriveBuilding);
+  for (const b of buildings) blockWalls(nav, b);
+  for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.4);
+
+  const rng = mulberry32(seed ^ 0x5eed);
+  const props: PropInstance[] = [];
+  const nearBuilding = (x: number, z: number, margin: number): boolean =>
+    buildings.some((b) => Math.abs(x - b.x) < b.hx + margin && Math.abs(z - b.z) < b.hz + margin);
+  const nearSite = (x: number, z: number, r: number): boolean =>
+    def.sites.some((s) => (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z) < r * r) ||
+    def.placements.some((p) => (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 2.5 * 2.5);
+
+  for (let i = 0; i < 3000 && props.length < 1200; i++) {
+    const x = 4 + rng() * (size - 8);
+    const z = 4 + rng() * (size - 8);
+    const yaw = rng() * Math.PI * 2;
+    const scale = 0.75 + rng() * 0.6;
+    const dx = x - C;
+    const dz = z - C;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    const clump = rng();
+    if (d < 40 || nearBuilding(x, z, 3) || nearSite(x, z, 4)) continue;
+    const h = terrain.heightAt(x, z);
+    if (h < def.water + 0.6) continue;
+    if (!nav.walkable(x, z)) continue;
+    if (clump > 0.35 + 0.65 * Math.min(1, (d - 40) / 60)) continue;
+    props.push({ kind: h > 9 ? 'pine' : 'oak', x, z, yaw, scale });
+  }
+  for (let i = 0; i < 260; i++) {
+    const x = 4 + rng() * (size - 8);
+    const z = 4 + rng() * (size - 8);
+    const yaw = rng() * Math.PI * 2;
+    const scale = 0.5 + rng() * 1.4;
+    const dx = x - C;
+    const dz = z - C;
+    if (dx * dx + dz * dz < 34 * 34 || nearSite(x, z, 3)) continue;
+    if (terrain.heightAt(x, z) < def.water + 0.2) continue;
+    props.push({ kind: 'rock', x, z, yaw, scale });
+  }
+  for (const p of props) nav.blockCircle(p.x, p.z, propRadius(p));
+
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn });
+}
+
+/**
+ * Hand-drawn ASCII dungeon (an Ultima-style tile map): '#' wall, '.' floor,
+ * 'P' pillar, 'r' rubble, ' ' solid rock. Each character is `cell` metres.
+ */
+function buildAscii(def: RegionDef): StaticWorld {
+  const map = def.map ?? [];
+  const cell = def.cell;
+  const size = def.size;
+  const terrain = Terrain.flat(size, 0, -10);
+  const nav = new NavGrid(size, size);
+  nav.blocked.fill(1);
+  const props: PropInstance[] = [];
+  const at = (cx: number, cz: number): string => map[cz]?.[cx] ?? ' ';
+  const solid = (ch: string): boolean => ch === '#' || ch === ' ';
+
+  for (let cz = 0; cz < map.length; cz++) {
+    for (let cx = 0; cx < map[cz]!.length; cx++) {
+      const ch = at(cx, cz);
+      const wx = cx * cell + cell / 2;
+      const wz = cz * cell + cell / 2;
+      if (solid(ch)) {
+        // Only walls that border floor are rendered.
+        let border = false;
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] as const) {
+          if (!solid(at(cx + dx, cz + dz))) border = true;
+        }
+        if (border) props.push({ kind: 'wall', x: wx, z: wz, yaw: 0, scale: cell });
+        continue;
+      }
+      for (let z = cz * cell; z < (cz + 1) * cell; z++) for (let x = cx * cell; x < (cx + 1) * cell; x++) if (nav.inside(x, z)) nav.blocked[z * size + x] = 0;
+      if (ch === 'P') {
+        props.push({ kind: 'pillar', x: wx, z: wz, yaw: 0, scale: 1 });
+        nav.blockCircle(wx, wz, 0.6);
+      } else if (ch === 'r') {
+        props.push({ kind: 'rubble', x: wx, z: wz, yaw: (cx * 7 + cz * 3) % 6, scale: 1 });
+        nav.blockCircle(wx, wz, 0.7);
+      }
+    }
+  }
+  for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.3);
+  return finish({ region: def.id, def, terrain, nav, props, buildings: [], sites: def.sites, lights: lightsOf(def), models: [], spawn: def.spawn });
+}
+
+function decodeHeights(b64: string, count: number): Float32Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const view = new DataView(bytes.buffer);
+  const out = new Float32Array(count);
+  for (let i = 0; i < count; i++) out[i] = view.getFloat32(i * 4, true);
+  return out;
+}
+
+export function encodeHeights(heights: Float32Array): string {
+  const view = new DataView(new ArrayBuffer(heights.length * 4));
+  heights.forEach((h, i) => view.setFloat32(i * 4, h, true));
+  const bytes = new Uint8Array(view.buffer);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Region authored in Blender and exported as a manifest (DESIGN.md §13). */
+function buildManifest(def: RegionDef, manifest: RegionManifest): StaticWorld {
+  const res = manifest.size + 1;
+  const terrain = new Terrain(manifest.size, def.water, decodeHeights(manifest.heights, res * res));
+  const nav = NavGrid.fromTerrain(terrain);
+  const buildings = def.buildings.map(deriveBuilding);
+  for (const b of buildings) blockWalls(nav, b);
+  for (const l of def.lights) nav.blockCircle(l.x, l.z, 0.4);
+  const props: PropInstance[] = manifest.props.map((p) => ({ kind: p.kind, x: p.x, z: p.z, yaw: p.yaw, scale: p.scale }));
+  for (const p of manifest.props) if (p.radius) nav.blockCircle(p.x, p.z, p.radius);
+  for (const r of manifest.navBlocks) nav.blockRect(r.x, r.z, r.hx, r.hz);
+  return finish({ region: def.id, def, terrain, nav, props, buildings, sites: def.sites, lights: lightsOf(def), models: manifest.models, spawn: def.spawn });
+}
+
+export function buildRegion(def: RegionDef, worldSeed: number, manifests: Record<string, RegionManifest> = {}): StaticWorld {
+  switch (def.generator) {
+    case 'valley':
+      return buildValley(def, worldSeed);
+    case 'ascii':
+      return buildAscii(def);
+    case 'manifest': {
+      const m = def.manifest ? manifests[def.manifest] : undefined;
+      if (!m) throw new Error(`Region ${def.id}: manifest '${def.manifest}' not in bundle`);
+      return buildManifest(def, m);
+    }
+  }
+}

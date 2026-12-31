@@ -1,0 +1,83 @@
+# 3dWorld
+
+A browser-based engine for third-person, party-based fantasy RPGs: Ultima VII's living,
+interactive world meets Baldur's Gate's tactical party control, rendered with WebGPU and
+built for online co-op from the start. It ships with **Thornwick**, a small original
+vertical slice: a village with seven scheduled NPCs, ten quests, a forest with wolves and
+bandits, and a barrow crypt.
+
+**Read the design document first:** [docs/DESIGN.md](docs/DESIGN.md)
+
+## Quick start (Docker only)
+
+```sh
+docker compose up --build        # or: make up
+```
+
+Open http://localhost:5173/. The main menu offers:
+
+| Menu | Mode |
+|---|---|
+| New Game / Continue / Load | Single-player: the simulation runs in a Web Worker; saves live in IndexedDB |
+| Join Online World | Co-op: connects to the Node server; worlds persist in SQLite (`.data/`) |
+| Replay… | Plays back a command log downloaded from the in-game menu |
+
+URL flags: `?webgl` forces the WebGL2 fallback, `?quality=low|medium|high|ultra`
+overrides the auto benchmark, `?seed=42` changes the single-player world seed, and `?dev`
+enables dev mode in production builds. Dev mode is on automatically under Vite.
+
+Host ports: `CLIENT_PORT` (default 5173) and `SERVER_PORT` (default 8787).
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Left click | Select own character · attack / talk / take / use / loot the target · move on ground |
+| Left drag / Shift | Box-select / add to selection |
+| Right click / right drag | Context menu / set formation facing |
+| 1–6, Ctrl+A | Select member / all |
+| WASD, Q / E, middle drag, wheel | Pan, rotate, zoom |
+| Space | Pause (in co-op: vote to pause) |
+| I · J · M · K | Inventory · journal · map · spellbook |
+| Tab | Highlight items and usables |
+| T | Tactical slow-motion |
+| H · Esc | Help · menu (save, options, replay export) |
+| \` · F1 · F3 | Dev console · editor (dev mode) · nav-grid overlay |
+
+All keys can be rebound under Options → Key bindings.
+
+## Development
+
+```sh
+make up          # content watcher + server (dev mode) + Vite client
+make test        # vitest: shared, content/gameplay, server, pipeline, perf
+make e2e         # Playwright against the running stack (headless Chromium)
+make typecheck   # tsc across workspaces, tools and e2e
+make build       # content bundle + production client + server
+make content     # rebuild packages/content/dist/bundle.json once
+make pipeline    # optimize assets/**/*.glb → apps/client/public/assets/
+make prod        # production image (client + server on :8787)
+make sh          # shell in the dev container · make install after package.json changes
+```
+
+Content (`packages/content`): YAML data, Ink dialogue, locale files and region
+definitions. The `content` service rebuilds the bundle on save. The in-game editor (F1)
+writes placements, nav paint and schedules back into these YAML files through the dev
+server.
+
+Blender: install `tools/blender/world_export.py` as an add-on. It imports and exports
+region manifests (heightfield, props, nav blocks, set-piece models).
+`npm run export-region -- valley` bakes the procedural valley into a manifest to start from.
+
+## Layout
+
+```
+packages/shared    simulation, rules, world, nav, protocol, GameHost (browser + Node)
+packages/content   data YAML, Ink dialogue, locales, regions, scripts → bundle.json
+apps/client        Vite + three.js WebGPU client, Preact UI, audio
+apps/server        Node WebSocket server, SQLite worlds, tokens (serves the client in prod)
+tools/blender      Blender region add-on
+tools/pipeline     glTF optimizer (gltf-transform + meshopt), region baker
+tests/e2e          Playwright end-to-end tests
+docs/DESIGN.md     architecture, systems, pipeline, roadmap, decision log
+```

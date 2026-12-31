@@ -1,0 +1,7 @@
+- id: rook_tavern
+  openActivity: work
+  stock: [{ item: bread, qty: 12 }, { item: ale, qty: 12 }, { item: apple, qty: 10 }, { item: rope, qty: 3 }, { item: healing_potion, qty: 4 }, { item: empty_flask, qty: 6 }, { item: lockpick, qty: 4 }, { item: backpack, qty: 2 }, { item: coal, qty: 4 }]
+- id: brannoc_smithy
+  openActivity: work
+  buyMul: 1.3
+  stock: [{ item: long_sword, qty: 2 }, { item: war_axe, qty: 1 }, { item: short_bow, qty: 2 }, { item: long_bow, qty: 1 }, { item: chainmail, qty: 1 }, { item: leather_armor, qty: 2 }, { item: wooden_shield, qty: 2 }, { item: iron_helm, qty: 2 }, { item: boots, qty: 3 }, { item: mace, qty: 1 }]

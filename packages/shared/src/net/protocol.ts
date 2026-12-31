@@ -1,0 +1,138 @@
+import type { ActorKind, AiPreset } from '../components';
+import type { Command } from '../sim/commands';
+
+/** Bump on any breaking change to messages or replicated state. */
+export const PROTOCOL_VERSION = 2;
+
+/**
+ * Replicated view of an entity. Every field except `id` is optional: deltas only
+ * carry fields that changed since the last message to that client.
+ * Server-only state (paths, schedules, AI memory) is never sent.
+ */
+export interface EntityState {
+  id: number;
+  /** actor | item | usable */
+  t?: 'actor' | 'item' | 'usable';
+  def?: string;
+  name?: string;
+  region?: string | null;
+  x?: number;
+  z?: number;
+  yaw?: number;
+  // actor
+  kind?: ActorKind;
+  model?: string;
+  color?: number;
+  faction?: string;
+  hostile?: boolean;
+  hp?: number;
+  maxHp?: number;
+  dead?: boolean;
+  moving?: boolean;
+  activity?: string;
+  action?: string;
+  actionSeq?: number;
+  equip?: Record<string, string>;
+  effects?: string[];
+  owner?: string | null;
+  // owner-only actor detail
+  level?: number;
+  xp?: number;
+  cls?: string | null;
+  attrs?: number[];
+  skills?: Record<string, number>;
+  mp?: number;
+  maxMp?: number;
+  abilities?: string[];
+  cooldowns?: Record<string, number>;
+  ai?: AiPreset;
+  load?: number;
+  capacity?: number;
+  defense?: number;
+  // item
+  qty?: number;
+  parent?: number | null;
+  slot?: string | null;
+  // usable / container
+  usable?: string;
+  open?: boolean;
+  locked?: boolean;
+  container?: boolean;
+  text?: string | null;
+}
+
+export interface LocText {
+  key: string;
+  p?: Record<string, string | number>;
+}
+
+export type GameEvent =
+  | { k: 'hit'; region: string; src: number; dst: number; dmg: number; crit: boolean }
+  | { k: 'miss'; region: string; src: number; dst: number }
+  | { k: 'heal'; region: string; dst: number; amt: number }
+  | { k: 'fx'; region: string; fx: string; from: [number, number]; to: [number, number]; radius: number }
+  | { k: 'say'; region: string; id: number; text: string; raw?: boolean }
+  | { k: 'death'; region: string; id: number }
+  | { k: 'sound'; region: string; s: string; x: number; z: number }
+  | { k: 'msg'; to: string | null; text: LocText }
+  | { k: 'level'; to: string; id: number; level: number }
+  | { k: 'sighted'; to: string }
+  | { k: 'rested'; to: string | null };
+
+export interface QuestStatus {
+  id: string;
+  stage: number;
+  complete: boolean;
+  /** Stage ids reached so far, in order (journal entries). */
+  log: number[];
+}
+
+/** Player-private messages produced by the simulation. */
+export type PlayerMsg =
+  | { t: 'dialogue'; npc: number; lines: string[]; choices: string[]; topics: string[]; ended: boolean }
+  | { t: 'shop'; shop: string; merchant: number; stock: { item: string; qty: number; price: number }[]; sellMul: number; open: boolean }
+  | { t: 'craft'; station: number; kind: string; recipes: string[] }
+  | { t: 'journal'; quests: QuestStatus[]; keywords: string[]; flags: Record<string, number | string | boolean> }
+  | { t: 'save'; data: string }
+  | { t: 'export'; region: string; data: string }
+  | { t: 'opened'; container: number };
+
+export type ClientMsg =
+  | { t: 'hello'; protocol: number; name: string; token?: string; locale?: string; binary?: boolean }
+  | { t: 'cmd'; cmd: Command };
+
+export interface SnapshotMsg {
+  t: 'snap';
+  /** Network tick; advances even while the simulation is paused. */
+  tick: number;
+  /** Game clock in minutes since day 0, 00:00. */
+  minutes: number;
+  paused: boolean;
+  /** 1 = normal, < 1 during co-op tactical slow motion. */
+  speed: number;
+  /** Full snapshots replace all client state; deltas patch it. */
+  full: boolean;
+  ents: EntityState[];
+  gone: number[];
+  ev: GameEvent[];
+  players: number;
+  pauseVotes: number;
+  combat: boolean;
+}
+
+export type ServerMsg =
+  | {
+      t: 'welcome';
+      protocol: number;
+      playerId: string;
+      token: string;
+      seed: number;
+      tickRate: number;
+      contentHash: string;
+      regionHashes: Record<string, string>;
+      dev: boolean;
+      world: string;
+    }
+  | SnapshotMsg
+  | PlayerMsg
+  | { t: 'error'; message: string };

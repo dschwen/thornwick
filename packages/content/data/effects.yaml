@@ -1,0 +1,5 @@
+- { id: well_fed, duration: 240, regen: 1, visual: none }
+- { id: blessed, duration: 60, attack: 2, defense: 1, visual: glow_gold }
+- { id: warded, duration: 60, defense: 3, visual: glow_blue }
+- { id: rallied, duration: 30, attack: 1, damage: 2, visual: glow_red }
+- { id: chilled, duration: 12, speedMul: 0.6, visual: frost }

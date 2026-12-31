@@ -1,0 +1,101 @@
+=== greet ===
+{ flag("met_rook"):
+    "Welcome back to the Wandering Lantern! Ale's cold, gossip's warm."
+- else:
+    A lean man polishing a mug grins at you. "Travellers! Welcome to the Wandering Lantern, finest — and only — inn in [[thornwick]]. Name's Rook."
+    ~ setFlag("met_rook", true)
+}
+-> END
+
+=== topic_name ===
+"Rook. Like the bird. Loud, clever, and fond of shiny things."
+-> END
+
+=== topic_job ===
+"I keep the inn. Food, drink, a bed by the hearth for weary feet. Ask me to [[trade]] if you need supplies. And I'm planning the harvest [[feast]] — or trying to."
+-> END
+
+=== topic_trade ===
+"Let's see what I've got."
+~ shop()
+-> END
+
+=== topic_rooms ===
+"The guest bed by the hearth is yours whenever you need it. Lie down and the night passes."
+-> END
+
+=== topic_thornwick ===
+"Quiet village. Too quiet lately — the [[bandits]] on the north-west road, wolves in the north woods, and those [[lights]] over the old barrow."
+-> END
+
+=== topic_feast ===
+{
+- quest("q_feast") == 0:
+    "The harvest feast is in three days and I've no bread! Bake me three loaves at my [[oven]] and I'll pay handsomely. You'll need [[flour]] from Edda and water from the [[well]]."
+    ~ setQuest("q_feast", 10)
+- quest("q_feast") == 100:
+    "Best feast in years, thanks to you."
+- has("bread", 3):
+    "Three loaves, golden as the sun!"
+    ~ take("bread", 3)
+    ~ setQuest("q_feast", 100)
+    "Here's your pay, and my thanks."
+- else:
+    "Three loaves of bread. Flour and water at the oven — even Selka could manage it." 
+}
+-> END
+
+=== topic_oven ===
+"The oven in the corner. Flour and a flask of water makes two loaves. Don't burn my inn down."
+-> END
+
+=== topic_well ===
+"Folk say something shiny lies at the bottom of the well. You'd need a [[rope]] to reach it. Lucky for you, I sell rope."
+{ quest("q_well") == 0:
+    ~ setQuest("q_well", 10)
+}
+-> END
+
+=== topic_rope ===
+"Good hemp rope, five crowns. Ask me to trade."
+-> END
+
+=== topic_bandits ===
+{
+- quest("q_ledger") == 0:
+    "Bandits camp north-west of the village, past the old oaks. They robbed my cart last week — took my [[ledger]] with every debt in the valley written in it!"
+    ~ setQuest("q_ledger", 10)
+- else:
+    "North-west of the village, by the campfire smoke. Careful — they have a bowman."
+}
+-> END
+
+=== topic_ledger ===
+{
+- quest("q_ledger") == 100:
+    "My ledger, safe at last. Half the valley owes me ale money."
+- has("ledger", 1):
+    "My ledger! You found it!"
+    ~ take("ledger", 1)
+    ~ setQuest("q_ledger", 100)
+- else:
+    "A red leather book. The bandits likely locked it in a chest. Brenna looks like she could pick a lock."
+}
+-> END
+
+=== topic_lights ===
+"Green lights, dancing over the barrow on the north hill. Mother Agathe has been praying about it every night."
+~ learn("barrow")
+-> END
+
+=== topic_barrow ===
+"An old tomb under the north hill. Sealed long before my grandfather's time. Ask Agathe."
+-> END
+
+=== topic_bye ===
+"Come back thirsty!"
+-> END
+
+=== topic_unknown ===
+"Can't help you with that, friend. More ale?"
+-> END

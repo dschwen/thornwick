@@ -1,0 +1,5 @@
+- { id: mill_flour, station: millstone, inputs: [{ item: wheat, qty: 2 }], outputs: [{ item: flour, qty: 1 }] }
+- { id: bake_bread, station: oven, inputs: [{ item: flour, qty: 1 }, { item: water_flask, qty: 1 }], outputs: [{ item: bread, qty: 2 }, { item: empty_flask, qty: 1 }] }
+- { id: smelt_iron, station: forge, inputs: [{ item: iron_ore, qty: 2 }, { item: coal, qty: 1 }], outputs: [{ item: iron_ingot, qty: 1 }] }
+- { id: forge_long_sword, station: forge, inputs: [{ item: iron_ingot, qty: 2 }], outputs: [{ item: long_sword, qty: 1 }] }
+- { id: brew_potion, station: altar, inputs: [{ item: moonpetal, qty: 1 }, { item: water_flask, qty: 1 }], outputs: [{ item: healing_potion, qty: 1 }, { item: empty_flask, qty: 1 }] }

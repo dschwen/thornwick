@@ -1,0 +1,438 @@
+import * as THREE from 'three/webgpu';
+import { cameraFar, cameraNear, positionView, viewZToPerspectiveDepth } from 'three/tsl';
+import type { StaticWorld } from '@world/shared';
+import { db } from '../content';
+import type { ClientEntity, ClientWorld, Pose } from '../state/clientWorld';
+import { buildRig, helmMesh, playOnce, robeMesh, setBase, shieldMesh, tintTorso, weaponMesh, type Rig } from './characters';
+
+const RING_GEO = new THREE.RingGeometry(0.55, 0.68, 32).rotateX(-Math.PI / 2);
+const SEL_MAT = new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0.9, depthWrite: false });
+const HOSTILE_MAT = new THREE.MeshBasicMaterial({ color: 0xff4a3a, transparent: true, opacity: 0.8, depthWrite: false });
+const HOVER_MAT = new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.6, depthWrite: false });
+const BAR_BG = new THREE.MeshBasicMaterial({ color: 0x220a08, depthTest: false, transparent: true, opacity: 0.8 });
+const BAR_FG = new THREE.MeshBasicMaterial({ color: 0xe0503a, depthTest: false });
+const BAR_ALLY = new THREE.MeshBasicMaterial({ color: 0x5ad06a, depthTest: false });
+const PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });
+
+export interface View {
+  id: number;
+  e: ClientEntity;
+  obj: THREE.Group;
+  proxy: THREE.Object3D;
+  rig?: Rig;
+  ring?: THREE.Mesh;
+  hover?: THREE.Mesh;
+  bar?: THREE.Group;
+  barFill?: THREE.Mesh;
+  equipKey?: string;
+  actionSeq?: number;
+  pose: Pose;
+  /** Usable animation (door swing, lid) 0..1. */
+  openT: number;
+  anim?: THREE.Object3D;
+  ghost?: THREE.Group;
+  sparkle?: THREE.Mesh;
+}
+
+function mesh(geo: THREE.BufferGeometry, color: number, parent: THREE.Object3D, x = 0, y = 0, z = 0, opts: THREE.MeshStandardMaterialParameters = {}): THREE.Mesh {
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...opts }));
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/** Procedural meshes for usables by def id. Returns the root and an optional animated part. */
+function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THREE.Object3D } {
+  const root = new THREE.Group();
+  let anim: THREE.Object3D | undefined;
+  switch (def) {
+    case 'door': {
+      const hinge = new THREE.Group();
+      hinge.position.set(-0.6, 0, 0);
+      mesh(new THREE.BoxGeometry(1.2, 2.2, 0.08), 0x6a4426, hinge, 0.6, 1.1, 0);
+      mesh(new THREE.SphereGeometry(0.05, 6, 4), 0xc8a050, hinge, 1.05, 1.05, 0.06, { metalness: 0.8 });
+      root.add(hinge);
+      anim = hinge;
+      break;
+    }
+    case 'gate': {
+      const bars = new THREE.Group();
+      for (let i = 0; i < 9; i++) mesh(new THREE.CylinderGeometry(0.04, 0.04, 3, 5), 0x3a3c40, bars, -1.6 + i * 0.4, 1.5, 0, { metalness: 0.9, roughness: 0.4 });
+      mesh(new THREE.BoxGeometry(3.6, 0.1, 0.1), 0x3a3c40, bars, 0, 2.6, 0, { metalness: 0.9 });
+      mesh(new THREE.BoxGeometry(3.6, 0.1, 0.1), 0x3a3c40, bars, 0, 0.4, 0, { metalness: 0.9 });
+      root.add(bars);
+      anim = bars;
+      break;
+    }
+    case 'chest': {
+      mesh(new THREE.BoxGeometry(0.9, 0.5, 0.55), 0x7a4e26, root, 0, 0.25, 0);
+      const lid = new THREE.Group();
+      lid.position.set(0, 0.5, -0.27);
+      mesh(new THREE.BoxGeometry(0.92, 0.16, 0.57), 0x8a5a2e, lid, 0, 0.08, 0.27);
+      mesh(new THREE.BoxGeometry(0.12, 0.14, 0.04), 0xc8a050, lid, 0, 0, 0.56, { metalness: 0.8 });
+      root.add(lid);
+      anim = lid;
+      break;
+    }
+    case 'barrel':
+      mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.95, 12), 0x7a5230, root, 0, 0.48, 0);
+      mesh(new THREE.TorusGeometry(0.36, 0.02, 4, 16).rotateX(Math.PI / 2), 0x444444, root, 0, 0.75, 0);
+      mesh(new THREE.TorusGeometry(0.34, 0.02, 4, 16).rotateX(Math.PI / 2), 0x444444, root, 0, 0.2, 0);
+      break;
+    case 'crate':
+      mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), 0x9a7a4a, root, 0, 0.4, 0);
+      break;
+    case 'bed':
+      mesh(new THREE.BoxGeometry(1.0, 0.35, 2.0), 0x6a4426, root, 0, 0.18, 0);
+      mesh(new THREE.BoxGeometry(0.9, 0.12, 1.9), 0xd8d0c0, root, 0, 0.4, 0);
+      mesh(new THREE.BoxGeometry(0.92, 0.1, 1.2), 0x8a3a3a, root, 0, 0.47, 0.35);
+      mesh(new THREE.BoxGeometry(0.6, 0.12, 0.35), 0xf0ece0, root, 0, 0.5, -0.72);
+      break;
+    case 'table':
+      mesh(new THREE.BoxGeometry(1.4, 0.08, 0.8), 0x7a5230, root, 0, 0.78, 0);
+      for (const [x, z] of [[-0.6, -0.32], [0.6, -0.32], [-0.6, 0.32], [0.6, 0.32]]) mesh(new THREE.BoxGeometry(0.08, 0.76, 0.08), 0x5a3a20, root, x, 0.38, z);
+      mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.14, 8), 0xa87a2a, root, 0.2, 0.89, 0.1);
+      break;
+    case 'well':
+      mesh(new THREE.CylinderGeometry(1.0, 1.05, 0.8, 16, 1, true), 0x8a847c, root, 0, 0.4, 0, { side: THREE.DoubleSide });
+      mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.05, 16), 0x1d3a4a, root, 0, 0.15, 0, { roughness: 0.1 });
+      mesh(new THREE.BoxGeometry(0.1, 1.8, 0.1), 0x5a3a20, root, 0.95, 1.2, 0);
+      mesh(new THREE.BoxGeometry(0.1, 1.8, 0.1), 0x5a3a20, root, -0.95, 1.2, 0);
+      mesh(new THREE.ConeGeometry(1.4, 0.7, 4).rotateY(Math.PI / 4), 0x7a3a22, root, 0, 2.4, 0);
+      mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.9, 6).rotateZ(Math.PI / 2), 0x6a4a2a, root, 0, 1.8, 0);
+      break;
+    case 'millstone':
+      mesh(new THREE.CylinderGeometry(0.8, 0.85, 0.3, 16), 0x9a948c, root, 0, 0.15, 0);
+      anim = mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.25, 16), 0xaaa49c, root, 0, 0.43, 0);
+      mesh(new THREE.BoxGeometry(1.6, 0.08, 0.08), 0x6a4a2a, anim, 0, 0.15, 0);
+      break;
+    case 'forge':
+      mesh(new THREE.BoxGeometry(1.2, 0.9, 0.9), 0x5a5450, root, 0, 0.45, 0);
+      mesh(new THREE.BoxGeometry(0.9, 0.1, 0.6), 0x000000, root, 0, 0.92, 0, { emissive: new THREE.Color(0xff5a1a), emissiveIntensity: 2 });
+      mesh(new THREE.BoxGeometry(0.5, 0.35, 0.25), 0x3a3c40, root, 0.9, 0.55, 0, { metalness: 0.9 });
+      break;
+    case 'oven':
+      mesh(new THREE.SphereGeometry(0.75, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0xa8604a, root, 0, 0.3, 0);
+      mesh(new THREE.BoxGeometry(1.5, 0.3, 1.5), 0x8a7a6a, root, 0, 0.15, 0);
+      mesh(new THREE.CircleGeometry(0.25, 10), 0x000000, root, 0, 0.55, 0.74, { emissive: new THREE.Color(0xff7a2a), emissiveIntensity: 1.5 });
+      break;
+    case 'altar':
+    case 'shrine':
+      mesh(new THREE.BoxGeometry(1.4, 0.9, 0.7), def === 'shrine' ? 0x5a6a68 : 0xe8e4dc, root, 0, 0.45, 0);
+      mesh(new THREE.BoxGeometry(1.6, 0.08, 0.8), 0xc8b890, root, 0, 0.92, 0);
+      mesh(new THREE.OctahedronGeometry(0.16, 0), 0x000000, root, 0, 1.2, 0, { emissive: new THREE.Color(def === 'shrine' ? 0x5affc8 : 0xffe8a0), emissiveIntensity: 2.2 });
+      break;
+    case 'loom':
+      mesh(new THREE.BoxGeometry(1.3, 1.4, 0.1), 0x6a4a2a, root, 0, 0.9, -0.3);
+      mesh(new THREE.BoxGeometry(1.1, 1.0, 0.02), 0x9b6bb5, root, 0, 0.95, -0.24);
+      mesh(new THREE.BoxGeometry(1.3, 0.1, 0.7), 0x6a4a2a, root, 0, 0.5, 0);
+      break;
+    case 'sign':
+      mesh(new THREE.BoxGeometry(0.1, 1.6, 0.1), 0x5a3a20, root, 0, 0.8, 0);
+      mesh(new THREE.BoxGeometry(0.9, 0.45, 0.06), 0x8a6a3a, root, 0, 1.45, 0.05);
+      break;
+    case 'bell':
+      mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), 0x5a3a20, root, -0.7, 1.2, 0);
+      mesh(new THREE.BoxGeometry(0.12, 2.4, 0.12), 0x5a3a20, root, 0.7, 1.2, 0);
+      mesh(new THREE.BoxGeometry(1.6, 0.14, 0.14), 0x5a3a20, root, 0, 2.4, 0);
+      anim = mesh(new THREE.CylinderGeometry(0.18, 0.38, 0.55, 12, 1, true), 0xb8903a, root, 0, 2.05, 0, { metalness: 0.9, roughness: 0.35, side: THREE.DoubleSide });
+      break;
+    case 'campfire':
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        mesh(new THREE.DodecahedronGeometry(0.16, 0), 0x6a645c, root, Math.cos(a) * 0.55, 0.08, Math.sin(a) * 0.55);
+      }
+      break;
+    case 'barrow_door':
+      mesh(new THREE.BoxGeometry(3.4, 3.0, 1.2), 0x6a6a62, root, 0, 1.5, 0.3);
+      mesh(new THREE.BoxGeometry(1.6, 2.2, 0.2), 0x1a1a18, root, 0, 1.1, -0.3);
+      anim = mesh(new THREE.BoxGeometry(1.5, 2.1, 0.15), 0x5a6a60, root, 0, 1.05, -0.38, { metalness: 0.6 });
+      mesh(new THREE.ConeGeometry(2.6, 1.2, 4).rotateY(Math.PI / 4), 0x4a6a3a, root, 0, 3.5, 0.3);
+      break;
+    case 'stairs':
+      for (let i = 0; i < 4; i++) mesh(new THREE.BoxGeometry(1.4, 0.2, 0.5), 0x6a645c, root, 0, 0.1 + i * 0.22, -i * 0.45);
+      break;
+    case 'lever': {
+      mesh(new THREE.BoxGeometry(0.4, 0.3, 0.3), 0x3a3c40, root, 0, 0.15, 0, { metalness: 0.8 });
+      const h = new THREE.Group();
+      h.position.y = 0.3;
+      mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5), 0x6a4a2a, h, 0, 0.35, 0);
+      mesh(new THREE.SphereGeometry(0.07, 6, 4), 0xa83a2a, h, 0, 0.72, 0);
+      root.add(h);
+      anim = h;
+      break;
+    }
+    default:
+      mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), kind === 'station' ? 0x7a6a5a : 0x8a7a6a, root, 0, 0.3, 0);
+  }
+  return { root, anim };
+}
+
+function itemMesh(def: string): THREE.Group {
+  const d = db.items.get(def);
+  const g = new THREE.Group();
+  const color = d?.look.color ?? 0xcccccc;
+  const shape = d?.look.shape ?? 'box';
+  if (d && (d.kind === 'weapon')) {
+    const w = weaponMesh(d);
+    w.rotation.set(0, 0, Math.PI / 2);
+    w.position.y = 0.05;
+    g.add(w);
+    return g;
+  }
+  const geo =
+    shape === 'coins' ? new THREE.CylinderGeometry(0.12, 0.12, 0.06, 10)
+    : shape === 'potion' || shape === 'flask' ? new THREE.SphereGeometry(0.1, 8, 6)
+    : shape === 'flower' ? new THREE.IcosahedronGeometry(0.12, 0)
+    : shape === 'book' || shape === 'ledger' ? new THREE.BoxGeometry(0.28, 0.06, 0.2)
+    : shape === 'key' ? new THREE.TorusGeometry(0.06, 0.02, 4, 8)
+    : shape === 'ore' ? new THREE.DodecahedronGeometry(0.14, 0)
+    : shape === 'sheaf' ? new THREE.CylinderGeometry(0.06, 0.1, 0.45, 6)
+    : new THREE.BoxGeometry(0.25, 0.18, 0.25);
+  const emissive = shape === 'flower' ? new THREE.Color(color) : new THREE.Color(0);
+  mesh(geo, color, g, 0, 0.1, 0, { emissive, emissiveIntensity: shape === 'flower' ? 1.4 : 0, metalness: shape === 'coins' || shape === 'key' ? 0.8 : 0 });
+  return g;
+}
+
+/**
+ * Scene objects for replicated entities: rigs for actors, meshes for items and
+ * usables, plus selection rings, health bars, see-through silhouettes and pick proxies.
+ */
+export class EntityViews {
+  readonly group = new THREE.Group();
+  readonly views = new Map<number, View>();
+  readonly proxies: THREE.Object3D[] = [];
+  selected = new Set<number>();
+  hovered: number | null = null;
+  private readonly tmp = new THREE.Vector3();
+
+  constructor(private readonly cw: ClientWorld, private world: StaticWorld) {
+    this.group.name = 'entities';
+  }
+
+  setWorld(world: StaticWorld): void {
+    this.world = world;
+  }
+
+  /** Only entities in the current region and in the world (not in containers) get a view. */
+  sync(): void {
+    for (const e of this.cw.entities.values()) {
+      const visible = e.s.region === this.world.region && e.s.x !== undefined;
+      const v = this.views.get(e.id);
+      if (visible && !v) this.add(e);
+      else if (!visible && v) this.remove(e.id);
+    }
+    for (const id of [...this.views.keys()]) if (!this.cw.entities.has(id)) this.remove(id);
+  }
+
+  private add(e: ClientEntity): void {
+    const obj = new THREE.Group();
+    obj.name = `ent:${e.id}`;
+    let proxy: THREE.Object3D;
+    const view: View = { id: e.id, e, obj, proxy: obj, pose: { x: 0, z: 0, yaw: 0 }, openT: e.s.open ? 1 : 0 };
+    if (e.s.t === 'actor') {
+      const rig = buildRig(e.s.model ?? 'human', e.s.color ?? 0x888888);
+      obj.add(rig.root);
+      view.rig = rig;
+      proxy = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, rig.height, 8), PROXY_MAT);
+      proxy.position.y = rig.height / 2;
+      const ring = new THREE.Mesh(RING_GEO, SEL_MAT);
+      ring.position.y = 0.05;
+      ring.visible = false;
+      ring.renderOrder = 2;
+      obj.add(ring);
+      view.ring = ring;
+      const hover = new THREE.Mesh(RING_GEO, HOVER_MAT);
+      hover.position.y = 0.04;
+      hover.scale.setScalar(1.1);
+      hover.visible = false;
+      obj.add(hover);
+      view.hover = hover;
+      const bar = new THREE.Group();
+      const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.09), BAR_BG);
+      const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.06), e.s.owner ? BAR_ALLY : BAR_FG);
+      fill.position.z = 0.001;
+      bg.renderOrder = 10;
+      fill.renderOrder = 11;
+      bar.add(bg, fill);
+      bar.position.y = rig.height + 0.35;
+      bar.visible = false;
+      obj.add(bar);
+      view.bar = bar;
+      view.barFill = fill;
+      if (e.s.owner) {
+        // Silhouette: drawn only where the character is hidden behind something.
+        const ghost = new THREE.Group();
+        const gm = new THREE.MeshBasicNodeMaterial({ color: e.s.color ?? 0x5dff8a, transparent: true, opacity: 0.45, depthWrite: false, depthFunc: THREE.GreaterDepth });
+        // Test depth 0.7 m nearer than the surface, so the character's own limbs (an arm
+        // behind the torso) never count as occluders, only walls, roofs and trees do.
+        gm.depthNode = viewZToPerspectiveDepth(positionView.z.add(0.7), cameraNear, cameraFar);
+        for (const m of rig.meshes) {
+          let gmesh: THREE.Mesh;
+          if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+            const sk = m as THREE.SkinnedMesh;
+            const gs = new THREE.SkinnedMesh(sk.geometry, gm);
+            sk.parent!.add(gs);
+            gs.bind(sk.skeleton, sk.bindMatrix);
+            gmesh = gs;
+          } else {
+            gmesh = new THREE.Mesh(m.geometry, gm);
+            m.add(gmesh);
+          }
+          gmesh.renderOrder = 5;
+        }
+        view.ghost = ghost;
+      }
+    } else if (e.s.t === 'usable') {
+      const { root, anim } = usableMesh(e.s.def ?? '', e.s.usable ?? '');
+      obj.add(root);
+      view.anim = anim;
+      proxy = root;
+    } else {
+      obj.add(itemMesh(e.s.def ?? ''));
+      proxy = new THREE.Mesh(new THREE.SphereGeometry(0.4, 6, 4), PROXY_MAT);
+      proxy.position.y = 0.2;
+    }
+    if (proxy !== obj && !proxy.parent) obj.add(proxy);
+    proxy.userData.entity = e.id;
+    proxy.traverse((o) => (o.userData.entity = e.id));
+    view.proxy = proxy;
+    this.proxies.push(proxy);
+    this.views.set(e.id, view);
+    this.group.add(obj);
+    this.place(view, true);
+  }
+
+  private remove(id: number): void {
+    const v = this.views.get(id);
+    if (!v) return;
+    this.group.remove(v.obj);
+    v.rig?.mixer.stopAllAction();
+    const i = this.proxies.indexOf(v.proxy);
+    if (i >= 0) this.proxies.splice(i, 1);
+    this.views.delete(id);
+  }
+
+  private place(v: View, snap = false): void {
+    const p = snap ? { x: v.e.s.x ?? 0, z: v.e.s.z ?? 0, yaw: v.e.s.yaw ?? 0 } : v.pose;
+    v.obj.position.set(p.x, this.world.terrain.heightAt(p.x, p.z), p.z);
+    v.obj.rotation.y = p.yaw;
+  }
+
+  /** Rebuild visible equipment when the equip map changes. */
+  private refreshEquipment(v: View): void {
+    const eq = v.e.s.equip ?? {};
+    const key = JSON.stringify(eq);
+    if (key === v.equipKey || !v.rig || v.rig.kind !== 'biped') return;
+    v.equipKey = key;
+    const j = v.rig.joints;
+    for (const slot of ['handR', 'handL', 'head', 'spine', 'hips']) {
+      const holder = j[slot]!;
+      for (const c of [...holder.children]) if (c.userData.equip) holder.remove(c);
+    }
+    const add = (parent: THREE.Object3D, o: THREE.Object3D): void => {
+      o.userData.equip = true;
+      parent.add(o);
+    };
+    const main = eq.mainhand ? db.items.get(eq.mainhand) : undefined;
+    if (main) add(j.handR!, weaponMesh(main));
+    const off = eq.offhand ? db.items.get(eq.offhand) : undefined;
+    if (off) add(j.handL!, shieldMesh(off));
+    const head = eq.head ? db.items.get(eq.head) : undefined;
+    if (head) add(j.head!, helmMesh(head));
+    const body = eq.body ? db.items.get(eq.body) : undefined;
+    tintTorso(v.rig, body?.look.color);
+    if (body?.look.shape === 'robe') add(j.hips!, robeMesh(body.look.color));
+  }
+
+  update(dt: number, tick: number, camera: THREE.Camera): void {
+    for (const v of this.views.values()) {
+      const s = v.e.s;
+      if (s.t === 'actor' && v.rig) {
+        this.cw.pose(v.e, tick, v.pose);
+        this.place(v);
+        this.refreshEquipment(v);
+        const rig = v.rig;
+        if (s.dead) setBase(rig, 'die');
+        else if (s.moving) setBase(rig, 'walk', rig.kind === 'wolf' ? 1.4 : 1.1);
+        else if (s.activity === 'sleep') setBase(rig, 'sleep');
+        else if (s.activity === 'work') setBase(rig, 'work');
+        else if (s.activity === 'pray') setBase(rig, 'pray');
+        else setBase(rig, 'idle');
+        if (v.actionSeq === undefined) v.actionSeq = s.actionSeq;
+        else if (s.actionSeq !== v.actionSeq) {
+          v.actionSeq = s.actionSeq;
+          if (!s.dead) playOnce(rig, s.action === 'cast' ? 'cast' : s.action === 'hit' ? 'hit' : 'attack');
+        }
+        rig.mixer.update(dt);
+        // Sleeping actors lie on their bed; dead ones keep the die pose.
+        v.ring!.visible = this.selected.has(v.id);
+        v.ring!.material = s.hostile ? HOSTILE_MAT : SEL_MAT;
+        if (s.hostile && !s.dead && this.hovered === v.id) v.ring!.visible = true;
+        v.hover!.visible = this.hovered === v.id && !v.ring!.visible;
+        const showBar = !s.dead && s.maxHp !== undefined && (s.owner !== null && s.owner !== undefined ? (s.hp ?? 0) < (s.maxHp ?? 1) : s.hostile && (s.hp ?? 0) < (s.maxHp ?? 1)) || (this.hovered === v.id && !s.dead);
+        v.bar!.visible = !!showBar;
+        if (showBar) {
+          const f = Math.max(0, Math.min(1, (s.hp ?? 0) / (s.maxHp || 1)));
+          v.barFill!.scale.x = Math.max(0.001, f);
+          v.barFill!.position.x = -0.43 * (1 - f);
+          v.bar!.quaternion.copy(camera.quaternion).premultiply(this.tmpQ.copy(v.obj.quaternion).invert());
+        }
+      } else if (s.t === 'usable') {
+        this.place(v, true);
+        const target = s.open ? 1 : 0;
+        v.openT += (target - v.openT) * Math.min(1, dt * 6);
+        if (v.anim) {
+          if (s.def === 'door') v.anim.rotation.y = -v.openT * 1.6;
+          else if (s.def === 'chest') v.anim.rotation.x = -v.openT * 1.2;
+          else if (s.def === 'gate') v.anim.position.y = v.openT * 2.7;
+          else if (s.def === 'lever') v.anim.rotation.x = v.openT * 1.2 - 0.6;
+          else if (s.def === 'barrow_door') v.anim.position.x = v.openT * 1.4;
+          else if (s.def === 'millstone') v.anim.rotation.y += dt * 0.6;
+          else if (s.def === 'bell') v.anim.rotation.z = Math.sin(performance.now() / 300) * 0.05;
+        }
+      } else {
+        this.place(v, true);
+        v.obj.rotation.y += dt * 0.6;
+        v.obj.position.y += 0.05 + Math.sin(performance.now() / 500 + v.id) * 0.04;
+      }
+    }
+  }
+
+  private readonly tmpQ = new THREE.Quaternion();
+
+  /** World-space anchor above an entity (for bubbles and floating numbers). */
+  anchor(id: number, out: THREE.Vector3): THREE.Vector3 | null {
+    const v = this.views.get(id);
+    if (!v) return null;
+    out.copy(v.obj.position);
+    out.y += v.rig ? v.rig.height + 0.5 : 1;
+    return out;
+  }
+
+  pick(raycaster: THREE.Raycaster): number | null {
+    const hits = raycaster.intersectObjects(this.proxies, true);
+    for (const h of hits) {
+      const id = h.object.userData.entity as number | undefined;
+      if (id !== undefined && this.views.has(id)) return id;
+    }
+    return null;
+  }
+
+  /** Screen-space box selection of own party members. */
+  inRect(camera: THREE.Camera, x0: number, y0: number, x1: number, y1: number, w: number, h: number, filter: (e: ClientEntity) => boolean): number[] {
+    const out: number[] = [];
+    for (const v of this.views.values()) {
+      if (!filter(v.e)) continue;
+      this.tmp.copy(v.obj.position);
+      this.tmp.y += 0.9;
+      this.tmp.project(camera);
+      const sx = ((this.tmp.x + 1) / 2) * w;
+      const sy = ((1 - this.tmp.y) / 2) * h;
+      if (sx >= Math.min(x0, x1) && sx <= Math.max(x0, x1) && sy >= Math.min(y0, y1) && sy <= Math.max(y0, y1)) out.push(v.id);
+    }
+    return out;
+  }
+}

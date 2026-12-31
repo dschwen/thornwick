@@ -1,0 +1,48 @@
+=== greet ===
+{ flag("met_tam"):
+    "Ho there."
+- else:
+    A sunburnt farmer leans on his rake. "Name's Tam. If you're here to help, grab a rake. If you're here to rob me, there's nothing left — the [[wolves]] got it."
+    ~ setFlag("met_tam", true)
+}
+-> END
+
+=== topic_name ===
+"Tam. Just Tam."
+-> END
+
+=== topic_job ===
+"Farmer. Wheat, a few sheep. Fewer sheep every week, thanks to the [[wolves]]. And the storm knocked down half my [[wheat]]."
+-> END
+
+=== topic_wheat ===
+"The storm flattened it. Take what's lying loose — Edda can grind it, better than letting it rot."
+-> END
+
+=== topic_wolves ===
+{
+- quest("q_wolves") == 0:
+    "A pack has denned up in the north-east woods. Kill three of the brutes and I'll pay you what I can."
+    ~ setQuest("q_wolves", 10)
+    ~ learn("den")
+- quest("q_wolves") == 100:
+    "Haven't lost a sheep since. Bless you."
+- quest("q_wolves") == 20:
+    "Three of them? Ha! Here — it's not much, but it's honest coin."
+    ~ setQuest("q_wolves", 100)
+- else:
+    "Three wolves. The den's north-east, past the stream."
+}
+-> END
+
+=== topic_den ===
+"Rocks and bones, north-east. Brannoc ran from there yesterday screaming about his hammer."
+-> END
+
+=== topic_bye ===
+"Mind the furrows."
+-> END
+
+=== topic_unknown ===
+"Couldn't tell you."
+-> END
