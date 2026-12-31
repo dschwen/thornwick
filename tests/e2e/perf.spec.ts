@@ -6,6 +6,8 @@ import { joinOnline, startNewGame } from './helpers';
  * threshold is only a regression tripwire; the numbers are printed for tracking.
  */
 test('renders the village within the draw-call budget', async ({ page }) => {
+  // Hosted runners rasterize on the CPU at 1–3 s a frame, and the first frame takes ~90 s.
+  test.setTimeout(600_000);
   await startNewGame(page);
   await page.waitForTimeout(4000);
   const stats = await page.evaluate(async () => {
@@ -18,7 +20,7 @@ test('renders the village within the draw-call budget', async ({ page }) => {
         const now = performance.now();
         frames.push(now - last);
         last = now;
-        if (frames.length < 60) requestAnimationFrame(tick);
+        if (frames.length < 30) requestAnimationFrame(tick);
         else done();
       };
       requestAnimationFrame(tick);
@@ -32,7 +34,7 @@ test('renders the village within the draw-call budget', async ({ page }) => {
     info.autoReset = true;
     const g = (window as unknown as { __game(): { frameCpu: { avg: number; firstFrameAt: number } } }).__game();
     const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
-    return { median: frames[30]!, p95: frames[57]!, drawCalls, triangles, cpu: g.frameCpu.avg, firstFrame: g.frameCpu.firstFrameAt, heapMB: mem ? mem.usedJSHeapSize / 2 ** 20 : -1 };
+    return { median: frames[15]!, p95: frames[28]!, drawCalls, triangles, cpu: g.frameCpu.avg, firstFrame: g.frameCpu.firstFrameAt, heapMB: mem ? mem.usedJSHeapSize / 2 ** 20 : -1 };
   });
   console.log(
     `[perf] median ${stats.median.toFixed(1)} ms · p95 ${stats.p95.toFixed(1)} ms · ${stats.drawCalls} draws · ${stats.triangles} tris · ` +
