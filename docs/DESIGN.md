@@ -333,7 +333,11 @@ visually) is possible because the nav grid is identical on both sides.
 
 ### 7.8 Scaling path (beyond the 6-player target)
 
-One Node process per world instance; a tiny matchmaker maps `worldId → process`. Large
+One Node process per world instance; a tiny matchmaker maps `worldId → process` ✅
+(`apps/server/src/matchmaker.ts`). The server process is the matchmaker: it keeps the
+sockets, the store and the accounts, forks a world process on the first join, settles
+identities before forwarding a `hello`, writes its autosaves, and stops it with a final save
+after it sits empty. A world that crashes drops only its own players. Large
 worlds can be split into **region shards** with entity hand-off at boundaries. The
 region-cell structure in §8.2 is designed so this stays possible, but it's not planned work.
 
@@ -767,7 +771,8 @@ A pure, swappable module (`packages/shared/src/rules/`, M5):
   Talents (`data/talents.yaml`) are permanent perks each class grants at set levels
   (attack, defense, damage, hit points, skill ranks), shown on the character sheet.
 - `check(actor, skill, difficulty)`, `attack(attacker, defender, weapon)`,
-  `applyEffect(target, effect)`; effects are data (duration, stacking, modifiers).
+  `applyEffect(target, effect)`; effects are data (duration, stacking, modifiers). Each
+  also takes the random stream (or, for effects, the time), so the module stays pure.
 - **License note:** use an original ruleset or the SRD 5.1 (CC-BY-4.0) with attribution.
   Do not reuse proprietary rules text or names from specific commercial games.
 
@@ -1231,7 +1236,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
 | Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3) |
-| Server | Vitest | versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
+| Server | Vitest | matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p |
@@ -1341,3 +1346,5 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-01 | GPU benchmark in a container with NVIDIA userspace unpacked from Launchpad at the host driver's exact version | Measures real-GPU frame rates without installing anything on the host, and keeps working when the archive moves on to a newer driver build |
 | 2027-01-01 | Shadow-only proxy layer for trees; point-light shadows on demand | Shadow passes drew every detailed tree again and were the bulk of the triangles and main-thread time; soft shadows at the tactical camera don't need the detailed mesh, and lanterns rarely have anything moving near them |
 | 2027-01-01 | Ultra targets newer GPUs than the reference tier | Budgets are set for low/medium/high on integrated-class GPUs. Ultra (2× pixel ratio, cascades, 4 point shadows) may exceed them on old cards like the dev machine's GTX 1050 Ti |
+| 2027-01-01 | World processes forked from the server's own entry | One file in production (the esbuild bundle); `THORNWICK_WORLD_PROCESS` picks the role. Sockets stay in the matchmaker and messages cross IPC, so a world can restart without its clients reconnecting to a new port |
+| 2027-01-01 | The rules module takes plain data and an explicit random stream | `check(actor, skill, difficulty, rng)`, `attack(attacker, defender, weapon, rng)` and `applyEffect(target, effect, now)` stay pure and deterministic; the sim builds their arguments and applies the results |

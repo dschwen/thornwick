@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { check, contentsOf, giveItem, levelForXp, resolveAttack, Rng, xpForLevel, type Command, type Entity, type SnapshotMsg } from '@world/shared';
+import { applyEffect, attack, attackBonus, check, contentsOf, effectModifiers, giveItem, levelForXp, resolveAttack, Rng, SKILL_ATTR, xpForLevel, type ActiveEffect, type Command, type EffectDef, type Entity, type SnapshotMsg } from '@world/shared';
 import { join as joinHost, makeHost, run } from './helpers';
 
 const ROOT = join(__dirname, '..', '..', '..');
@@ -138,6 +138,30 @@ describe('rules module (DESIGN.md §11.3)', () => {
     expect(hits / 2000).toBeLessThan(0.85);
     for (const lv of [1, 2, 5, 10]) expect(levelForXp(xpForLevel(lv))).toBe(lv);
   });
+
+  it('offers the design’s calls: check(actor, skill, difficulty), attack(attacker, defender, weapon), applyEffect(target, effect)', () => {
+    const hero = { level: 3, attrs: { might: 16, finesse: 14, vigor: 12, intellect: 10, spirit: 8, presence: 13 }, skills: { melee: 2, lockpicking: 3, persuasion: 1 } };
+    // check: the skill's own attribute and rank, the same roll as the bare-number form.
+    for (const skill of ['lockpicking', 'persuasion', 'melee'] as const) {
+      const a = check(hero, skill, 14, new Rng(5));
+      const b = check(new Rng(5), hero.attrs[SKILL_ATTR[skill]], hero.skills[skill], 14);
+      expect(a).toEqual(b);
+    }
+    // attack: level, attribute, skill and weapon against the defender's defense.
+    const sword = { attr: 'might' as const, skill: 'melee', damage: '1d8', attackMod: -1, damageBonus: 3 };
+    const a = attack(hero, { defense: 13 }, sword, new Rng(9));
+    const b = resolveAttack(new Rng(9), attackBonus(3, 16, 2) - 1, 13, '1d8', 3);
+    expect(a).toEqual(b);
+    // applyEffect: effects are data; the same effect refreshes instead of stacking.
+    const bless: EffectDef = { id: 'bless', duration: 30, attack: 1, defense: 0, damage: 0, speedMul: 1, might: 2, regen: 0 };
+    const fx: { list: ActiveEffect[] } = { list: [] };
+    applyEffect(fx, bless, 10);
+    applyEffect(fx, bless, 25);
+    expect(fx.list).toHaveLength(1);
+    expect(fx.list[0]!.until).toBe(55);
+    const mods = effectModifiers(fx.list, (id) => (id === 'bless' ? bless : undefined));
+    expect(mods).toMatchObject({ attack: 1, might: 2, speedMul: 1 });
+  });
 });
 
 describe('interaction verbs (DESIGN.md §11.6)', () => {
@@ -200,7 +224,6 @@ describe('docker, build and deployment (DESIGN.md §18)', () => {
  */
 describe('design traceability (every section of DESIGN.md has a behaviour test)', () => {
   const EXEMPT: Record<string, string> = {
-    '7.8': 'scaling beyond 6 players: explicitly "not planned work"',
     '19': 'testing strategy: this suite is its subject',
     '21': 'roadmap: milestones, each made of the sections below it',
     '22': 'risks & open questions',

@@ -7,12 +7,13 @@ import {
   ROUND_SECONDS,
   SEGMENT_SECONDS,
   initiative,
-  attackBonus,
   levelForXp,
   maxHpFor,
   maxMpFor,
   mod,
-  resolveAttack,
+  applyEffect,
+  attack,
+  effectModifiers,
   roll,
   type Attrs,
 } from '../rules/rules';
@@ -52,14 +53,11 @@ export function effectMods(sim: Simulation, e: Entity): { attack: number; defens
     out.defense += t.defense;
     out.damage += t.damage;
   }
-  for (const fx of sim.world.get(e, 'effects')?.list ?? []) {
-    const d = sim.db.effects.get(fx.id);
-    if (!d) continue;
-    out.attack += d.attack;
-    out.defense += d.defense;
-    out.damage += d.damage;
-    out.speedMul *= d.speedMul;
-  }
+  const fx = effectModifiers(sim.world.get(e, 'effects')?.list ?? [], (id) => sim.db.effects.get(id));
+  out.attack += fx.attack;
+  out.defense += fx.defense;
+  out.damage += fx.damage;
+  out.speedMul *= fx.speedMul;
   return out;
 }
 
@@ -315,9 +313,19 @@ export function performAttack(sim: Simulation, e: Entity, target: Entity): void 
   playAction(sim, e, w.ranged ? 'shoot' : 'attack');
   const mods = effectMods(sim, e);
   const might = st.attrs.might + effectMight(sim, e);
-  const bonus = attackBonus(st.level, w.attr === 'might' ? might : st.attrs[w.attr], st.skills[w.skill] ?? 0) + mods.attack + (w.attackMod ?? 0) - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0);
-  const dmgBonus = (w.ranged ? 0 : mod(might)) + mods.damage;
-  const r = resolveAttack(sim.rng, bonus, defenseOf(sim, target), w.damage, dmgBonus);
+  // The rules resolve it (DESIGN.md §11.3); the sim supplies effects, strength and weather.
+  const r = attack(
+    { level: st.level, attrs: { ...st.attrs, might }, skills: st.skills },
+    { defense: defenseOf(sim, target) },
+    {
+      attr: w.attr,
+      skill: w.skill,
+      damage: w.damage,
+      attackMod: mods.attack + (w.attackMod ?? 0) - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0),
+      damageBonus: (w.ranged ? 0 : mod(might)) + mods.damage,
+    },
+    sim.rng,
+  );
   if (w.ranged) sim.emit({ k: 'fx', region: at.region, fx: w.fx, from: [at.x, at.z], to: [tt.x, tt.z], radius: 0 });
   c.readyAt = sim.time + w.speed * SEGMENT_SECONDS;
   if (r.hit) {
@@ -370,7 +378,8 @@ export function performAbility(sim: Simulation, e: Entity, abilityId: string, ta
     if (ab.damage || ab.weapon) {
       if (ab.kind === 'martial') {
         const w = weaponOf(sim, e);
-        const r = resolveAttack(sim.rng, attackBonus(st.level, st.attrs[w.attr], st.skills[w.skill] ?? 0) + 2 + (w.attackMod ?? 0), defenseOf(sim, v), w.damage, power + (ab.damage ? roll(sim.rng, ab.damage) : 0));
+        const damageBonus = power + (ab.damage ? roll(sim.rng, ab.damage) : 0);
+        const r = attack(st, { defense: defenseOf(sim, v) }, { attr: w.attr, skill: w.skill, damage: w.damage, attackMod: 2 + (w.attackMod ?? 0), damageBonus }, sim.rng);
         if (r.hit) {
           wearOnHit(sim, e, w, v);
           damage(sim, v, r.damage, e, r.crit);
@@ -379,7 +388,7 @@ export function performAbility(sim: Simulation, e: Entity, abilityId: string, ta
       } else damage(sim, v, Math.max(1, roll(sim.rng, ab.damage!) + power), e, false);
     }
     if (ab.heal) heal(sim, v, Math.max(1, roll(sim.rng, ab.heal) + power));
-    if (ab.effect && alive(sim, v)) applyEffect(sim, v, ab.effect);
+    if (ab.effect && alive(sim, v)) applyEffectTo(sim, v, ab.effect);
   }
   return true;
 }
@@ -507,13 +516,12 @@ export function levelUp(sim: Simulation, e: Entity): void {
   sim.markDirty(e);
 }
 
-export function applyEffect(sim: Simulation, e: Entity, id: string): void {
+/** Put an effect on an entity: the rules decide duration and stacking (DESIGN.md §11.3). */
+export function applyEffectTo(sim: Simulation, e: Entity, id: string): void {
   const def = sim.db.effects.get(id);
   const fx = sim.world.get(e, 'effects');
   if (!def || !fx) return;
-  const existing = fx.list.find((x) => x.id === id);
-  if (existing) existing.until = sim.time + def.duration;
-  else fx.list.push({ id, until: sim.time + def.duration, nextTick: sim.time + 3 });
+  applyEffect(fx, def, sim.time);
   sim.markDirty(e);
 }
 

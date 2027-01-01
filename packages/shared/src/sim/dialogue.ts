@@ -94,8 +94,7 @@ function bindExternals(sim: Simulation, s: DialogueSession): void {
   bind('pay', (amount: number) => takeItems(sim, party(), 'gold', Number(amount)));
   bind('check', (skill: string, dc: number) => {
     const st = sim.world.get(speaker, 'stats')!;
-    const attr = skill === 'persuasion' ? st.attrs.presence : skill === 'lore' ? st.attrs.intellect : st.attrs.spirit;
-    const r = check(sim.rng, attr, st.skills[String(skill)] ?? 0, Number(dc));
+    const r = check(st, String(skill), Number(dc), sim.rng);
     sim.message(player, r.success ? 'msg.check_ok' : 'msg.check_fail', { skill: String(skill), roll: r.total, dc: r.dc });
     return r.success;
   });

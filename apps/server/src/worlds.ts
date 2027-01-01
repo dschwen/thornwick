@@ -21,9 +21,9 @@ const IDLE_UNLOAD_MS = 5 * 60_000;
 export const MAX_WORLDS = 32;
 
 /**
- * Many co-op worlds per process (DESIGN.md §15.2). Worlds load lazily on first join,
- * autosave to SQLite every few game minutes and when the last player leaves, and are
- * unloaded after sitting empty for a while.
+ * The lobby's worlds in the store (list, create, import, remove), and in-process hosts
+ * for tests and tools. The running server hosts each world in its own process through
+ * the matchmaker (`matchmaker.ts`, DESIGN.md §7.8), which uses this for the store side.
  */
 export class WorldManager {
   private readonly loaded = new Map<string, Loaded>();

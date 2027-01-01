@@ -3,7 +3,7 @@ import { felledFlag, fellTree, treeAt } from '../world/felling';
 import type { Intent } from '../components';
 import type { Entity } from '../ecs';
 import { check, roll } from '../rules/rules';
-import { alive, applyEffect, clearIntent, heal, isHostile, performAbility, performAttack, weaponOf } from './combat';
+import { alive, applyEffectTo, clearIntent, heal, isHostile, performAbility, performAttack, weaponOf } from './combat';
 import { startDialogue } from './dialogue';
 import { REACH, contentsOf, countItems, defOf, moveItem, rootOf, spawnItem, takeItems } from './items';
 import { isMoving, openDoor, requestMove, stopMoving } from './movement';
@@ -300,7 +300,7 @@ export function doPick(sim: Simulation, actor: Entity, target: Entity, player: s
     return;
   }
   const st = sim.world.get(actor, 'stats')!;
-  const r = check(sim.rng, st.attrs.finesse, st.skills.lockpicking ?? 0, u.lockDC);
+  const r = check(st, 'lockpicking', u.lockDC, sim.rng);
   if (r.success) {
     u.locked = false;
     if (u.kind === 'door') setDoorNav(sim, target);
@@ -406,7 +406,7 @@ export function consumeItem(sim: Simulation, actor: Entity, item: Entity, player
     const st = sim.world.get(actor, 'stats')!;
     st.mp = Math.min(st.maxMp, st.mp + roll(sim.rng, c.mana));
   }
-  if (c.effect) applyEffect(sim, actor, c.effect);
+  if (c.effect) applyEffectTo(sim, actor, c.effect);
   takeItems(sim, [rootOf(sim, item)], def.id, 1);
   sim.message(player, 'msg.consumed', { name: sim.world.get(actor, 'actor')!.name, item: def.id });
   sim.markDirty(actor);

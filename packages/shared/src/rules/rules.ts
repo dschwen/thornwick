@@ -1,4 +1,5 @@
-import type { Attr, ClassDef, Skill } from '../content/schema';
+import type { Attr, ClassDef, EffectDef, Skill } from '../content/schema';
+import type { ActiveEffect } from '../components';
 import type { Rng } from '../math';
 
 /**
@@ -42,8 +43,40 @@ export interface CheckResult {
   success: boolean;
 }
 
-/** d20 + attribute modifier + skill rank vs difficulty class. */
-export function check(rng: Rng, attr: number, skill: number, dc: number): CheckResult {
+/** What the rules need to know about a creature: plain data, no entity. */
+export interface RulesActor {
+  level: number;
+  attrs: Attrs;
+  skills: Partial<Record<Skill | string, number>>;
+}
+
+/** The attribute each skill rolls with. */
+export const SKILL_ATTR: Record<Skill, Attr> = {
+  melee: 'might',
+  ranged: 'finesse',
+  arcana: 'intellect',
+  faith: 'spirit',
+  lockpicking: 'finesse',
+  persuasion: 'presence',
+  lore: 'intellect',
+  survival: 'spirit',
+};
+
+/**
+ * A skill check (DESIGN.md §11.3): `check(actor, skill, difficulty, rng)` rolls d20 +
+ * the skill's attribute modifier + skill rank against the difficulty. The low-level form
+ * `check(rng, attrScore, skillRank, dc)` is the same roll on bare numbers.
+ */
+export function check(actor: RulesActor, skill: Skill | string, difficulty: number, rng: Rng): CheckResult;
+export function check(rng: Rng, attr: number, skill: number, dc: number): CheckResult;
+export function check(a: RulesActor | Rng, b: Skill | string | number, c: number, d: Rng | number): CheckResult {
+  if (typeof b === 'number') return rollCheck(a as Rng, b, c, d as number);
+  const actor = a as RulesActor;
+  const attr = SKILL_ATTR[b as Skill] ?? 'spirit';
+  return rollCheck(d as Rng, actor.attrs[attr], actor.skills[b] ?? 0, c);
+}
+
+function rollCheck(rng: Rng, attr: number, skill: number, dc: number): CheckResult {
   const r = rng.int(1, 20);
   const total = r + mod(attr) + skill;
   return { roll: r, total, dc, success: r === 20 || (r !== 1 && total >= dc) };
@@ -54,6 +87,57 @@ export interface AttackResult {
   hit: boolean;
   crit: boolean;
   damage: number;
+}
+
+/** A weapon as the rules see it. */
+export interface RulesWeapon {
+  attr: Attr;
+  skill: Skill | string;
+  damage: string;
+  /** To-hit adjustment (condition, circumstance). */
+  attackMod?: number;
+  /** Added to damage (strength, effects). */
+  damageBonus?: number;
+}
+
+/**
+ * An attack (DESIGN.md §11.3): `attack(attacker, defender, weapon, rng)`. d20 + level/2 +
+ * attribute modifier + skill rank + the weapon's to-hit against the defender's defense;
+ * a natural 20 always hits and doubles the damage dice, a natural 1 always misses.
+ */
+export function attack(attacker: RulesActor, defender: { defense: number }, weapon: RulesWeapon, rng: Rng): AttackResult {
+  const bonus = attackBonus(attacker.level, attacker.attrs[weapon.attr], attacker.skills[weapon.skill] ?? 0) + (weapon.attackMod ?? 0);
+  return resolveAttack(rng, bonus, defender.defense, weapon.damage, weapon.damageBonus ?? 0);
+}
+
+/**
+ * Apply an effect (DESIGN.md §11.3): effects are data (duration, modifiers). The same
+ * effect does not stack: applying it again refreshes its duration. Returns the entry.
+ */
+export function applyEffect(target: { list: ActiveEffect[] }, effect: EffectDef, now: number): ActiveEffect {
+  const existing = target.list.find((x) => x.id === effect.id);
+  if (existing) {
+    existing.until = now + effect.duration;
+    return existing;
+  }
+  const e: ActiveEffect = { id: effect.id, until: now + effect.duration, nextTick: now + 3 };
+  target.list.push(e);
+  return e;
+}
+
+/** The sum of an actor's active effect modifiers (what the effects are, as data). */
+export function effectModifiers(list: readonly ActiveEffect[], defs: (id: string) => EffectDef | undefined): { attack: number; defense: number; damage: number; might: number; speedMul: number } {
+  const m = { attack: 0, defense: 0, damage: 0, might: 0, speedMul: 1 };
+  for (const x of list) {
+    const d = defs(x.id);
+    if (!d) continue;
+    m.attack += d.attack;
+    m.defense += d.defense;
+    m.damage += d.damage;
+    m.might += d.might;
+    m.speedMul *= d.speedMul;
+  }
+  return m;
 }
 
 export function resolveAttack(rng: Rng, attackBonus: number, defense: number, damage: string, damageBonus: number): AttackResult {

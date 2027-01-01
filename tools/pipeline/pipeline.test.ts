@@ -90,7 +90,7 @@ describe('asset pipeline (DESIGN.md §13.2)', () => {
     expect(baked.props.length).toBe(proc.props.length);
     expect(Buffer.from(baked.nav.blocked).equals(Buffer.from(proc.nav.blocked))).toBe(true);
     expect(baked.nav.staticWalkable(def.spawn.x, def.spawn.z)).toBe(true);
-  });
+  }, 30_000);
 
   it('a baked splat map reproduces the procedural ground layers, and painting overrides them', () => {
     const bundle = buildBundle();

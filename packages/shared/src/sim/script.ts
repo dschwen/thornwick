@@ -1,5 +1,5 @@
 import type { Entity } from '../ecs';
-import { applyEffect, damage, heal } from './combat';
+import { applyEffectTo, damage, heal } from './combat';
 import { countItems, giveItem, spawnItem, takeItems } from './items';
 import { openDoor } from './movement';
 import { setQuestStage } from './quests';
@@ -133,7 +133,7 @@ function makeContext(sim: Simulation): ScriptContext {
     },
     heal: (e, n) => heal(sim, e, n),
     hurt: (e, n) => damage(sim, e, n, null, false),
-    effect: (e, id) => applyEffect(sim, e, id),
+    effect: (e, id) => applyEffectTo(sim, e, id),
     fx: (region, fx, x, z, radius = 0) => sim.emit({ k: 'fx', region, fx, from: [x, z], to: [x, z], radius }),
     after: (seconds, script, args = {}) => {
       sim.timers.push({ at: sim.time + seconds, script, args });

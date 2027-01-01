@@ -2,7 +2,7 @@ import { navOf, sameSpace } from './space';
 import type { ItemDef, Slot } from '../content/schema';
 import type { Entity } from '../ecs';
 import type { Simulation } from './simulation';
-import { carryCapacity } from '../rules/rules';
+import { carryCapacity, effectModifiers } from '../rules/rules';
 
 /**
  * Items are entities (DESIGN.md §8.4). An item is exactly one of: lying in the
@@ -108,9 +108,7 @@ export function encumbrance(sim: Simulation, e: Entity): Encumbrance {
 
 /** Might granted by active effects (an ox draught). */
 export function effectMight(sim: Simulation, e: Entity): number {
-  let n = 0;
-  for (const fx of sim.world.get(e, 'effects')?.list ?? []) n += sim.db.effects.get(fx.id)?.might ?? 0;
-  return n;
+  return effectModifiers(sim.world.get(e, 'effects')?.list ?? [], (id) => sim.db.effects.get(id)).might;
 }
 
 /** Why an item would not fit, as an error locale key, or null if it fits. */
