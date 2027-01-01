@@ -27,7 +27,11 @@ export default defineConfig({
   oxc: {
     jsx: { runtime: 'automatic', importSource: 'preact' },
   },
+  // Listen on every interface and accept any hostname, so the dev client can be opened
+  // from other machines by name as well as by IP (Vite otherwise answers 403).
   server: {
+    host: '0.0.0.0',
+    allowedHosts: true,
     port: 5173,
     strictPort: true,
     proxy: {
@@ -35,6 +39,10 @@ export default defineConfig({
       '/healthz': { target: serverUrl },
       '/api': { target: serverUrl },
     },
+  },
+  preview: {
+    host: '0.0.0.0',
+    allowedHosts: true,
   },
   worker: {
     format: 'es',

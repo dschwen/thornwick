@@ -13,6 +13,8 @@ import { WorldStore, type Store } from './store';
 import { Matchmaker, type WorldLink } from './matchmaker';
 
 const PORT = Number(process.env.PORT ?? 8080);
+/** Listen address; unset, every IPv4 and IPv6 interface (which includes 0.0.0.0). */
+const HOST = process.env.HOST || undefined;
 const SEED = Number(process.env.WORLD_SEED ?? 1337);
 const DEV = process.env.DEV_MODE === '1' || process.env.NODE_ENV === 'development';
 const DATA_DIR = resolve(process.env.DATA_DIR ?? './data');
@@ -223,8 +225,8 @@ wss.on('connection', (ws: WebSocket, req) => {
   console.log(`[net] ${connId} → ${worldId} (${wss.clients.size} open)`);
 });
 
-http.listen(PORT, () => {
-  console.log(`[server] content ${content.db.hash} · ${worlds.list().length} world(s) · dev=${DEV}${process.env.DATABASE_URL ? ' · postgres' : ''} · :${PORT}${CLIENT_DIST ? ` serving ${CLIENT_DIST}` : ''}`);
+http.listen(PORT, HOST, () => {
+  console.log(`[server] content ${content.db.hash} · ${worlds.list().length} world(s) · dev=${DEV}${process.env.DATABASE_URL ? ' · postgres' : ''} · ${HOST ?? '*'}:${PORT}${CLIENT_DIST ? ` serving ${CLIENT_DIST}` : ''}`);
 });
 
 const shutdown = (): void => {
