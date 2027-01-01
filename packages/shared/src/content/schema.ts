@@ -137,7 +137,7 @@ export const CreatureDef = z.object({
   id,
   /** 'npc' = talks/has a schedule, 'monster' = combat AI. */
   kind: z.enum(['npc', 'monster']),
-  model: z.enum(['human', 'skeleton', 'wolf']),
+  model: z.enum(['human', 'skeleton', 'wolf', 'rat']),
   color: z.number().int(),
   /** Visual scale of the model (1 = person-sized). */
   size: z.number().positive().default(1),

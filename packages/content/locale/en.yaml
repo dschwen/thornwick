@@ -204,6 +204,7 @@ class:
 region:
   oljaer: Oljaer
   crypt: The Sunken Barrow
+  tavern_cellar: The Lantern's Cellar
   aumen_deeps: The Deeps under Aumen
   aumen_temple: "The Founders' Temple"
   aumen: Aumen
@@ -229,6 +230,9 @@ usable:
   stairs: Stairs up
   stairs_up: Stairs up
   stairs_down: Stairs down
+  trapdoor: Trapdoor
+  rock_crack: Split in the rock
+  sack: Sacks
   high_window: Open loft window
   shrine: Ancient shrine
   lever: Lever
@@ -365,6 +369,10 @@ item:
   moonpetal.desc: It glows faintly, even in daylight.
   smith_hammer: Brannoc's hammer
   smith_hammer.desc: A smith's hammer, its haft worn smooth.
+  cellar_key: cellar key
+  cellar_key.desc: Rook's key to the trapdoor behind the bar.
+  rooks_ring: silver ring
+  rooks_ring.desc: Tarnished, and gnawed at the edge. Someone's keepsake.
   ledger: Rook's ledger
   ledger.desc: Every debt on the shard, in red ink.
   barrow_key: barrow key
@@ -409,6 +417,8 @@ creature:
   skeleton: skeleton
   skeleton_archer: skeleton archer
   hollow_warden: the Hollow Warden
+  cellar_rat: cellar rat
+  rat_matriarch: the rat matriarch
 quest:
   q_shadow: The Thief of Light
   q_shadow.20: Oljaer's crystal lies drained in the barrow — the Warden woke because someone came for it. I should ask the villagers about a stranger.
@@ -446,6 +456,10 @@ quest:
   q_hammer.10: Brannoc dropped his hammer near the wolf den in the north-east woods.
   q_hammer.20: I found Brannoc's hammer. I should return it to the smithy.
   q_hammer.100: Brannoc has his hammer back and forged me a helm.
+  q_rats: Rats in the Cellar
+  q_rats.10: Rook's cellar is overrun with rats. He gave me the key to the trapdoor behind the bar. Six of them should do it — and there's a big one.
+  q_rats.20: The cellar is clear. Rook will want to hear it.
+  q_rats.100: Rook paid up, and his cellar is quiet again. The rats came up through a crack in the shard's rock.
   q_wolves: Wolves at the Fold
   q_wolves.10: Tam asked me to kill three wolves from the den in the north-east woods.
   q_wolves.20: Three wolves are dead. Tam will want to hear.
@@ -480,6 +494,7 @@ sign:
   gannet: "The Gannet: a lean, green-winged skyship, built for the long run to Far Lantern."
   far_lantern: "FAR LANTERN. The tower is closed after dark. Passage to Aumen: ask Pell."
   tavern: "THE WANDERING LANTERN — Food · Drink · Beds"
+  gnawed_sacks: Sacks of flour and oats, gnawed open. A trail of droppings leads east, through a hole in the wall.
   pier: "SKY-PIER. Ferry to Aumen — ask for Captain Maelis. Do not lean on the rail."
   wyrmwind: "The Wyrmwind: an oak skyship with a drake's wings folded along her flanks. She hangs over the void, breathing slowly."
   kestrel: "The Kestrel: a lean skyship with grey drake wings, moored for the crossing to Oljaer."
@@ -558,6 +573,7 @@ talent:
   scholar: Scholar
   scholar.desc: +2 lore.
 msg:
+  cellar_crack: "The rats' hole runs into a split in the bare rock of the shard. Warm air breathes out of it, and far down something glows, pale green, like a crystal seen through water. The rock groans."
   anvil_loosed: "Far out on the long orbit something shifts. Ithren looks up from his instruments and goes very still."
   aumen_struck: "Aumen has been struck. The Anvil fell on the city."
   deeps_enter: "Cut steps lead down into the shard's rock, worn smooth a century ago and never since."

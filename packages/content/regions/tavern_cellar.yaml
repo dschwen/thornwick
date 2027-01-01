@@ -1,0 +1,50 @@
+# The cellar under the Wandering Lantern (q_rats). A hand-drawn tile dungeon
+# (generator: ascii, 2 m per character): Rook's stores on the west side; the east side is
+# a rough hollow the rats broke into, where the shard's own rock has split.
+# '#' wall, '.' floor, 'P' pillar, 'r' rubble, ' ' solid rock.
+id: tavern_cellar
+kind: dungeon
+generator: ascii
+shard: oljaer
+size: 32
+cell: 2
+ambience: crypt
+music: tension
+grade: crypt
+spawn: { x: 3.5, z: 4.5 }
+map:
+  - "############"
+  - "#....#  ...#"
+  - "#....# ..r.#"
+  - "#......... #"
+  - "#.P..#.....#"
+  - "#....##..r.#"
+  - "#....# ....#"
+  - "#....#.....#"
+  - "############"
+lights:
+  # Rook's lamp at the foot of the steps, and a faint glow from the split in the rock.
+  - { x: 4.5, z: 2.5, y: 1.6, color: 0xffa050, always: true }
+  - { x: 20.5, z: 13.5, y: 0.8, color: 0x5affc8, always: true }
+  # a lamp over the stores, and the one Pell dropped when he ran
+  - { x: 5.5, z: 13.5, y: 1.6, color: 0xffa050, always: true }
+  - { x: 13.5, z: 7.5, y: 0.5, color: 0xff8a3a, always: true }
+placements:
+  - { id: cellar_exit, type: usable, usable: portal, def: stairs, x: 3, z: 2.5, portal: { region: oljaer, x: 129.5, z: 153.5 }, blocks: true }
+  # Rook's stores, gnawed
+  - { id: cellar_barrel1, type: usable, usable: barrel, def: barrel, x: 2.5, z: 8.5, contents: [{ item: ale, qty: 2 }] }
+  - { id: cellar_barrel2, type: usable, usable: barrel, def: barrel, x: 2.5, z: 11.5, contents: [{ item: apple, qty: 3 }] }
+  - { id: cellar_crate, type: usable, usable: barrel, def: crate, x: 8.5, z: 14.5, pushable: true, contents: [{ item: bread, qty: 1 }, { item: empty_flask, qty: 1 }] }
+  - { id: cellar_sacks, type: usable, usable: sign, def: sack, x: 8.5, z: 2.5, text: sign.gnawed_sacks, blocks: true }
+  # the rats
+  - { id: cellar_rat1, type: creature, def: cellar_rat, x: 7.5, z: 7.5 }
+  - { id: cellar_rat2, type: creature, def: cellar_rat, x: 5.5, z: 12.5 }
+  - { id: cellar_rat3, type: creature, def: cellar_rat, x: 8.5, z: 10.5 }
+  - { id: cellar_rat4, type: creature, def: cellar_rat, x: 14.5, z: 7.5 }
+  - { id: cellar_rat5, type: creature, def: cellar_rat, x: 17.5, z: 4.5 }
+  - { id: cellar_rat6, type: creature, def: cellar_rat, x: 15.5, z: 13.5 }
+  - { id: cellar_rat7, type: creature, def: cellar_rat, x: 19.5, z: 10.5 }
+  - { id: rat_matriarch, type: creature, def: rat_matriarch, x: 18.5, z: 13.5 }
+  # The split in the shard's rock the rats came up through: warm air, and a glow like a
+  # crystal's. Oljaer's heart is failing (q_shadow); this is the first sign of it.
+  - { id: cellar_crack, type: usable, usable: lever, def: rock_crack, x: 21, z: 13.5, script: cellar_crack, blocks: true, radius: 0.6 }

@@ -139,6 +139,35 @@
   xp: 25
   loot: wolf
   aggroRadius: 11
+- id: cellar_rat
+  kind: monster
+  model: rat
+  color: 0x5a4a40
+  size: 0.38
+  faction: wild
+  level: 1
+  attrs: { might: 6, finesse: 13, vigor: 8, intellect: 2, spirit: 6, presence: 3 }
+  hp: 4
+  defense: 9
+  speed: 3.4
+  attack: { damage: 1d3, speed: 3, range: 0.9 }
+  xp: 8
+  aggroRadius: 7
+- id: rat_matriarch
+  kind: monster
+  model: rat
+  color: 0x3a302a
+  size: 0.62
+  faction: wild
+  level: 2
+  attrs: { might: 11, finesse: 12, vigor: 13, intellect: 3, spirit: 8, presence: 4 }
+  hp: 15
+  defense: 11
+  speed: 3.0
+  attack: { damage: 1d6, speed: 4, range: 1.1 }
+  xp: 40
+  loot: rat_nest
+  aggroRadius: 8
 - id: bandit
   kind: monster
   model: human

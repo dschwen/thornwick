@@ -43,6 +43,8 @@
 - { id: wolf_pelt, kind: misc, weight: 1.5, bulk: 2, value: 6, stackable: true, look: { shape: pelt, color: 0x6a6460 } }
 - { id: moonpetal, kind: reagent, weight: 0.05, bulk: 0.1, value: 8, stackable: true, look: { shape: flower, color: 0xb8d0ff } }
 - { id: smith_hammer, kind: quest, weight: 3, bulk: 2, value: 0, look: { shape: hammer, color: 0x8a8a8a } }
+- { id: cellar_key, kind: key, weight: 0.1, bulk: 0.1, value: 0, keyId: tavern_cellar, look: { shape: key, color: 0x7a6a5a } }
+- { id: rooks_ring, kind: quest, weight: 0.05, bulk: 0.1, value: 30, look: { shape: coins, color: 0xd0d4dc } }
 - { id: ledger, kind: quest, weight: 1, bulk: 1, value: 0, look: { shape: book, color: 0x6a3a2a } }
 - { id: barrow_key, kind: key, weight: 0.1, bulk: 0.1, value: 0, keyId: barrow_gate, look: { shape: key, color: 0x8ab0a0 } }
 - { id: old_key, kind: key, weight: 0.1, bulk: 0.1, value: 0, keyId: crypt_chest, look: { shape: key, color: 0x9a7a4a } }

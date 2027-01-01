@@ -2,7 +2,7 @@
 { flag("met_rook"):
     "Welcome back to the Wandering Lantern! Ale's cold, gossip's warm."
 - else:
-    A lean man polishing a mug grins at you. "Travellers! Welcome to the Wandering Lantern, finest — and only — inn in [[oljaer]]. Name's Rook."
+    A lean man polishing a mug grins at you. "Travellers! Welcome to the Wandering Lantern, finest — and only — inn in [[oljaer]]. Name's Rook." Somewhere under the floorboards, something squeaks. He winces. "Pay that no mind. Or — actually — ask me about the [[cellar]]."
     ~ setFlag("met_rook", true)
 }
 -> END
@@ -12,7 +12,7 @@
 -> END
 
 === topic_job ===
-"I keep the inn. Food, drink, a bed by the hearth for weary feet. Ask me to [[trade]] if you need supplies. And I'm planning the harvest [[feast]] — or trying to."
+"I keep the inn. Food, drink, a bed by the hearth for weary feet. Ask me to [[trade]] if you need supplies. And I'm planning the harvest [[feast]] — or trying to, with rats in my [[cellar]]."
 -> END
 
 === topic_trade ===
@@ -42,6 +42,41 @@
     "Here's your pay, and my thanks."
 - else:
     "Three loaves of bread. Flour and water at the oven — even Selka could manage it." 
+}
+-> END
+
+=== topic_cellar ===
+{
+- quest("q_rats") == 0:
+    "Rats. Big as cats, some of them, and bold with it. They came up in the spring, when the ground shook, and they've had half my apples and all my patience. I'd go down myself, but one bit Pell clean through his boot."
+    "Clear them out and I'll pay you, and the room's yours for nothing. Here — the key to the trapdoor behind the bar. Mind the big one."
+    ~ give("cellar_key", 1)
+    ~ setQuest("q_rats", 10)
+- quest("q_rats") == 10:
+    "Still squeaking down there. The trapdoor's behind the bar, by the beds. Take a lamp — no, there's one at the bottom. Take a sword."
+- quest("q_rats") == 20:
+    "Quiet? Truly quiet? Bless you. Here's your pay — and a pint, whenever you want one."
+    ~ setQuest("q_rats", 100)
+- else:
+    "Not a squeak since. Best cellar on the shard again."
+}
+{ has("rooks_ring", 1):
+    You hold out the silver ring you found in the nest. Rook goes very still. "That's my mother's. I thought I'd dropped it down the well years back." He closes his hand around it. "The little thieves. Take this — no arguing."
+    ~ take("rooks_ring", 1)
+    ~ give("gold", 20)
+}
+{ flag("cellar_crack_seen") and not flag("rook_told_crack"):
+    "And what did the rats come up through? Ask me about the [[crack]], if you saw one. I'm afraid to know."
+}
+-> END
+
+=== topic_crack ===
+{ flag("cellar_crack_seen"):
+    "Warm air, and a glow like a lamp behind glass?" He sets the mug down. "The old folk say a crystal sits in Oljaer's heart and keeps us where we are. If the rock's splitting, something's wrong with it. Mother Agathe has been praying about the old [[barrow]] every night — maybe she knows more."
+    ~ setFlag("rook_told_crack", true)
+    ~ learn("barrow")
+- else:
+    "A crack? Where?"
 }
 -> END
 

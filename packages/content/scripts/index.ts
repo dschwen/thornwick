@@ -207,7 +207,20 @@ const healCorvin: ScriptFn = (ctx, { player, target }) => {
   return true;
 };
 
+/**
+ * The split in the rock under the tavern cellar (q_rats): warm air and a crystal's glow.
+ * Oljaer's heart-stone is being drained (q_shadow), and the shard is starting to crack.
+ */
+const cellarCrack: ScriptFn = (ctx, { player }) => {
+  if (!player) return false;
+  ctx.message(player, 'msg.cellar_crack');
+  ctx.setFlag('cellar_crack_seen', true);
+  ctx.learn(player, 'crack');
+  return true;
+};
+
 export const handlers: Record<string, ScriptFn> = {
+  cellar_crack: cellarCrack,
   crystal_far_lantern: crystal('far_lantern', 50),
   lens_use: lensUse,
   urn_use: urnUse,

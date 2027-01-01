@@ -78,6 +78,52 @@ describe('dialogue and quests', () => {
     expect(eg.lines.join(' ')).not.toContain('Mühlstein');
   });
 
+  it('clears the rats from the tavern cellar for Rook (q_rats)', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    c.cmd({ t: 'options', autoPause: { sighted: false, lowHp: false, spellDone: false, roundEnd: false } });
+    const greet = talkTo(host, c, 'npc_rook');
+    expect(greet.topics).toContain('cellar');
+    say(host, c, 'cellar');
+    expect(host.sim.quests.get('q_rats')?.stage).toBe(10);
+    const party = host.sim.partyOf(c.playerId);
+    expect(countItems(host.sim, party, 'cellar_key')).toBe(1);
+    c.cmd({ t: 'say', bye: true });
+    run(host, 0.1);
+    // Down through the trapdoor behind the bar: the key unlocks it, the second use climbs down.
+    const a = leader(host, c);
+    const trapdoor = authored(host.sim, 'cellar_trapdoor');
+    dev(c, { op: 'teleport', region: 'oljaer', x: 129.5, z: 153.5 });
+    run(host, 0.2);
+    c.cmd({ t: 'use', id: a, target: trapdoor });
+    run(host, 2);
+    c.cmd({ t: 'use', id: a, target: trapdoor });
+    expect(until(host, () => host.sim.posOf(a)!.region === 'tavern_cellar', 10)).toBe(true);
+    // The party fights its way through to the hollow at the back.
+    dev(c, { op: 'give', item: 'healing_potion', qty: 4 });
+    c.cmd({ t: 'move', ids: party, x: 16.5, z: 9.5 });
+    expect(until(host, () => (host.sim.kills.cellar_rat ?? 0) >= 6, 180)).toBe(true);
+    run(host, 1.1);
+    expect(host.sim.quests.get('q_rats')?.stage).toBe(20);
+    // The split in the rock they came up through.
+    dev(c, { op: 'teleport', region: 'tavern_cellar', x: 19.5, z: 12.5 });
+    run(host, 0.2);
+    c.cmd({ t: 'use', id: a, target: authored(host.sim, 'cellar_crack') });
+    expect(until(host, () => host.sim.flags.cellar_crack_seen === true, 10)).toBe(true);
+    // Back to Rook, with his mother's ring from the nest.
+    dev(c, { op: 'give', item: 'rooks_ring', qty: 1 });
+    const gold = countItems(host.sim, party, 'gold');
+    talkTo(host, c, 'npc_rook');
+    const paid = say(host, c, 'cellar');
+    expect(host.sim.quests.get('q_rats')?.complete).toBe(true);
+    expect(countItems(host.sim, party, 'rooks_ring')).toBe(0);
+    expect(countItems(host.sim, party, 'gold')).toBe(gold + 15 + 20);
+    expect(paid.topics).toContain('crack');
+    const crack = say(host, c, 'crack');
+    expect(crack.lines.join(' ')).toContain('crystal');
+    expect(host.sim.flags.rook_told_crack).toBe(true);
+  });
+
   it('answers unknown keywords and ends when walking away', () => {
     const host = makeHost();
     const c = join(host, 'a');

@@ -1,4 +1,4 @@
-# Ten quests for the Oljaer vertical slice. Text: locale quest.<id> and quest.<id>.<stage>
+# Eleven quests for the Oljaer vertical slice. Text: locale quest.<id> and quest.<id>.<stage>
 - id: q_mill
   stages:
     - { id: 10, objective: { type: have, item: wheat, qty: 4 }, next: 20 }
@@ -33,6 +33,11 @@
   stages:
     - { id: 10, objective: { type: have, item: old_key }, next: 100 }
     - { id: 100, complete: true, reward: { xp: 40 } }
+- id: q_rats
+  stages:
+    - { id: 10, objective: { type: kill, creature: cellar_rat, count: 6 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 60, gold: 15 } }
 - id: q_ledger
   stages:
     - { id: 10, objective: { type: have, item: ledger }, next: 20 }

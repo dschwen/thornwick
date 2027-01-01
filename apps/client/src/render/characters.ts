@@ -237,7 +237,7 @@ function authoredRig(model: string, color: number): Rig | null {
 }
 
 export function buildRig(model: string, color: number): Rig {
-  if (model !== 'wolf') {
+  if (model !== 'wolf' && model !== 'rat') {
     const authored = authoredRig(model, color);
     if (authored) return authored;
   }
@@ -264,6 +264,34 @@ export function buildRig(model: string, color: number): Rig {
     }
     const mixer = new THREE.AnimationMixer(root);
     return finishRig({ root, joints, mixer, ...layeredActions(mixer, CLIPS.wolf), meshes, height: 0.9, kind: 'wolf', base: '', shot: null });
+  }
+  if (model === 'rat') {
+    // Built at wolf scale on the same joints (so the quadruped clips drive it) and shrunk by
+    // the creature's `size`: a fat low body, pointed snout, round pink ears, a long bare tail.
+    const fur = new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true });
+    const pink = new THREE.MeshStandardMaterial({ color: 0xc88a84, roughness: 0.7, flatShading: true });
+    const eye = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: new THREE.Color(0xff3020), emissiveIntensity: 1.2 });
+    const body = joint('body', root, 0, 0.42, 0, joints);
+    const belly = part(new THREE.SphereGeometry(0.4, 10, 7), fur, body, 0, 0, -0.05, meshes);
+    belly.scale.set(0.95, 0.8, 1.45);
+    const head = joint('head', body, 0, 0.05, 0.52, joints);
+    const skull = part(new THREE.ConeGeometry(0.24, 0.62, 8), fur, head, 0, 0, 0.2, meshes);
+    skull.rotation.x = Math.PI / 2;
+    part(new THREE.SphereGeometry(0.05, 6, 4), pink, head, 0, 0, 0.52, meshes);
+    for (const sx of [1, -1]) {
+      const ear = part(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 10), pink, head, sx * 0.14, 0.2, 0.02, meshes);
+      ear.rotation.x = Math.PI / 2;
+      part(new THREE.SphereGeometry(0.035, 6, 4), eye, head, sx * 0.1, 0.09, 0.22, meshes);
+    }
+    const tail = joint('tail', body, 0, -0.05, -0.62, joints);
+    const t = part(new THREE.CylinderGeometry(0.018, 0.045, 0.95, 6), pink, tail, 0, -0.08, -0.45, meshes);
+    t.rotation.x = Math.PI / 2 - 0.2;
+    for (const [n, x, z] of [['legFL', 0.2, 0.3], ['legFR', -0.2, 0.3], ['legBL', 0.22, -0.32], ['legBR', -0.22, -0.32]] as const) {
+      const l = joint(n, body, x, -0.2, z, joints);
+      part(new THREE.BoxGeometry(0.09, 0.24, 0.12), pink, l, 0, -0.1, 0.02, meshes);
+    }
+    const mixer = new THREE.AnimationMixer(root);
+    return finishRig({ root, joints, mixer, ...layeredActions(mixer, CLIPS.wolf), meshes, height: 0.6, kind: 'wolf', base: '', shot: null });
   }
   const skeleton = model === 'skeleton';
   const skin = new THREE.MeshStandardMaterial({ color: skeleton ? 0xd8d0b8 : 0xe0b48e, roughness: 0.8 });

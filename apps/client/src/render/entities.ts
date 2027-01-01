@@ -192,6 +192,22 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 4), 0xb8a070, root, 0.3, sill - 0.6, -0.36);
       break;
     }
+    case 'trapdoor':
+      // A plank hatch flush with the floor, with an iron ring to lift it by.
+      mesh(new THREE.BoxGeometry(1.1, 0.05, 1.1), 0x6a4a2a, root, 0, 0.03, 0);
+      for (const x of [-0.36, 0, 0.36]) mesh(new THREE.BoxGeometry(0.02, 0.055, 1.08), 0x3a2616, root, x + 0.18, 0.031, 0);
+      for (const z of [-0.4, 0.4]) mesh(new THREE.BoxGeometry(1.0, 0.06, 0.08), 0x2a2420, root, 0, 0.035, z, { metalness: 0.6 });
+      mesh(new THREE.TorusGeometry(0.08, 0.015, 6, 12).rotateX(Math.PI / 2), 0x3a3632, root, 0, 0.07, 0.2, { metalness: 0.7 });
+      break;
+    case 'rock_crack': {
+      // A jagged split in the rock with a pale crystal glow deep inside.
+      for (let i = 0; i < 5; i++) mesh(new THREE.DodecahedronGeometry(0.35 + (i % 2) * 0.15, 0), 0x4a4640, root, (i - 2) * 0.35, 0.25 + (i % 3) * 0.2, -0.2 + (i % 2) * 0.15);
+      mesh(new THREE.BoxGeometry(0.12, 1.0, 0.1), 0x000000, root, 0, 0.6, 0.15, { emissive: 0x5affc8, emissiveIntensity: 1.6 }).rotation.z = 0.25;
+      break;
+    }
+    case 'sack':
+      for (const [x, z, r] of [[-0.3, 0, 0.32], [0.25, 0.1, 0.3], [0, -0.35, 0.27]] as const) mesh(new THREE.SphereGeometry(r, 8, 6), 0xc8b088, root, x, r * 0.8, z).scale.y = 1.25;
+      break;
     case 'stairs_down':
       // The top of the flight: an opening in the floor with a dark drop.
       mesh(new THREE.BoxGeometry(0.9, 0.02, 0.9), 0x1a1410, root, 0, 0.01, 0);

@@ -104,6 +104,8 @@ placements:
   - { id: yard_crate_b, type: usable, usable: barrel, def: crate, x: 124.5, z: 158.5, pushable: true }
   - { id: yard_crate_c, type: usable, usable: barrel, def: crate, x: 129.5, z: 158.5, pushable: true }
   - { id: tavern_stairs_down, type: usable, usable: portal, def: stairs_down, level: 1, x: 132.5, z: 152.5, portal: { region: oljaer, x: 131.5, z: 149.5 }, blocks: true }
+  # the cellar trapdoor behind the bar (q_rats): Rook keeps it locked
+  - { id: cellar_trapdoor, type: usable, usable: portal, def: trapdoor, x: 129.5, z: 155, locked: true, keyId: tavern_cellar, portal: { region: tavern_cellar, x: 3.5, z: 4.5 }, blocks: false }
   - { id: loft_bed, type: usable, usable: bed, def: bed, level: 1, x: 124.5, z: 154.5 }
   - { id: loft_chest, type: usable, usable: chest, def: chest, level: 1, x: 126.5, z: 154.5, contents: [{ item: bread, qty: 1 }, { item: gold, qty: 9 }] }
   # field

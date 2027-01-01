@@ -244,6 +244,8 @@ weather:
 # Topic names (DESIGN.md §12.2): shown on topic buttons and in the journal, and what a
 # typed word is matched against. Ink text marks them as [[id=Wort]].
 kw:
+  cellar: Keller
+  crack: Riss
   aumen: Aumen
   bandits: Banditen
   barrow: Hügelgrab
