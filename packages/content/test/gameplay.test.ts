@@ -365,7 +365,7 @@ describe('formations', () => {
   });
 });
 
-describe('persistence, replay and networking', () => {
+describe('persistence, replay and networking (DESIGN.md §5, §7.1, §7.2)', () => {
   it('hosts 2–6 players, each with a party, and turns a seventh away (DESIGN.md §1, §2)', () => {
     const host = makeHost();
     const cs = [1, 2, 3, 4, 5, 6].map((i) => join(host, `p${i}`, `P${i}`));

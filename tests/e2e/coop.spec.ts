@@ -7,7 +7,7 @@ test.afterEach(async ({ browser }) => {
   for (const c of browser.contexts()) await c.close();
 });
 
-test('co-op: two players share a world and vote to pause', async ({ browser }) => {
+test('co-op: two players share a world and vote to pause (DESIGN.md §7.1, §7.6)', async ({ browser }) => {
   const a = await (await browser.newContext()).newPage();
   const b = await (await browser.newContext()).newPage();
   await joinOnline(a, 'Alpha');

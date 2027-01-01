@@ -5,7 +5,7 @@ import { buildBundle } from '../../../packages/content/src/build';
 import { cellDirection, cellOf } from '../src/render/impostor';
 import { NODE_GRID, TerrainView } from '../src/render/terrain';
 
-describe('octahedral impostor atlas', () => {
+describe('octahedral impostor atlas (DESIGN.md §10.4)', () => {
   it('maps every cell direction back to its own cell, covering the upper hemisphere', () => {
     for (let j = 0; j < 8; j++)
       for (let i = 0; i < 8; i++) {
@@ -23,7 +23,7 @@ describe('octahedral impostor atlas', () => {
   });
 });
 
-describe('terrain quadtree', () => {
+describe('terrain quadtree (DESIGN.md §10.4)', () => {
   const bundle = buildBundle();
   const def = bundle.regions.find((d) => d.id === 'oljaer')!;
   const world = buildRegion(def, 1337, bundle.manifests);

@@ -28,7 +28,7 @@ function grid(doc: Document, n: number): void {
   doc.createScene().addChild(doc.createNode('plane').setMesh(mesh));
 }
 
-describe('asset pipeline', () => {
+describe('asset pipeline (DESIGN.md §13.2)', () => {
   it('optimizes a model with meshopt compression and a simplified LOD', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pipe-'));
     const doc = new Document();

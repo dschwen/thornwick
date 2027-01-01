@@ -371,7 +371,7 @@ describe('stacking crates to reach a window (DESIGN.md §1)', () => {
   });
 });
 
-describe('co-op pause votes count only connected players', () => {
+describe('co-op pause votes count only connected players (DESIGN.md §7.6)', () => {
   it('pauses when everyone online agrees, even with offline players restored from the save', () => {
     const first = makeHost({ persistent: true } as never);
     join(first, 'x', 'Xan');

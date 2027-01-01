@@ -34,7 +34,7 @@ function randomCell(n: NavGrid, rng: () => number): Vec2 {
   }
 }
 
-describe('hierarchical path-finding', () => {
+describe('hierarchical path-finding (DESIGN.md §9.1, §9.2)', () => {
   it('agrees with flat A* on reachability and stays near-optimal', () => {
     const hpa = maze(160, 7);
     const flat = maze(160, 7);

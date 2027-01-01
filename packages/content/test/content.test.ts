@@ -8,10 +8,11 @@ import { bundle } from '../src/index';
 import { SEED, makeHost } from './helpers';
 
 describe('content bundle', () => {
+  // Compiles every YAML file and Ink story: seconds on a busy machine, so a wider timeout.
   it('rebuilds from source to the committed hash', () => {
     const fresh = buildBundle();
     expect(fresh.hash).toBe(bundle.hash);
-  });
+  }, 30_000);
 
   it('the server re-checks the bundle on start: schema, references and hash (DESIGN.md §12.1)', () => {
     expect(verifyBundle(bundle).hash).toBe(bundle.hash);

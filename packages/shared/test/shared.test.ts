@@ -138,7 +138,7 @@ describe('ecs', () => {
   });
 });
 
-describe('binary codec', () => {
+describe('binary codec (DESIGN.md §7.2)', () => {
   it('round-trips nested values and quantised numbers', () => {
     const v = { t: 'snap', tick: 123456, x: 12.34, neg: -0.5, big: 2 ** 40, s: 'héllo ✓', arr: [1, null, true, false, 'a', { y: 3.14 }], nested: { deep: [[1.5]] } };
     expect(decode(encode(v))).toEqual(v);

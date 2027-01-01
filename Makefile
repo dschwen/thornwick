@@ -4,7 +4,7 @@ RUN = $(DC) run --rm --no-deps server
 
 .PHONY: up down build test typecheck sh install prod logs e2e content pipeline audio
 
-up:            ## start dev client (5173) + server (8080) with hot reload
+up:            ## start dev client (5173) + server (8787) with hot reload
 	$(DC) up --build
 
 down:
@@ -34,7 +34,7 @@ prod:          ## production image: client + server on :8787 (SERVER_PORT)
 e2e:           ## Playwright end-to-end tests against the running dev stack
 	$(DC) --profile e2e run --rm e2e
 
-content:       ## rebuild packages/content/dist/bundle.json
+content:       ## rebuild packages/content/dist/content-<hash>.json (and bundle.json)
 	$(RUN) npm run content
 
 audio:         ## synthesise + encode the recorded sound effects (Opus in Ogg)

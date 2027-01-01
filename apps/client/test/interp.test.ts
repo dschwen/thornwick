@@ -42,3 +42,14 @@ describe('client interpolation (DESIGN.md §7.4)', () => {
     expect(cw.renderTick(590)).toBeCloseTo(12 - 2.5, 5);
   });
 });
+
+describe('no gameplay prediction (DESIGN.md §7.5)', () => {
+  it('never moves an entity past the last server snapshot, however late the frame', () => {
+    const cw = new ClientWorld();
+    cw.apply(snap(10, [{ id: 1, t: 'actor', x: 0, z: 0, yaw: 0 } as never], true), 500);
+    cw.apply(snap(11, [{ id: 1, x: 1, z: 0 } as never]), 550);
+    const e = cw.entities.get(1)!;
+    // Walking at 1 m per tick, but no newer snapshot: render time runs on, the body does not.
+    for (const tick of [11, 12, 20, 100]) expect(cw.pose(e, tick, { x: 0, z: 0, yaw: 0 }).x).toBeCloseTo(1, 5);
+  });
+});

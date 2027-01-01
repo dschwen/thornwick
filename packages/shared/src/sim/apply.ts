@@ -180,7 +180,7 @@ export function applyCommand(sim: Simulation, cmd: Command, player: string, opts
       if (opts.soloTime) sim.send(player, { t: 'save', data: JSON.stringify(serializeSave(sim)) });
       return;
     case 'dev':
-      if (sim.dev) applyDev(sim, cmd.op, player);
+      if (sim.dev && cmd.op && typeof cmd.op === 'object' && typeof (cmd.op as { op?: unknown }).op === 'string') applyDev(sim, cmd.op, player);
       return;
   }
 }
