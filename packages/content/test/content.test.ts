@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildRegion, NavGrid, resolvePlace } from '@world/shared';
-import { buildBundle, verifyBundle } from '../src/build';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildBundle, loadVersionedBundle, verifyBundle } from '../src/build';
 import { bundle } from '../src/index';
 import { SEED, makeHost } from './helpers';
 
@@ -24,6 +27,17 @@ describe('content bundle', () => {
     expect(() => verifyBundle(stale)).toThrow(/hash/);
     // Ids are stable strings, never numbers.
     for (const list of [bundle.items, bundle.creatures, bundle.quests, bundle.shops]) for (const d of list) expect(typeof d.id).toBe('string');
+  });
+
+  it('the server loads the versioned content-<hash>.json, and only one whose name matches', () => {
+    expect(loadVersionedBundle().hash).toBe(bundle.hash); // the committed build wrote it
+    const root = mkdtempSync(join(tmpdir(), 'bundle-'));
+    mkdirSync(join(root, 'dist'));
+    expect(() => loadVersionedBundle(root)).toThrow(/none/);
+    writeFileSync(join(root, 'dist', 'content-deadbeef.json'), JSON.stringify(bundle));
+    expect(() => loadVersionedBundle(root)).toThrow(/holds content/);
+    writeFileSync(join(root, 'dist', `content-${bundle.hash}.json`), JSON.stringify(bundle));
+    expect(() => loadVersionedBundle(root)).toThrow(/expected one/);
   });
 
   it('builds every region deterministically', () => {

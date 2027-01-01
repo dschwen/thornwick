@@ -29,12 +29,14 @@ RUN npm run content && npm run typecheck && npm test && npm run build && npx tsx
 
 FROM node:${NODE_VERSION}-alpine AS prod
 WORKDIR /app
-ENV NODE_ENV=production PORT=8080 CLIENT_DIST=/app/public DATA_DIR=/data
+ENV NODE_ENV=production PORT=8080 CLIENT_DIST=/app/public DATA_DIR=/data CONTENT_ROOT=/app/content
 RUN mkdir -p /data && chown node:node /data
 COPY --from=build /app/apps/server/dist/main.js ./server.js
 # QuickJS for mod packs (DESIGN.md §12.3): the bundle loads it from beside server.js.
 COPY --from=build /app/node_modules/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm ./emscripten-module.wasm
 COPY --from=build /app/apps/client/dist ./public
+# The versioned content bundle the server loads and checks (DESIGN.md §12.1).
+COPY --from=build /app/packages/content/dist/content-*.json ./content/dist/
 USER node
 VOLUME /data
 EXPOSE 8080

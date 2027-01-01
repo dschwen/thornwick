@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countItems, damage, decode, encode, GameHost, goldOf, type Entity, type ServerMsg } from '@world/shared';
+import { countItems, damage, decode, encode, GameHost, goldOf, PROTOCOL_VERSION, type Entity, type ServerMsg } from '@world/shared';
 import { authored, dist, join, makeHost, run, until, type TestClient } from './helpers';
 
 const dev = (c: TestClient, op: Record<string, unknown>): void => c.cmd({ t: 'dev', op } as never);
@@ -366,6 +366,24 @@ describe('formations', () => {
 });
 
 describe('persistence, replay and networking', () => {
+  it('hosts 2–6 players, each with a party, and turns a seventh away (DESIGN.md §1, §2)', () => {
+    const host = makeHost();
+    const cs = [1, 2, 3, 4, 5, 6].map((i) => join(host, `p${i}`, `P${i}`));
+    run(host, 0.2);
+    for (const c of cs) expect(host.sim.partyOf(c.playerId).length).toBeGreaterThan(0);
+    expect(new Set(cs.map((c) => c.playerId)).size).toBe(6);
+    const seventh: ServerMsg[] = [];
+    host.connect('p7', { send: (m) => seventh.push(m) });
+    host.receive('p7', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'P7' });
+    expect(seventh.some((m) => m.t === 'error' && /full/.test(m.message))).toBe(true);
+    expect(seventh.some((m) => m.t === 'welcome')).toBe(false);
+    // A slot that frees up can be taken again.
+    host.disconnect('p6');
+    const again = join(host, 'p8', 'P8');
+    run(host, 0.2);
+    expect(again.msgs.some((m) => m.t === 'welcome')).toBe(true);
+  });
+
   it('round-trips a save to an identical state hash', () => {
     const host = makeHost();
     const c = join(host, 'a');

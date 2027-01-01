@@ -3,8 +3,8 @@ import { createReadStream, existsSync, readdirSync, readFileSync, statSync } fro
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { bundle, createContent, handlers } from '@world/content';
-import { verifyBundle } from '@world/content/build';
+import { createContent, handlers } from '@world/content';
+import { loadVersionedBundle } from '@world/content/build';
 import { decode, encode, loadMods, type ClientMsg, type GameHost, type ServerMsg } from '@world/shared';
 import { AccountError, AccountService, Jwt, RateLimit } from './accounts';
 import { TokenAuth } from './auth';
@@ -53,13 +53,14 @@ const mods = await loadMods(packs, handlers);
 for (const [id, ids] of Object.entries(mods.registered)) console.log(`[mods] ${id}: ${ids.join(', ')}`);
 for (const f of mods.failed) console.warn(`[mods] ${f.id} failed to load: ${f.error}`);
 // Validate the compiled content on start (DESIGN.md §12.1), not only at build time.
+let served;
 try {
-  verifyBundle(bundle);
+  served = loadVersionedBundle();
 } catch (err) {
   console.error(`[content] ${(err as Error).message}`);
   process.exit(1);
 }
-const content = createContent(undefined, mods.handlers);
+const content = createContent(served, mods.handlers);
 const accounts = new AccountService(store, new Jwt(secret));
 const logins = new RateLimit(10, 60_000);
 const worlds = new WorldManager(store, content, new TokenAuth(secret, accounts), { dev: DEV, defaultSeed: SEED });

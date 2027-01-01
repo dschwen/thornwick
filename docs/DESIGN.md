@@ -828,8 +828,9 @@ components and scripts.
   server checks the compiled bundle again (schema, cross-references, and that the hash
   still matches the contents) and refuses to run on a stale or edited one.
 - Stable string IDs (`bread`, `npc_edda`, `q_mill`). Never numeric IDs in content.
-- Content is compiled into a single versioned bundle (`dist/bundle.json`, carrying its
-  content hash) that both server and client load. The hash is part of `welcome`, and a
+- Content is compiled into a single versioned bundle (`content-<hash>.json`) that both
+  server and client load. The server loads `dist/content-<hash>.json` and checks that the
+  contents hash to the name; the client imports the same bytes (`dist/bundle.json`). The hash is part of `welcome`, and a
   client whose bundle differs refuses the session (static-world verification).
 
 ### 12.2 Localisation
@@ -1230,7 +1231,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
 | Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary |
-| Server | Vitest | content bundle re-checked on start (bad types, dangling references, stale hash refused); editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
+| Server | Vitest | versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p |
@@ -1247,7 +1248,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | Main-thread JS per frame | < 4 ms | ✅ Median frame callback with vsync (Ryzen 7 5700X, quiet machine, 20 s runs): low 2.4–2.5 ms, medium 3.3–3.4 ms, high 3.3–3.4 ms, ultra 3.8–3.9 ms (p95 2.6–4.7 ms). Game logic is 0.4 ms; the rest is three.js scene traversal and submission per pass. Runs with other heavy jobs on the machine read up to 1 ms higher |
 | Sim tick (worker or server) | < 5 ms at 200 active actors | 0.3–0.7 ms at 202 entities, 4 players ✅ (asserted) |
 | Initial download | < 15 MB to first playable frame; rest streamed | production client measured by `tools/pipeline/budget.ts` ✅ (asserted in the image build) |
-| Time to first frame | < 5 s on broadband | 2.3 s from navigation (dev server, local) ✅ |
+| Time to first frame | < 5 s on broadband | 1.0–1.3 s from navigation to the first full in-game frame on the GTX 1050 Ti (menu 0.3 s, New Game to frame 0.7–0.9 s; dev server, local) ✅ |
 | Memory | < 1.5 GB GPU, < 500 MB JS heap | JS heap 65 MB ✅. GPU memory estimated from scene resources at 1080p (geometry, textures, render targets, shadow maps, impostor atlases): 145 MB high, 324 MB ultra (~600 MB at 2× pixel ratio) ✅ |
 | Network | < 10 KB/s per client steady state | 3.9 KB/s with the party moving ✅ (asserted) |
 
@@ -1341,4 +1342,3 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-01 | Shadow-only proxy layer for trees; point-light shadows on demand | Shadow passes drew every detailed tree again and were the bulk of the triangles and main-thread time; soft shadows at the tactical camera don't need the detailed mesh, and lanterns rarely have anything moving near them |
 | 2027-01-01 | Ultra targets newer GPUs than the reference tier | Budgets are set for low/medium/high on integrated-class GPUs. Ultra (2× pixel ratio, cascades, 4 point shadows) may exceed them on old cards like the dev machine's GTX 1050 Ti |
 | 2027-01-01 | Trees in 32 m cells, impostors from 1.5× the LOD distance | Measured on a real GPU: finer cells let frustum and shadow culling drop most off-screen trees, and the earlier impostor switch kept the triangle budget |
-| 2027-01-01 | The content bundle is `dist/bundle.json` with its hash inside, not a hash-named file | The client compiles it into Vite's content-hashed output and the server reads it once; the hash in `welcome` does the versioning |

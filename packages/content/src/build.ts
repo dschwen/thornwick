@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Compiler } from 'inkjs/full';
@@ -260,10 +260,28 @@ export function verifyBundle(raw: unknown): Bundle {
   return parsed.data;
 }
 
+/**
+ * Load the versioned bundle `dist/content-<hash>.json` the way the server does: exactly
+ * one must exist, it must pass verifyBundle, and its contents must hash to its name.
+ */
+export function loadVersionedBundle(root = process.env.CONTENT_ROOT ?? CONTENT_ROOT): Bundle {
+  const out = join(root, 'dist');
+  const files = existsSync(out) ? readdirSync(out).filter((f) => /^content-[0-9a-f]+\.json$/.test(f)) : [];
+  if (files.length !== 1) throw new Error(`expected one dist/content-<hash>.json, found ${files.length ? files.join(', ') : 'none'}: run npm run content`);
+  const bundle = verifyBundle(JSON.parse(readFileSync(join(out, files[0]!), 'utf8')));
+  if (files[0] !== `content-${bundle.hash}.json`) throw new Error(`${files[0]} holds content ${bundle.hash}`);
+  return bundle;
+}
+
 export function writeBundle(root = CONTENT_ROOT): Bundle {
   const bundle = buildBundle(root);
   const out = join(root, 'dist');
   if (!existsSync(out)) mkdirSync(out, { recursive: true });
-  writeFileSync(join(out, 'bundle.json'), JSON.stringify(bundle));
+  // The versioned bundle (DESIGN.md §12.1) is what the server loads; bundle.json is the
+  // same bytes under a fixed name for the client's static import.
+  const json = JSON.stringify(bundle);
+  for (const f of readdirSync(out)) if (/^content-[0-9a-f]+\.json$/.test(f) && f !== `content-${bundle.hash}.json`) rmSync(join(out, f));
+  writeFileSync(join(out, `content-${bundle.hash}.json`), json);
+  writeFileSync(join(out, 'bundle.json'), json);
   return bundle;
 }
