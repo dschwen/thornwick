@@ -127,6 +127,9 @@ ui:
   recipes: Rezepte
   no_recipes: Hier lässt sich nichts herstellen.
   carry: Trägt
+  carry_hint: "Darüber ist die Figur belastet und langsam; ab {max} kann sie nichts mehr aufnehmen."
+  burdened: belastet
+  overloaded: überladen
   region: Gebiet
 time:
   day: Tag {day}

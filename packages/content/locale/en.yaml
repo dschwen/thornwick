@@ -130,6 +130,9 @@ ui:
   no_recipes: Nothing can be made here.
   qty: Qty
   carry: Carrying
+  carry_hint: "Over this weight a character is burdened and slow; past {max} they cannot pick up more."
+  burdened: burdened
+  overloaded: overloaded
   you: You
   region: Region
   explored: Explored
@@ -373,6 +376,8 @@ item:
   cellar_key.desc: Rook's key to the trapdoor behind the bar.
   rooks_ring: silver ring
   rooks_ring.desc: Tarnished, and gnawed at the edge. Someone's keepsake.
+  ox_draught: ox draught
+  ox_draught.desc: Bitter and brown. For ten minutes you could carry a calf (+4 Might).
   ledger: Rook's ledger
   ledger.desc: Every debt on the shard, in red ink.
   barrow_key: barrow key
@@ -667,6 +672,7 @@ err:
   inside_itself: You can't put something inside itself.
   not_container: That can't hold anything.
   no_room: There's no room for that.
+  too_heavy: That's more than they can carry. Drop something, or hand it to someone stronger.
   wrong_slot: That doesn't go there.
 weather:
   clear: Clear

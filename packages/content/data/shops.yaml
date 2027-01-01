@@ -8,4 +8,4 @@
 - id: aumen_market
   openActivity: work
   buyMul: 1.15
-  stock: [{ item: healing_potion, qty: 8 }, { item: mana_potion, qty: 6 }, { item: bread, qty: 10 }, { item: apple, qty: 10 }, { item: rope, qty: 4 }, { item: backpack, qty: 3 }, { item: long_bow, qty: 2 }, { item: chainmail, qty: 2 }, { item: iron_helm, qty: 2 }, { item: boots, qty: 3 }]
+  stock: [{ item: healing_potion, qty: 8 }, { item: mana_potion, qty: 6 }, { item: ox_draught, qty: 3 }, { item: bread, qty: 10 }, { item: apple, qty: 10 }, { item: rope, qty: 4 }, { item: backpack, qty: 3 }, { item: long_bow, qty: 2 }, { item: chainmail, qty: 2 }, { item: iron_helm, qty: 2 }, { item: boots, qty: 3 }]

@@ -3,7 +3,7 @@ import type { Entity } from '../ecs';
 import { angleLerp, type Vec2 } from '../math';
 import { DOOR_CLOSED, DOOR_LOCKED, NavGrid } from '../world/navgrid';
 import { effectMods } from './combat';
-import { containerLoad } from './items';
+import { encumbrance } from './items';
 import type { Formation } from './commands';
 import type { Simulation } from './simulation';
 import { doorAtCell, setDoorNav } from './spawn';
@@ -68,8 +68,12 @@ export function effectiveSpeed(sim: Simulation, e: Entity): number {
   const a = sim.world.get(e, 'actor')!;
   if (a.dead) return 0;
   let s = a.speed * effectMods(sim, e).speedMul;
-  const cap = sim.world.get(e, 'container');
-  if (cap && a.kind === 'pc' && containerLoad(sim, e).weight > cap.maxWeight) s *= 0.55;
+  // Carrying too much (DESIGN.md §8.4): burdened characters slow down, overloaded ones crawl.
+  if (a.kind === 'pc') {
+    const enc = encumbrance(sim, e);
+    if (enc === 'burdened') s *= 0.55;
+    else if (enc === 'overloaded') s *= 0.2;
+  }
   return s;
 }
 

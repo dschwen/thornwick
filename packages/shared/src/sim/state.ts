@@ -2,7 +2,7 @@ import { ATTRS } from '../content/schema';
 import type { Entity } from '../ecs';
 import type { EntityState } from '../net/protocol';
 import { defenseOf } from './combat';
-import { containerLoad, equipmentOf } from './items';
+import { carryLimit, containerLoad, equipmentOf } from './items';
 import { isMoving } from './movement';
 import type { Simulation } from './simulation';
 
@@ -66,7 +66,7 @@ export function buildEntityState(sim: Simulation, e: Entity, viewer: string | nu
       s.ai = w.get(e, 'combatant')?.ai;
       const load = containerLoad(sim, e);
       s.load = Math.round(load.weight * 10) / 10;
-      s.capacity = w.get(e, 'container')?.maxWeight;
+      s.capacity = Math.round(carryLimit(sim, e) * 10) / 10;
       s.defense = defenseOf(sim, e);
     }
     return s;

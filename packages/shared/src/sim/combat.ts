@@ -16,7 +16,7 @@ import {
   roll,
   type Attrs,
 } from '../rules/rules';
-import { equipmentOf, spawnItem } from './items';
+import { effectMight, equipmentOf, spawnItem } from './items';
 import { requestMove, stopMoving } from './movement';
 import type { Simulation } from './simulation';
 
@@ -302,8 +302,9 @@ export function performAttack(sim: Simulation, e: Entity, target: Entity): void 
   face(sim, e, tt);
   playAction(sim, e, w.ranged ? 'shoot' : 'attack');
   const mods = effectMods(sim, e);
-  const bonus = attackBonus(st.level, st.attrs[w.attr], st.skills[w.skill] ?? 0) + mods.attack - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0);
-  const dmgBonus = (w.ranged ? 0 : mod(st.attrs.might)) + mods.damage;
+  const might = st.attrs.might + effectMight(sim, e);
+  const bonus = attackBonus(st.level, w.attr === 'might' ? might : st.attrs[w.attr], st.skills[w.skill] ?? 0) + mods.attack - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0);
+  const dmgBonus = (w.ranged ? 0 : mod(might)) + mods.damage;
   const r = resolveAttack(sim.rng, bonus, defenseOf(sim, target), w.damage, dmgBonus);
   if (w.ranged) sim.emit({ k: 'fx', region: at.region, fx: w.fx, from: [at.x, at.z], to: [tt.x, tt.z], radius: 0 });
   c.readyAt = sim.time + w.speed * SEGMENT_SECONDS;

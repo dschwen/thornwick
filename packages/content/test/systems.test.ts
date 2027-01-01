@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardXp, felledFlag, isTree, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
+import { awardXp, carryLimit, containerLoad, effectiveSpeed, encumbrance, OVERLOAD, felledFlag, isTree, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
 import { createContent } from '../src/index';
 import { authored, join, makeHost, run, until } from './helpers';
 
@@ -390,3 +390,46 @@ describe('co-op pause votes count only connected players', () => {
     expect(host.sim.paused).toBe(true);
   });
 });
+
+describe('carrying (DESIGN.md §8.4)', () => {
+  it('weight against a Might-based limit: burdened slows, the hard limit refuses, an ox draught helps', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const sim = host.sim;
+    c.cmd({ t: 'options', autoPause: { sighted: false, lowHp: false, spellDone: false, roundEnd: false } });
+    const party = sim.partyOf(c.playerId);
+    // Capacity follows Might: 20 + 3 × Might.
+    for (const e of party) expect(carryLimit(sim, e)).toBe(20 + 3 * sim.world.get(e, 'stats')!.attrs.might);
+    const selka = party.reduce((a, b) => (sim.world.get(a, 'stats')!.attrs.might <= sim.world.get(b, 'stats')!.attrs.might ? a : b));
+    const at = sim.posOf(selka)!;
+    const limit = carryLimit(sim, selka);
+    // Packs also fill by volume (bulk, a hard limit); give her room so this tests weight alone.
+    sim.world.get(selka, 'container')!.maxBulk = 500;
+    const fast = effectiveSpeed(sim, selka);
+    const take = (qty: number): number => {
+      const ingots = spawnItem(sim, 'iron_ingot', qty, { region: at.region, x: sim.posOf(selka)!.x + 0.5, z: sim.posOf(selka)!.z });
+      c.cmd({ t: 'take', id: selka, item: ingots });
+      run(host, 2);
+      return ingots;
+    };
+    // Enough iron to go over the limit, but not past the hard limit: taken, and she slows.
+    const over = Math.ceil((limit - containerLoad(sim, selka).weight) / 2) + 2;
+    take(over);
+    expect(encumbrance(sim, selka)).toBe('burdened');
+    expect(effectiveSpeed(sim, selka)).toBeLessThan(fast);
+    // A pile that would take her past the hard limit stays on the ground.
+    const pile = take(Math.ceil((limit * OVERLOAD - containerLoad(sim, selka).weight) / 2) + 3);
+    expect(sim.world.has(pile, 'transform')).toBe(true);
+    expect(c.msgs.some((m) => m.t === 'snap' && JSON.stringify(m).includes('err.too_heavy'))).toBe(true);
+    // Level-ups and effects count at once: an ox draught adds 4 Might = 12 of capacity.
+    const draught = spawnItem(sim, 'ox_draught', 1, { container: selka });
+    c.cmd({ t: 'consume', id: selka, item: draught });
+    run(host, 0.2);
+    expect(carryLimit(sim, selka)).toBe(limit + 12);
+    const state = sim.entityState(selka, c.playerId) as { capacity?: number; load?: number };
+    expect(state.capacity).toBe(limit + 12);
+    // A chest is strict: its own weight limit, no encumbrance.
+    expect(encumbrance(sim, authored(sim, 'miller_chest'))).toBe('none');
+  });
+});
+

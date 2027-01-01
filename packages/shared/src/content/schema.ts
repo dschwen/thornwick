@@ -62,6 +62,8 @@ export const EffectDef = z.object({
   defense: z.number().default(0),
   damage: z.number().default(0),
   speedMul: z.number().default(1),
+  /** Might while the effect lasts (raises carry capacity, melee damage and to-hit). */
+  might: z.number().int().default(0),
   /** Hit points restored (negative = damage) every 3 seconds. */
   regen: z.number().default(0),
   visual: z.string().optional(),

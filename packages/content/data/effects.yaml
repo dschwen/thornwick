@@ -1,3 +1,4 @@
+- { id: ox_strength, duration: 600, might: 4, visual: glow_red }
 - { id: well_fed, duration: 240, regen: 1, visual: none }
 - { id: blessed, duration: 60, attack: 2, defense: 1, visual: glow_gold }
 - { id: warded, duration: 60, defense: 3, visual: glow_blue }

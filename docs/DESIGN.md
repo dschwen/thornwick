@@ -399,6 +399,17 @@ is one of:
 Containers have `Container { capacityWeight, capacityVolume, locked?, keyId? }`.
 Weight and volume are enforced, and items have both. Moving an item is a `move item`
 command validated for reach (≤ 2 m, line of sight) and capacity.
+- **Characters carry by Might:** the limit is 20 + 3 × Might (`carryLimit`). It is
+  computed from current Might, so level-ups and effects (an *ox draught*, +4 Might for
+  ten minutes) count at once.
+  - Over the limit a character is **burdened** (speed × 0.55). Past 1.5 × the limit they
+    are **overloaded** (× 0.2) and cannot pick up more (`err.too_heavy`).
+  - Volume (bulk 30 per pack) is a hard limit; bags add room but not strength.
+  - The paper doll shows *Carrying: load / limit* with the state, and the party bar
+    flags burdened members.
+- Chests and other containers have fixed limits on both weight and volume.
+- Shops buy and sell through a shop window. Merchants keep opening hours, and buy at a
+  fraction of the price they sell at.
 
 Usable world objects (doors, levers, beds, ovens, wells, bells) carry a `Usable` component
 pointing at a script handler (§12.3). "Double-click to use" is the universal verb, as in U7,
@@ -1202,7 +1213,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
 | Server | Vitest | token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
-| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; two-client co-op with pause voting; account sign-up and sign-in on a second browser profile |
+| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 
 ## 20. Performance budgets

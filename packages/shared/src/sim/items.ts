@@ -2,6 +2,7 @@ import { navOf, sameSpace } from './space';
 import type { ItemDef, Slot } from '../content/schema';
 import type { Entity } from '../ecs';
 import type { Simulation } from './simulation';
+import { carryCapacity } from '../rules/rules';
 
 /**
  * Items are entities (DESIGN.md §8.4). An item is exactly one of: lying in the
@@ -81,18 +82,59 @@ export function containerLoad(sim: Simulation, holder: Entity): { weight: number
   return { weight, bulk };
 }
 
-export function canFit(sim: Simulation, container: Entity, item: Entity, qty?: number): boolean {
+/**
+ * How much a holder carries before it is burdened. For a character that is its current
+ * Might (`carryCapacity`: 20 + 3 × Might), so a level-up or a Might effect counts at
+ * once; other containers have their own fixed limit.
+ */
+export function carryLimit(sim: Simulation, holder: Entity): number {
+  const st = sim.world.get(holder, 'stats');
+  if (st && sim.world.has(holder, 'actor')) return carryCapacity({ ...st.attrs, might: st.attrs.might + effectMight(sim, holder) });
+  return sim.world.get(holder, 'container')?.maxWeight ?? 0;
+}
+
+/** Past this multiple of the carry limit a character cannot take on more at all. */
+export const OVERLOAD = 1.5;
+
+export type Encumbrance = 'none' | 'burdened' | 'overloaded';
+
+/** Burdened over the carry limit (slower), overloaded at the hard limit (barely moves). */
+export function encumbrance(sim: Simulation, e: Entity): Encumbrance {
+  if (!sim.world.has(e, 'actor')) return 'none';
+  const w = containerLoad(sim, e).weight;
+  const lim = carryLimit(sim, e);
+  return w > lim * OVERLOAD + 1e-6 ? 'overloaded' : w > lim + 1e-6 ? 'burdened' : 'none';
+}
+
+/** Might granted by active effects (an ox draught). */
+export function effectMight(sim: Simulation, e: Entity): number {
+  let n = 0;
+  for (const fx of sim.world.get(e, 'effects')?.list ?? []) n += sim.db.effects.get(fx.id)?.might ?? 0;
+  return n;
+}
+
+/** Why an item would not fit, as an error locale key, or null if it fits. */
+export function fitError(sim: Simulation, container: Entity, item: Entity, qty?: number): string | null {
   const cap = sim.world.get(container, 'container');
-  if (!cap) return false;
+  if (!cap) return 'err.not_container';
   const full = itemLoad(sim, item);
   const have = sim.world.get(item, 'item')?.qty ?? 1;
   const f = (qty ?? have) / have;
   const cur = containerLoad(sim, container);
-  // Weight on actors is soft (encumbrance), bulk is hard.
-  if (cur.bulk + full.bulk * f > cap.maxBulk + 1e-6) return false;
-  if (!sim.world.has(container, 'actor') && cur.weight + full.weight * f > cap.maxWeight + 1e-6) return false;
-  return true;
+  if (cur.bulk + full.bulk * f > cap.maxBulk + 1e-6) return 'err.no_room';
+  // On a character, weight over the carry limit slows them down (burdened); up to the
+  // hard limit (OVERLOAD × the limit) they can still pick things up.
+  const limit = sim.world.has(container, 'actor') ? carryLimit(sim, container) * OVERLOAD : cap.maxWeight;
+  // Something already inside (re-stacking within the same holder) adds no weight.
+  const inside = sim.world.get(item, 'contained')?.parent === container;
+  if (!inside && full.weight * f > 0 && cur.weight + full.weight * f > limit + 1e-6) return sim.world.has(container, 'actor') ? 'err.too_heavy' : 'err.no_room';
+  return null;
 }
+
+export function canFit(sim: Simulation, container: Entity, item: Entity, qty?: number): boolean {
+  return fitError(sim, container, item, qty) === null;
+}
+
 
 function clearLocation(sim: Simulation, item: Entity): void {
   sim.world.remove(item, 'contained');
@@ -161,7 +203,8 @@ export function moveItem(sim: Simulation, item: Entity, loc: ItemLocation, qty?:
   if ('container' in loc) {
     if (isWithin(sim, loc.container, item)) return 'err.inside_itself';
     if (!sim.world.has(loc.container, 'container')) return 'err.not_container';
-    if (!canFit(sim, loc.container, item, qty)) return 'err.no_room';
+    const err = fitError(sim, loc.container, item, qty);
+    if (err) return err;
   }
   if ('equip' in loc) {
     const def = sim.db.items.get(it.def);

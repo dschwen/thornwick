@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { ATTRS, SLOTS, type Slot } from '@world/shared';
+import { ATTRS, OVERLOAD, SLOTS, type Slot } from '@world/shared';
 import { db } from '../content';
 import { itemName, t } from '../i18n';
 import { clearUseWith, useWithPending } from '../game';
@@ -127,8 +127,14 @@ export function Inventory() {
             })}
             <div class="doll-stats">
               <div>{t('ui.defense')}: {s.defense}</div>
-              <div class={s.load !== undefined && s.capacity !== undefined && s.load > s.capacity ? 'warn' : ''}>
+              <div
+                class={s.load !== undefined && s.capacity !== undefined && s.load > s.capacity ? 'warn' : ''}
+                title={s.capacity !== undefined ? t('ui.carry_hint', { max: Math.round(s.capacity * OVERLOAD * 10) / 10 }) : undefined}
+              >
                 {t('ui.carry')}: {s.load} / {s.capacity}
+                {s.load !== undefined && s.capacity !== undefined && s.load > s.capacity && (
+                  <span> · {t(s.load > s.capacity * OVERLOAD ? 'ui.overloaded' : 'ui.burdened')}</span>
+                )}
               </div>
               <div>🪙 {g.cw.children(actor.id).filter((c) => c.s.def === 'gold').reduce((n, c) => n + (c.s.qty ?? 0), 0)}</div>
             </div>

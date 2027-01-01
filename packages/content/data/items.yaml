@@ -20,6 +20,7 @@
 - { id: iron_helm, kind: helm, slot: head, weight: 3, bulk: 2, value: 25, look: { shape: helm, color: 0xa8acb4 }, armor: { defense: 1 } }
 - { id: boots, kind: boots, slot: feet, weight: 1, bulk: 1, value: 6, look: { shape: boots, color: 0x4a3222 }, armor: { defense: 0 } }
 # food & potions
+- { id: ox_draught, kind: potion, weight: 0.3, bulk: 0.3, value: 14, stackable: true, look: { shape: potion, color: 0xb86a2a }, consumable: { effect: ox_strength } }
 - { id: bread, kind: food, weight: 0.3, bulk: 0.5, value: 2, stackable: true, look: { shape: bread, color: 0xc89a5a }, consumable: { heal: 1d4, effect: well_fed } }
 - { id: apple, kind: food, weight: 0.2, bulk: 0.3, value: 1, stackable: true, look: { shape: apple, color: 0xc8322a }, consumable: { heal: "1" } }
 - { id: ale, kind: drink, weight: 0.5, bulk: 0.5, value: 2, stackable: true, look: { shape: mug, color: 0xa87a2a }, consumable: { heal: "1" } }
