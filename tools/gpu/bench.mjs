@@ -25,12 +25,15 @@ async function measure(browser, backend, preset) {
   const r = await page.evaluate(async (seconds) => {
     const g = window.__game();
     const frames = [];
+    const cpu = [];
     let last = performance.now();
     const end = last + seconds * 1000;
     await new Promise((done) => {
       const tick = () => {
         const now = performance.now();
         frames.push(now - last);
+        // The game's own frame callback time (logic + render submission), this frame.
+        if (g.frameCpu?.last) cpu.push(g.frameCpu.last);
         last = now;
         if (now < end) requestAnimationFrame(tick);
         else done();
@@ -56,7 +59,8 @@ async function measure(browser, backend, preset) {
       p99: q(0.99),
       draws,
       tris,
-      cpu: g.frameCpu?.avg ?? null,
+      cpu: (() => { const c = [...cpu].sort((a, b) => a - b); return c.length ? c[c.length >> 1] : null; })(),
+      cpu95: (() => { const c = [...cpu].sort((a, b) => a - b); return c.length ? c[Math.floor(c.length * 0.95)] : null; })(),
       renderer: (() => {
         const c = document.createElement('canvas').getContext('webgl2');
         const ext = c?.getExtension('WEBGL_debug_renderer_info');
@@ -76,7 +80,7 @@ for (const mode of ['capped', 'uncapped']) {
       const r = await measure(browser, backend, preset);
       out.push({ mode, ...r });
       console.log(
-        `${mode.padEnd(8)} ${String(r.backend).padEnd(6)} ${String(r.quality).padEnd(6)} ${r.fps.toFixed(1).padStart(6)} fps · median ${r.median.toFixed(2)} ms · p95 ${r.p95.toFixed(2)} · p99 ${r.p99.toFixed(2)} · ${r.draws} draws · ${(r.tris / 1e6).toFixed(2)} M tris · main ${r.cpu?.toFixed(2)} ms${r.errors.length ? ` · errors: ${r.errors.join(' | ')}` : ''}`,
+        `${mode.padEnd(8)} ${String(r.backend).padEnd(6)} ${String(r.quality).padEnd(6)} ${r.fps.toFixed(1).padStart(6)} fps · median ${r.median.toFixed(2)} ms · p95 ${r.p95.toFixed(2)} · p99 ${r.p99.toFixed(2)} · ${r.draws} draws · ${(r.tris / 1e6).toFixed(2)} M tris · main median ${r.cpu?.toFixed(2)} / p95 ${r.cpu95?.toFixed(2)} ms${r.errors.length ? ` · errors: ${r.errors.join(' | ')}` : ''}`,
       );
     }
   }

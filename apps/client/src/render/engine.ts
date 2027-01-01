@@ -82,6 +82,8 @@ export class Engine {
   profile: QualityProfile = PROFILES.medium;
   quality: Quality = 'medium';
   private pipeline: THREE.RenderPipeline | null = null;
+  /** The same pipeline with depth of field, used only while a dialogue close-up blurs. */
+  private pipelineDof: THREE.RenderPipeline | null = null;
   private csm: CSMShadowNode | null = null;
   private readonly shadowFocus = new THREE.Vector3();
   private readonly pool: THREE.PointLight[] = [];
@@ -178,6 +180,7 @@ export class Engine {
       this.sun.shadow.shadowNode = null;
       this.csm.dispose();
       this.csm = null;
+      this.fitBox.l = NaN; // refit the plain shadow box next frame
     }
     this.buildPipeline();
     while (this.pool.length < this.lightBudget) {
@@ -215,43 +218,53 @@ export class Engine {
 
   private buildPipeline(): void {
     this.pipeline?.dispose();
+    this.pipelineDof?.dispose();
     this.pipeline = null;
+    this.pipelineDof = null;
     if (!this.profile.post) return;
     try {
-      const scenePass = pass(this.scene, this.camera);
-      let color = scenePass.getTextureNode('output') as unknown as THREE.Node;
-      if (this.profile.ao) {
-        scenePass.setMRT(mrt({ output, normal: normalView }));
-        const aoPass = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), this.camera);
-        aoPass.resolutionScale = 0.5;
-        aoPass.radius.value = 0.6;
-        const tex = scenePass.getTextureNode('output');
-        color = vec4(tex.rgb.mul(aoPass.getTextureNode().r), tex.a) as unknown as THREE.Node;
-      }
-      if (this.profile.ao) {
-        // Dialogue close-ups soften what is not the speaker (DESIGN.md §10.1). High/ultra only.
-        const blurred = dof(color as never, scenePass.getViewZNode(), this.focusDistance, 6, 1.2);
-        color = mix(color as never, blurred as never, this.dofAmount) as unknown as THREE.Node;
-      }
-      const glow = bloom(color as never, 0.28, 0.35, 0.82);
-      const lit = (color as unknown as ReturnType<typeof vec4>).add(glow);
-      // Tone map + sRGB first so grading and FXAA work on display values.
-      const display = renderOutput(lit);
-      const one = float(1);
-      const w = this.lutWeights;
-      const look = (t: typeof this.lutDay) => (lut3D(display, t, LUT_SIZE, one) as unknown as ReturnType<typeof vec4>).rgb;
-      const graded = look(this.lutDay).mul(w.x).add(look(this.lutGolden).mul(w.y)).add(look(this.lutNight).mul(w.z));
-      const d = screenUV.sub(0.5).length();
-      const vig = float(1).sub(d.mul(d).mul(this.vignette));
-      const final = vec4(graded.mul(vig), float(1));
-      const pipeline = new THREE.RenderPipeline(this.renderer);
-      pipeline.outputColorTransform = false;
-      pipeline.outputNode = fxaa(final);
-      this.pipeline = pipeline;
+      this.pipeline = this.makePipeline(false);
+      // Depth of field is a full-screen pass that is idle outside dialogue, so it lives in
+      // a second pipeline instead of costing every frame (DESIGN.md §20).
+      if (this.profile.ao) this.pipelineDof = this.makePipeline(true);
     } catch (err) {
       console.warn('[engine] post-processing disabled', err);
       this.pipeline = null;
+      this.pipelineDof = null;
     }
+  }
+
+  private makePipeline(withDof: boolean): THREE.RenderPipeline {
+    const scenePass = pass(this.scene, this.camera);
+    let color = scenePass.getTextureNode('output') as unknown as THREE.Node;
+    if (this.profile.ao) {
+      scenePass.setMRT(mrt({ output, normal: normalView }));
+      const aoPass = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), this.camera);
+      aoPass.resolutionScale = 0.5;
+      aoPass.radius.value = 0.6;
+      const tex = scenePass.getTextureNode('output');
+      color = vec4(tex.rgb.mul(aoPass.getTextureNode().r), tex.a) as unknown as THREE.Node;
+    }
+    if (withDof) {
+      // Dialogue close-ups soften what is not the speaker (DESIGN.md §10.1). High/ultra only.
+      const blurred = dof(color as never, scenePass.getViewZNode(), this.focusDistance, 6, 1.2);
+      color = mix(color as never, blurred as never, this.dofAmount) as unknown as THREE.Node;
+    }
+    const glow = bloom(color as never, 0.28, 0.35, 0.82);
+    const lit = (color as unknown as ReturnType<typeof vec4>).add(glow);
+    // Tone map + sRGB first so grading and FXAA work on display values.
+    const display = renderOutput(lit);
+    const one = float(1);
+    const w = this.lutWeights;
+    const look = (t: typeof this.lutDay) => (lut3D(display, t, LUT_SIZE, one) as unknown as ReturnType<typeof vec4>).rgb;
+    const graded = look(this.lutDay).mul(w.x).add(look(this.lutGolden).mul(w.y)).add(look(this.lutNight).mul(w.z));
+    const d = screenUV.sub(0.5).length();
+    const vig = float(1).sub(d.mul(d).mul(this.vignette));
+    const final = vec4(graded.mul(vig), float(1));
+    const pipeline = new THREE.RenderPipeline(this.renderer);
+    pipeline.outputColorTransform = false;
+    pipeline.outputNode = fxaa(final);
+    return pipeline;
   }
 
   /**
@@ -472,8 +485,55 @@ export class Engine {
     }
   }
 
+  private readonly fitTmp = { m: new THREE.Matrix4(), v: new THREE.Vector3(), o: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
+  private readonly fitBox = { l: -45, r: 45, b: -45, t: 45 };
+
+  /**
+   * Fit the sun's shadow box to what the camera sees (DESIGN.md §20): the frustum's
+   * footprint on the ground around the party, in the light's view, plus a margin for
+   * tall casters just off screen. A fixed 90 m box made the shadow pass draw far more
+   * than the tactical view shows, and wasted shadow-map texels. Bounds snap to 4 m so
+   * small camera moves do not make the shadows shimmer. Cascades (ultra) fit themselves.
+   */
+  private fitSunShadow(): void {
+    if (this.csm || !this.sun.castShadow) return;
+    const { m, v, o, up } = this.fitTmp;
+    const cam = this.camera;
+    const groundY = this.shadowFocus.y;
+    // Light view matrix, as DirectionalLightShadow builds it.
+    m.lookAt(this.sun.position, this.sun.target.position, up).setPosition(this.sun.position).invert();
+    let l = Infinity, r = -Infinity, b = Infinity, t = -Infinity;
+    const add = (p: THREE.Vector3): void => {
+      o.copy(p).applyMatrix4(m);
+      l = Math.min(l, o.x); r = Math.max(r, o.x); b = Math.min(b, o.y); t = Math.max(t, o.y);
+    };
+    const eye = cam.position;
+    for (const [nx, ny] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      v.set(nx, ny, 0.5).unproject(cam).sub(eye).normalize();
+      // Rays that miss the ground (above the horizon) stop at 70 m.
+      const d = v.y < -1e-3 ? Math.min(70, (groundY - eye.y) / v.y) : 70;
+      v.multiplyScalar(d).add(eye);
+      add(v);
+      // Casters up to 8 m tall stand on that ground: their tops matter too.
+      v.y = groundY + 8;
+      add(v);
+    }
+    const margin = 6, cap = 45, snap = 4;
+    const q = (x: number, dir: 1 | -1): number => (dir > 0 ? Math.ceil : Math.floor)(x / snap) * snap;
+    const f = this.fitBox;
+    const nl = Math.max(-cap, q(l - margin, -1)), nr = Math.min(cap, q(r + margin, 1));
+    const nb = Math.max(-cap, q(b - margin, -1)), nt = Math.min(cap, q(t + margin, 1));
+    if (nl === f.l && nr === f.r && nb === f.b && nt === f.t) return;
+    Object.assign(f, { l: nl, r: nr, b: nb, t: nt });
+    const s = this.sun.shadow.camera;
+    s.left = nl; s.right = nr; s.bottom = nb; s.top = nt;
+    s.updateProjectionMatrix();
+  }
+
   render(): void {
-    if (this.pipeline) this.pipeline.render();
+    this.fitSunShadow();
+    const dof = this.pipelineDof && (this.dofAmount.value as number) > 0.002 ? this.pipelineDof : null;
+    if (dof ?? this.pipeline) (dof ?? this.pipeline)!.render();
     else this.renderer.render(this.scene, this.camera);
   }
 }
