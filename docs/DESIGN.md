@@ -360,8 +360,7 @@ record that is saved and replicated like any other state. Trees do this today:
 
 - Units: metres, Y up. The ground plane is X/Z. Characters are ~1.7 m.
 - The world is divided into **regions** (256 m × 256 m, M1's whole map is one region),
-  each subdivided into **chunks** (64 m) for rendering and streaming. Trees are grouped
-  more finely, in 32 m cells, so frustum and shadow culling drop most off-screen trees.
+  each subdivided into **chunks** (64 m) for rendering and streaming.
 - Client streams chunks around the camera focus: hi-detail ring (≤ 1 chunk), low-detail
   ring (impostor trees, merged buildings), beyond = fog/horizon card.
 - Server keeps *active* regions (any party within 1 region) at full tick rate and
@@ -634,10 +633,10 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   neighbours at different levels never show cracks. Dungeons always draw leaves.
   Colour is blended per vertex from the four ground-layer weights (painted splat or
   rules, §8.3), with TSL noise for close-up detail.
-- Trees/rocks/props: `InstancedMesh` per prototype part per 32 m cell, with LOD0/LOD1
-  swapped by cell distance. Authored GLBs from the asset library (§13.2) replace the
+- Trees/rocks/props: `InstancedMesh` per prototype part per 64 m chunk, with LOD0/LOD1
+  swapped by chunk distance. Authored GLBs from the asset library (§13.2) replace the
   procedural stand-ins whenever `assets/index.json` lists them.
-- Beyond 1.5× the LOD distance, trees become **octahedral impostors** (`render/impostor.ts`).
+- Beyond 1.8× the LOD distance, trees become **octahedral impostors** (`render/impostor.ts`).
   - Baking: once per prototype, the tree is rendered from 8×8 hemi-octahedral directions
     into albedo and normal atlases (viewport per cell, mip-mapped).
   - Drawing: one instanced quad per tree. The vertex shader picks the cell nearest the
@@ -1242,10 +1241,10 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 
 | Budget | Target | Measured: real GPU (GTX 1050 Ti, 1920×1080, village, `tools/gpu/bench.sh`, 2027-01-01); CI rows on SwiftShader |
 |---|---|---|
-| Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) | ✅ 60 fps with vsync on every preset on WebGPU and WebGL2, p99 ≤ 18.3 ms (20 s runs). Ultra is meant for newer GPUs than the 1050 Ti, so its numbers are informative, not a target |
-| Draw calls | < 500 | ✅ low 214, medium 229, high 232, ultra 237. Measures: 3 cascades with the far two drawing only big casters and redrawing only when the camera moves; static parts of buildings, the loft level, lanterns and usables merged into one mesh each, with metal fittings in a second; held weapons and small ground items cast no shadow; point-light shadows redraw only when something moves near the light. CI asserts the SwiftShader count |
-| Triangles | < 1.5 M visible | ✅ low 0.42 M, medium 0.43–0.44 M, high 0.70–0.72 M, ultra 0.82–0.86 M, all passes counted. Trees come in 32 m cells, detailed trees within 45 m (medium) / 60 m (high) / 90 m (ultra) and impostors from 1.5× that. Near trees cast shadows through procedural stand-ins on a shadow-only layer. The sun's shadow box is fitted to the camera's view of the ground, and cascades end at 100 m |
-| Main-thread JS per frame | < 4 ms | ✅ Median frame callback with vsync (Ryzen 7 5700X, quiet machine, 20 s runs): low 2.4–2.5 ms, medium 3.3–3.4 ms, high 3.3–3.4 ms, ultra 3.8–3.9 ms (p95 2.6–4.7 ms). Game logic is 0.4 ms; the rest is three.js scene traversal and submission per pass. Runs with other heavy jobs on the machine read up to 1 ms higher |
+| Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) | ✅ 60 fps with vsync on every preset on WebGPU and WebGL2, p99 ≤ 19.4 ms (20 s runs). Ultra is meant for newer GPUs than the 1050 Ti, so its numbers are informative, not a target |
+| Draw calls | < 500 | ✅ low 212, medium 226, high 227, ultra 235. Measures: 3 cascades with the far two drawing only big casters and redrawing only when the camera moves; static parts of buildings, the loft level, lanterns and usables merged into one mesh each, with metal fittings in a second; held weapons and small ground items cast no shadow; point-light shadows redraw only when something moves near the light. CI asserts the SwiftShader count |
+| Triangles | < 1.5 M visible | ✅ low 0.72 M, medium 0.96–0.97 M, high 1.09–1.11 M, all passes counted; ultra 1.71–1.75 M (ultra targets newer GPUs, §23). Trees come in 64 m chunks (§10.4), detailed within 40 m (low) / 45 m (medium) / 50 m (high) / 90 m (ultra) and impostors from 1.8× that. Near trees cast shadows through procedural stand-ins on a shadow-only layer. The sun's shadow box is fitted to the camera's view of the ground, and cascades end at 100 m |
+| Main-thread JS per frame | < 4 ms | ✅ Median frame callback with vsync (Ryzen 7 5700X, quiet machine, 20 s runs): low 2.3–2.6 ms, medium 3.2–3.5 ms, high 3.4 ms, ultra 3.7–3.8 ms. Game logic is 0.4 ms; the rest is three.js scene traversal and submission per pass. Runs with other heavy jobs on the machine read up to 1 ms higher |
 | Sim tick (worker or server) | < 5 ms at 200 active actors | 0.3–0.7 ms at 202 entities, 4 players ✅ (asserted) |
 | Initial download | < 15 MB to first playable frame; rest streamed | production client measured by `tools/pipeline/budget.ts` ✅ (asserted in the image build) |
 | Time to first frame | < 5 s on broadband | 1.0–1.3 s from navigation to the first full in-game frame on the GTX 1050 Ti (menu 0.3 s, New Game to frame 0.7–0.9 s; dev server, local) ✅ |
@@ -1341,4 +1340,3 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-01 | GPU benchmark in a container with NVIDIA userspace unpacked from Launchpad at the host driver's exact version | Measures real-GPU frame rates without installing anything on the host, and keeps working when the archive moves on to a newer driver build |
 | 2027-01-01 | Shadow-only proxy layer for trees; point-light shadows on demand | Shadow passes drew every detailed tree again and were the bulk of the triangles and main-thread time; soft shadows at the tactical camera don't need the detailed mesh, and lanterns rarely have anything moving near them |
 | 2027-01-01 | Ultra targets newer GPUs than the reference tier | Budgets are set for low/medium/high on integrated-class GPUs. Ultra (2× pixel ratio, cascades, 4 point shadows) may exceed them on old cards like the dev machine's GTX 1050 Ti |
-| 2027-01-01 | Trees in 32 m cells, impostors from 1.5× the LOD distance | Measured on a real GPU: finer cells let frustum and shadow culling drop most off-screen trees, and the earlier impostor switch kept the triangle budget |

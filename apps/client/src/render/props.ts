@@ -8,7 +8,7 @@ import { SHADOW_PROXY_LAYER } from './layers';
 import { MERGED_FADED_MAT, mergeStatic } from './merge';
 
 /** Trees beyond this multiple of the LOD distance become impostors. */
-const IMPOSTOR_FACTOR = 1.5;
+const IMPOSTOR_FACTOR = 1.8;
 /** Distance at which a model switches to its hand-made LOD1. */
 const MODEL_LOD_M = 60;
 
@@ -155,9 +155,9 @@ export class Props {
   }
 
   private buildTrees(props: PropInstance[], parts: Record<'oak' | 'pine', [ModelPart[], ModelPart[]]>): void {
-    // 32 m chunks: small enough that frustum and shadow culling drop most off-screen trees
-    // (each chunk is one InstancedMesh per part, culled as a whole).
-    const C = 32;
+    // 64 m chunks (DESIGN.md §10.4): each chunk is one InstancedMesh per part, culled and
+    // LOD-switched as a whole.
+    const C = 64;
     const byChunk = new Map<string, PropInstance[]>();
     for (const p of props) {
       if (p.kind !== 'oak' && p.kind !== 'pine') continue;
