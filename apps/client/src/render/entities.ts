@@ -6,7 +6,7 @@ import { db } from '../content';
 import type { ClientEntity, ClientWorld, Pose } from '../state/clientWorld';
 import { mergeStatic } from './merge';
 import { makeSkyship, type Skyship } from './skyship';
-import { applyFootIk, buildRig, helmMesh, playOnce, robeMesh, setBase, shieldMesh, tintTorso, undoFootIk, weaponMesh, type Rig } from './characters';
+import { applyFootIk, armourMesh, buildRig, playOnce, setBase, shieldMesh, tintTorso, undoFootIk, weaponMesh, type Rig } from './characters';
 
 const RING_GEO = new THREE.RingGeometry(0.55, 0.68, 32).rotateX(-Math.PI / 2);
 const SEL_MAT = new THREE.MeshBasicMaterial({ color: 0x5dff8a, transparent: true, opacity: 0.9, depthWrite: false });
@@ -461,6 +461,15 @@ export class EntityViews {
       const holder = j[slot]!;
       for (const c of [...holder.children]) if (c.userData.equip) holder.remove(c);
     }
+    // Skinned armour pieces hang beside the body on the rig (DESIGN.md §10.5).
+    const skinHost = v.rig.body?.parent;
+    for (const c of [...(skinHost?.children ?? [])]) {
+      if (!c.userData.equip) continue;
+      skinHost!.remove(c);
+      const m = c as THREE.SkinnedMesh;
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
     const add = (parent: THREE.Object3D, o: THREE.Object3D): void => {
       o.userData.equip = true;
       parent.add(o);
@@ -469,11 +478,12 @@ export class EntityViews {
     if (main) add(j.handR!, weaponMesh(main));
     const off = eq.offhand ? db.items.get(eq.offhand) : undefined;
     if (off) add(j.handL!, shieldMesh(off));
-    const head = eq.head ? db.items.get(eq.head) : undefined;
-    if (head) add(j.head!, helmMesh(head));
     const body = eq.body ? db.items.get(eq.body) : undefined;
     tintTorso(v.rig, body?.look.color);
-    if (body?.look.shape === 'robe') add(j.hips!, robeMesh(body.look.color));
+    for (const def of [body, eq.head ? db.items.get(eq.head) : undefined, eq.feet ? db.items.get(eq.feet) : undefined]) {
+      const m = def ? armourMesh(v.rig, def) : null;
+      if (m) m.userData.equip = true;
+    }
   }
 
   /**

@@ -500,19 +500,199 @@ export function shieldMesh(def: ItemDef): THREE.Object3D {
   return g;
 }
 
-export function helmMesh(def: ItemDef): THREE.Object3D {
-  const g = new THREE.Group();
-  part(new THREE.SphereGeometry(0.18, 10, 6, 0, Math.PI * 2, 0, Math.PI / 1.9), new THREE.MeshStandardMaterial({ color: def.look.color, metalness: 0.7, roughness: 0.35 }), g, 0, 0.14, 0);
-  part(new THREE.BoxGeometry(0.03, 0.12, 0.05), metal, g, 0, 0.1, 0.17);
-  return g;
+/** One armour part: geometry in a bone's frame, optionally blended into other bones. */
+interface ArmourPart {
+  bone: string;
+  geo: THREE.BufferGeometry;
+  at?: [number, number, number];
+  /** Bone weights for a vertex (in the part bone's frame); default: all on `bone`. */
+  blend?: (p: THREE.Vector3) => [string, number][];
 }
 
-export function robeMesh(color: number): THREE.Object3D {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.36, 0.7, 10, 1, true), new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide }));
-  m.position.y = -0.3;
-  m.castShadow = true;
-  return m;
+/**
+ * Each bone's share of the body in its own frame: the box around the body vertices it
+ * carries most. Armour is fitted to these, so it sits on any body (procedural or
+ * authored) instead of inside it.
+ */
+const boxCache = new WeakMap<THREE.SkinnedMesh, Map<string, THREE.Box3>>();
+function boneBoxes(body: THREE.SkinnedMesh): Map<string, THREE.Box3> {
+  let out = boxCache.get(body);
+  if (out) return out;
+  out = new Map();
+  const sk = body.skeleton;
+  const pos = body.geometry.getAttribute('position');
+  const si = body.geometry.getAttribute('skinIndex');
+  const sw = body.geometry.getAttribute('skinWeight');
+  const toBone = sk.boneInverses.map((inv) => inv.clone().multiply(body.bindMatrix));
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    let best = 0;
+    for (let k = 1; k < 4; k++) if (sw.getComponent(i, k) > sw.getComponent(i, best)) best = k;
+    const bi = si.getComponent(i, best);
+    const name = sk.bones[bi]!.name;
+    v.fromBufferAttribute(pos, i).applyMatrix4(toBone[bi]!);
+    let b = out.get(name);
+    if (!b) out.set(name, (b = new THREE.Box3()));
+    b.expandByPoint(v);
+  }
+  boxCache.set(body, out);
+  return out;
 }
+
+/** The parts each armour look is made of, fitted to the bone boxes (with defaults for a missing box). */
+function armourParts(def: ItemDef, boxes: Map<string, THREE.Box3>): ArmourPart[] {
+  const box = (bone: string, fallback: [number, number, number, number, number, number]): THREE.Box3 =>
+    boxes.get(bone) ?? new THREE.Box3(new THREE.Vector3(fallback[0], fallback[1], fallback[2]), new THREE.Vector3(fallback[3], fallback[4], fallback[5]));
+  const c = new THREE.Vector3();
+  const sz = new THREE.Vector3();
+  const round = (b: THREE.Box3, grow: number): number => {
+    b.getSize(sz);
+    return (Math.max(sz.x, sz.z) / 2) * grow + 0.012;
+  };
+  switch (def.look.shape) {
+    case 'armor': {
+      const torso = box('spine', [-0.22, 0.02, -0.13, 0.22, 0.58, 0.13]);
+      torso.getCenter(c);
+      torso.getSize(sz);
+      const top = torso.max.y;
+      const h = sz.y * 0.62;
+      const parts: ArmourPart[] = [{ bone: 'spine', geo: new THREE.BoxGeometry(sz.x * 1.1 + 0.03, h, sz.z * 1.14 + 0.03), at: [c.x, top - h / 2 - sz.y * 0.04, c.z] }];
+      const hips = box('hips', [-0.2, -0.12, -0.12, 0.2, 0.06, 0.12]);
+      const hr = round(hips, 1.08);
+      hips.getCenter(c);
+      parts.push({
+        bone: 'hips',
+        geo: new THREE.CylinderGeometry(hr, hr * 1.12, 0.24, 14, 2, true),
+        at: [c.x, hips.max.y - 0.1, c.z],
+        blend: (p) => {
+          const t = THREE.MathUtils.clamp((hips.max.y - 0.02 - p.y) / 0.24, 0, 1) * 0.6;
+          return [['hips', 1 - t], [p.x >= 0 ? 'legL' : 'legR', t]];
+        },
+      });
+      for (const side of ['L', 'R'] as const) {
+        const arm = box(`arm${side}`, [-0.1, -0.32, -0.1, 0.1, 0, 0.1]);
+        const r = round(arm, 1.15);
+        arm.getCenter(c);
+        parts.push({ bone: `arm${side}`, geo: new THREE.SphereGeometry(r * 1.25, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), at: [c.x, arm.max.y - r * 0.6, c.z] });
+        parts.push({ bone: `arm${side}`, geo: new THREE.CylinderGeometry(r, r * 0.95, (arm.max.y - arm.min.y) * 0.55, 10, 1, true), at: [c.x, arm.max.y - (arm.max.y - arm.min.y) * 0.34, c.z] });
+      }
+      return parts;
+    }
+    case 'robe': {
+      const hips = box('hips', [-0.2, -0.12, -0.12, 0.2, 0.06, 0.12]);
+      const legL = box('legL', [-0.12, -0.44, -0.12, 0.12, 0, 0.12]);
+      const knee = box('kneeL', [-0.1, -0.44, -0.1, 0.1, 0, 0.1]);
+      const top = round(hips, 1.08);
+      const len = (legL.max.y - legL.min.y) + (knee.max.y - knee.min.y) * 0.75;
+      const spread = Math.max(0.3, top * 1.6);
+      hips.getCenter(c);
+      const y0 = hips.max.y - 0.02;
+      return [
+        {
+          bone: 'hips',
+          geo: new THREE.CylinderGeometry(top, spread, len, 16, 6, true),
+          at: [c.x, y0 - len / 2, c.z],
+          blend: (p) => {
+            const t = THREE.MathUtils.clamp((y0 - p.y) / len, 0, 1);
+            const side = THREE.MathUtils.smoothstep(p.x, -0.12, 0.12);
+            const leg = 0.8 * t;
+            return [['hips', 1 - leg], ['legL', leg * side], ['legR', leg * (1 - side)]];
+          },
+        },
+      ];
+    }
+    case 'helm': {
+      const head = box('head', [-0.16, -0.04, -0.16, 0.16, 0.3, 0.16]);
+      head.getCenter(c);
+      head.getSize(sz);
+      const r = (Math.max(sz.x, sz.z) / 2) * 1.12 + 0.015;
+      const base = head.min.y + sz.y * 0.5;
+      return [
+        { bone: 'head', geo: new THREE.SphereGeometry(r, 12, 7, 0, Math.PI * 2, 0, Math.PI / 1.9), at: [c.x, base, c.z] },
+        { bone: 'head', geo: new THREE.BoxGeometry(0.03, sz.y * 0.35, 0.05), at: [c.x, base - sz.y * 0.1, head.max.z + 0.02] },
+      ];
+    }
+    case 'boots':
+      return (['L', 'R'] as const).flatMap((side) => {
+        const shin = box(`knee${side}`, [-0.1, -0.44, -0.1, 0.1, 0, 0.1]);
+        const foot = box(`foot${side}`, [-0.06, -0.02, -0.1, 0.06, 0.06, 0.14]);
+        const r = round(shin, 1.12);
+        shin.getCenter(c);
+        const h = (shin.max.y - shin.min.y) * 0.45;
+        const fc = foot.getCenter(new THREE.Vector3());
+        const fs = foot.getSize(new THREE.Vector3());
+        return [
+          { bone: `knee${side}`, geo: new THREE.CylinderGeometry(r, r * 0.95, h, 10, 1, true), at: [c.x, shin.min.y + h / 2, c.z] as [number, number, number] },
+          { bone: `foot${side}`, geo: new THREE.BoxGeometry(fs.x * 1.15 + 0.02, fs.y * 1.15 + 0.02, fs.z * 1.1 + 0.02), at: [fc.x, fc.y, fc.z] as [number, number, number] },
+        ];
+      });
+    default:
+      return [];
+  }
+}
+
+/**
+ * Visible armour as a skinned mesh on the character's own skeleton (DESIGN.md §10.5):
+ * each part is modelled in its bone's frame, moved into the body's bind space through
+ * that bone's inverse bind matrix, and weighted (rigidly, or blended, like the robe's
+ * skirt over the legs), so it deforms with every clip, foot IK included. Built when
+ * gear changes and bound to the same `Skeleton` as the body; one draw per piece.
+ */
+export function armourMesh(rig: Rig, def: ItemDef): THREE.SkinnedMesh | null {
+  const body = rig.body;
+  if (!body?.skeleton || rig.kind !== 'biped') return null;
+  const sk = body.skeleton;
+  const index = new Map(sk.bones.map((b, i) => [b.name, i]));
+  const parts = armourParts(def, boneBoxes(body));
+  const geos: THREE.BufferGeometry[] = [];
+  const v = new THREE.Vector3();
+  const bindInv = body.bindMatrix.clone().invert();
+  for (const part of parts) {
+    const bi = index.get(part.bone);
+    if (bi === undefined) continue;
+    const g = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+    if (part.at) g.translate(...part.at);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const pos = g.getAttribute('position');
+    const idx = new Uint16Array(pos.count * 4);
+    const w = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const ws = (part.blend ? part.blend(v) : [[part.bone, 1] as [string, number]]).filter(([n, x]) => x > 1e-4 && index.has(n)).slice(0, 4);
+      const sum = ws.reduce((a, [, x]) => a + x, 0) || 1;
+      ws.forEach(([n, x], j) => {
+        idx[i * 4 + j] = index.get(n)!;
+        w[i * 4 + j] = x / sum;
+      });
+      if (!ws.length) {
+        idx[i * 4] = bi;
+        w[i * 4] = 1;
+      }
+    }
+    // Bone frame → bind space: the inverse of the bone's inverse bind matrix, then
+    // into the body's own space.
+    // (bindMatrix, not bindMatrixInverse: in attached mode three.js keeps the latter in
+    // step with the mesh's current world matrix, i.e. wherever the character stands.)
+    g.applyMatrix4(bindInv.clone().multiply(sk.boneInverses[bi]!.clone().invert()));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+    geos.push(g);
+  }
+  if (!geos.length) return null;
+  const merged = mergeGeometries(geos, false);
+  if (!merged) return null;
+  const heavy = (def.weight ?? 0) >= 10 || def.look.shape === 'helm';
+  const mat = new THREE.MeshStandardMaterial({ color: def.look.color, metalness: heavy ? 0.65 : 0.05, roughness: heavy ? 0.42 : 0.85, side: def.look.shape === 'robe' || def.look.shape === 'armor' ? THREE.DoubleSide : THREE.FrontSide });
+  const mesh = new THREE.SkinnedMesh(merged, mat);
+  mesh.name = `armour:${def.id}`;
+  mesh.castShadow = true;
+  body.parent!.add(mesh);
+  mesh.bind(sk, body.bindMatrix);
+  mesh.boundingSphere = body.boundingSphere?.clone() ?? null;
+  return mesh;
+}
+
+
 
 /** Foot IK state a rig carries between frames (what was applied, so it can be undone). */
 interface FootIk {

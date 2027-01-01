@@ -635,6 +635,12 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   so animations retarget).
 - Modular equipment: armour pieces as skinned meshes bound to the same skeleton,
   swapped at runtime when gear changes (visible equipment is a must).
+  - `armourMesh` builds body armour, robes, helms and boots. Each part is fitted to the
+    box of the body vertices its bone carries, so it sits on any body, procedural or
+    authored.
+  - The parts are skinned to the body's `Skeleton`, rigidly or with blended weights: a
+    robe's hem and the tassets follow the thighs. One draw per piece.
+  - Weapons and shields stay rigid attachments on the hands.
 - Animation graph: locomotion blend space (idle/walk/run by speed), upper-body layer for
   actions (attack, cast, use), additive hit reactions, IK foot placement on slopes.
   Every base clip (idle, walk, work, pray, sleep, die) is split into a lower-body action
