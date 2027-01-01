@@ -160,7 +160,7 @@ function mergeInto(sim: Simulation, container: Entity, item: Entity): Entity {
   for (const other of contentsOf(sim, container)) {
     if (other === item) continue;
     const o = sim.world.get(other, 'item');
-    if (o && o.def === it.def) {
+    if (o && o.def === it.def && o.cond === it.cond) {
       o.qty += it.qty;
       sim.markDirty(other);
       sim.destroy(item);
@@ -168,6 +168,36 @@ function mergeInto(sim: Simulation, container: Entity, item: Entity): Entity {
     }
   }
   return item;
+}
+
+/** Below this condition a weapon or armour piece is worn (−1 to hit, −1 defence). */
+export const WORN = 0.5;
+/** Condition a weapon loses per hit it lands, and armour per hit its wearer takes. */
+export const WEAPON_WEAR = 0.004;
+export const ARMOUR_WEAR = 0.003;
+
+/** An item's condition, 0..1 (1 when it does not wear or is as new). */
+export function conditionOf(sim: Simulation, item: Entity): number {
+  return sim.world.get(item, 'item')?.cond ?? 1;
+}
+
+/** Whether a def wears with use: weapons and armour do. */
+export function wears(def: ItemDef | null | undefined): boolean {
+  return !!def && (!!def.weapon || !!def.armor);
+}
+
+/**
+ * Wear an item down (DESIGN.md §8.4). Returns true when this wear broke it, so the
+ * caller can tell the owner.
+ */
+export function wearItem(sim: Simulation, item: Entity, amount: number): boolean {
+  const it = sim.world.get(item, 'item');
+  if (!it || !wears(sim.db.items.get(it.def))) return false;
+  const before = it.cond ?? 1;
+  if (before <= 0) return false;
+  it.cond = Math.max(0, Math.round((before - amount) * 1000) / 1000);
+  sim.markDirty(item);
+  return it.cond === 0;
 }
 
 export function spawnItem(sim: Simulation, def: string, qty: number, loc: ItemLocation): Entity {
@@ -187,7 +217,7 @@ function split(sim: Simulation, item: Entity, qty: number): Entity {
   it.qty -= qty;
   sim.markDirty(item);
   const e = sim.world.create();
-  sim.world.add(e, 'item', { def: it.def, qty });
+  sim.world.add(e, 'item', it.cond === undefined ? { def: it.def, qty } : { def: it.def, qty, cond: it.cond });
   const c = sim.world.get(item, 'contained');
   const t = sim.world.get(item, 'transform');
   if (c) sim.world.add(e, 'contained', { parent: c.parent });

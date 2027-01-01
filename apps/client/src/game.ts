@@ -1,3 +1,4 @@
+import { markFarCaster } from './render/layers';
 import * as THREE from 'three/webgpu';
 import { activeRegionDef, applyFelled, buildRegion, PROTOCOL_VERSION, type CutsceneShot, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
 import { audio } from './audio/audio';
@@ -402,6 +403,7 @@ export class Game {
       g.traverse((o) => {
         o.matrixAutoUpdate = false;
         o.matrixWorldAutoUpdate = false;
+        markFarCaster(o);
       });
     }
     this.scene = { terrain, props, grass };

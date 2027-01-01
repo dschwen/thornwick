@@ -1,3 +1,4 @@
+import { FAR_CASTER_LAYER } from './layers';
 import * as THREE from 'three/webgpu';
 import { attribute, color, float, mix, mx_noise_float, normalWorld, positionLocal, positionWorld, sin, smoothstep as smoothstepNode, time, uniform, vec2, vec3 } from 'three/tsl';
 import { edgeRadius, fbm2, groundWeights, hash2i, pathSegments, VOID_HEIGHT, type River, type Segment, type StaticWorld } from '@world/shared';
@@ -154,6 +155,7 @@ function buildUnderside(world: StaticWorld): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }));
   mesh.name = 'underside';
   mesh.castShadow = true;
+  mesh.layers.enable(FAR_CASTER_LAYER);
   mesh.receiveShadow = true;
   return mesh;
 }

@@ -34,6 +34,7 @@ export type Command =
   | { t: 'say'; choice?: number; keyword?: string; bye?: boolean; vote?: number }
   | { t: 'buy'; shop: string; item: string; qty: number; actor: number }
   | { t: 'sell'; shop: string; item: number; actor: number }
+  | { t: 'repair'; shop: string; item: number; actor: number }
   | { t: 'craft'; station: number; recipe: string; actor: number }
   | { t: 'rest'; at: number }
   // time

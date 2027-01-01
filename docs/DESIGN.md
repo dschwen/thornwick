@@ -389,14 +389,15 @@ record that is saved and replicated like any other state. Trees do this today:
 
 ### 8.4 Objects are entities (the U7 rule)
 
-Every item has an `Item` component (`defId`, `stack`, `condition`) and a location that
-is one of:
+Every item has an `Item` component (`def`, `qty` for the stack, `cond` for condition) and
+a location that is one of:
 
-- `InWorld { x, z, y, rot }`: lying around, rendered, pickable.
-- `InContainer { container: Entity, slot? }`: nested arbitrarily (bag → chest → cart).
+- `Transform { region, x, z, yaw, level? }`: lying around, rendered, pickable.
+- `Contained { parent: Entity }`: nested arbitrarily (bag → chest → cart).
 - `Equipped { owner: Entity, slot }`.
 
-Containers have `Container { capacityWeight, capacityVolume, locked?, keyId? }`.
+Containers have `Container { maxWeight, maxBulk }`; a chest's lock (`locked`, `keyId`) is
+on its `Usable`.
 Weight and volume are enforced, and items have both. Moving an item is a `move item`
 command validated for reach (≤ 2 m, line of sight) and capacity.
 - **Characters carry by Might:** the limit is 20 + 3 × Might (`carryLimit`). It is
@@ -408,6 +409,15 @@ command validated for reach (≤ 2 m, line of sight) and capacity.
   - The paper doll shows *Carrying: load / limit* with the state, and the party bar
     flags burdened members.
 - Chests and other containers have fixed limits on both weight and volume.
+- **Condition** (`cond`, 0–1; absent means as new) applies to weapons and armour. A weapon
+  loses 0.4 % per hit it lands, and each armour piece 0.3 % per hit its wearer takes.
+  - Below 50 % the piece is **worn**: −1 to hit with the weapon, −1 defence from the armour.
+  - At 0 it is **broken**: a broken weapon fights like a fist, and broken armour gives
+    nothing. The owner is told when a piece breaks.
+  - Merchants pay by condition (at least a tenth, for the metal). Smiths (`repairs: true`,
+    Brannoc's smithy) mend a piece back to new for half the value of the wear.
+  - The inventory marks worn (!) and broken (✖) gear, and the tooltip gives the
+    percentage.
 - Shops buy and sell through a shop window. Merchants keep opening hours, and buy at a
   fraction of the price they sell at.
 
@@ -431,7 +441,8 @@ with a radial context menu for alternatives (look, take, talk, use with…).
 - Buildings are authored as **shell + interior** with floors as separate *levels*.
 - Each building has a **roof group** (and upper-floor groups). When a party member is
   inside the building's interior volume, the client fades/cuts away the roof and upper
-  floors (dithered alpha to avoid sorting issues). Already tagged in M1 (`userData.roof`).
+  floors (dithered alpha to avoid sorting issues). Each `BuildingVisual` keeps its `roof`
+  group and a fade uniform for this.
 - Houses have **windows**: real openings in the walls, one row per floor, spaced along
   each wall clear of the corners and the door.
   - Each has a frame (mullion, transom, head, sill) and shutters in a colour per house,
@@ -763,8 +774,10 @@ A pure, swappable module (`packages/shared/src/rules/`, M5):
 ### 11.4 Dialogue
 
 - **Ink** for branching scripts, one `.ink` file per NPC or conversation cluster.
-- **Keyword layer** (U7-style): every NPC has a topic table `{ keyword → knot }`. Topics the
-  party has *learned* (global `knownKeywords`) appear as clickable words; others can be
+- **Keyword layer** (U7-style): every NPC has a topic table `{ keyword → knot }`. Learned
+  keywords are kept per player (`keywords`, saved with the player) and shared across all
+  NPCs. Topics the
+  party has *learned* appear as clickable words; others can be
   typed. Ink scripts can `~ learn("bandits")`.
 - Dialogue runs server-side (authoritative quest flags); the client renders text and
   choices. In co-op, the conversing player chooses, and others can watch and vote:
@@ -818,7 +831,8 @@ components and scripts.
 
 ### 12.2 Localisation
 
-All player-facing text goes through string keys (`npc.edda.greeting`) with
+All player-facing text goes through string keys (`ui.export_party`, `item.long_sword`,
+`msg.sold`) with
 `/content/locale/<lang>.yaml`. Ink files are per-locale. M1 hard-codes English names.
 
 - Stories live in `dialogue/<lang>/<id>.ink`. A player hears their own language and falls
@@ -976,7 +990,7 @@ build rejects an id used twice across all regions and states.
 ### 13.1 Conventions
 
 - One `.blend` per asset family (`props_village.blend`, `char_human.blend`) plus
-  **level files** per region (`region_valley.blend`) that *link* assets.
+  **level files** per region (`region_oljaer.blend`) that *link* assets.
   - The asset factory writes the family files to `assets/blend/`: each asset is a
     collection marked as a Blender asset, with its baked textures packed in.
   - `tools/blender/make_level.py` imports a region manifest and makes every prop of a

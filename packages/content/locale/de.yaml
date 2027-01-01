@@ -44,6 +44,10 @@ ui:
   close: Schließen
   take_all: Alles nehmen
   weight: Gewicht
+  condition: Zustand
+  worn: abgenutzt
+  broken: zerbrochen
+  repair: Reparieren
   defense: Verteidigung
   level: Stufe
   xp: Erfahrung
@@ -236,6 +240,9 @@ msg:
   quest_updated: "Aufgabe aktualisiert: {quest}"
   quest_complete: "Aufgabe erledigt: {quest}"
   no_gold: Nicht genug Gold.
+  repaired: "{item} für {cost} Gold repariert."
+  no_repair_needed: Das muss nicht repariert werden.
+  item_broke: "{item} zerbricht!"
   saved: Spiel gespeichert.
   enemies: Feinde!
 weather:

@@ -8,7 +8,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import { SHADOW_PROXY_LAYER } from './layers';
+import { FAR_CASTER_LAYER, SHADOW_PROXY_LAYER } from './layers';
 import type { GradeDef, LightSpot } from '@world/shared';
 import { LUT_SIZE, lutsFor, type LutSet } from './lut';
 import type { Quality } from '../settings';
@@ -169,7 +169,16 @@ export class Engine {
     this.sun.shadow.map = null;
     if (p.csm && !this.csm) {
       try {
-        this.csm = new CSMShadowNode(this.sun, { cascades: 3, maxFar: 180, mode: 'practical', lightMargin: 80 });
+        // Fog closes in from 90 m, so shadows end at 100 m. Splits follow the zoom (see
+        // cascadeSplits): the nearest cascade covers the party, not the air above it.
+        this.csm = new CSMShadowNode(this.sun, {
+          cascades: 3,
+          maxFar: 100,
+          mode: 'custom',
+          lightMargin: 80,
+          customSplitsCallback: (_n: number, near: number, far: number, target: number[]) => this.cascadeSplits(near, far, target),
+        });
+        this.csmSetup = false;
         this.csm.fade = true;
         this.sun.shadow.shadowNode = this.csm;
       } catch (err) {
@@ -495,7 +504,47 @@ export class Engine {
    * than the tactical view shows, and wasted shadow-map texels. Bounds snap to 4 m so
    * small camera moves do not make the shadows shimmer. Cascades (ultra) fit themselves.
    */
+  /** Camera-to-focus distance the cascades were last split for. */
+  private csmDistance = 0;
+  private csmSetup = false;
+
+  /** Cascade breaks (fractions of `far`): party area, middle ground, the rest. */
+  private cascadeSplits(near: number, far: number, target: number[]): void {
+    const d = this.camera.position.distanceTo(this.shadowFocus);
+    this.csmDistance = d;
+    const b1 = Math.min(0.9, (d + 30) / far);
+    const b0 = Math.min(b1 - 0.05, Math.max((near + 1) / far, (d + 10) / far));
+    target.push(b0, b1, 1);
+  }
+
+  /**
+   * Ultra's cascades: far ones draw only FAR_CASTER_LAYER (terrain, buildings, trees),
+   * and the splits are redone when the zoom changes.
+   */
+  private updateCascades(): void {
+    const csm = this.csm as unknown as { lights: { shadow: THREE.LightShadow }[]; updateFrustums(): void } | null;
+    if (!csm || csm.lights.length === 0) return;
+    if (!this.csmSetup) {
+      this.csmSetup = true;
+      csm.lights.forEach((l, i) => {
+        if (i > 0) l.shadow.camera.layers.set(FAR_CASTER_LAYER);
+      });
+    }
+    if (Math.abs(this.camera.position.distanceTo(this.shadowFocus) - this.csmDistance) > 2) csm.updateFrustums();
+    // The far cascades hold only static scenery, so they are redrawn every frame only
+    // while the camera moves; standing still, every sixth frame keeps up with the sun.
+    const moved = !this.csmCamMatrix.equals(this.camera.matrixWorld);
+    this.csmCamMatrix.copy(this.camera.matrixWorld);
+    csm.lights.forEach((l, i) => {
+      if (i === 0) return;
+      l.shadow.autoUpdate = false;
+      if (moved || (this.shadowFrame + i * 3) % 6 === 0) l.shadow.needsUpdate = true;
+    });
+  }
+  private readonly csmCamMatrix = new THREE.Matrix4();
+
   private fitSunShadow(): void {
+    this.updateCascades();
     if (this.csm || !this.sun.castShadow) return;
     const { m, v, o, up } = this.fitTmp;
     const cam = this.camera;

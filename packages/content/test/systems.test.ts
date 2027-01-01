@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardXp, carryLimit, containerLoad, effectiveSpeed, encumbrance, OVERLOAD, felledFlag, isTree, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
+import { awardXp, carryLimit, conditionOf, defenseOf, moveItem, performAttack, salePrice, spawnCreature, weaponOf, wearItem, WORN, containerLoad, effectiveSpeed, encumbrance, OVERLOAD, felledFlag, isTree, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
 import { createContent } from '../src/index';
 import { authored, join, makeHost, run, until } from './helpers';
 
@@ -433,3 +433,70 @@ describe('carrying (DESIGN.md §8.4)', () => {
   });
 });
 
+
+describe('gear condition (DESIGN.md §8.4)', () => {
+  it('weapons and armour wear in combat; worn costs a point, broken gives nothing; smiths mend', () => {
+    const host = makeHost();
+    const c = join(host, 'c1');
+    const sim = host.sim;
+    c.cmd({ t: 'options', autoPause: { sighted: false, lowHp: false, spellDone: false, roundEnd: false } });
+    const party = sim.partyOf(c.playerId);
+    const hero = party[0]!;
+    const sword = spawnItem(sim, 'long_sword', 1, { container: hero });
+    expect(moveItem(sim, sword, { equip: { owner: hero, slot: 'mainhand' } })).toBeNull();
+    const mail = spawnItem(sim, 'chainmail', 1, { container: hero });
+    expect(moveItem(sim, mail, { equip: { owner: hero, slot: 'body' } })).toBeNull();
+    expect(conditionOf(sim, sword)).toBe(1);
+
+    // Real fighting: swings that land wear the sword; hits taken wear the mail.
+    const at = sim.posOf(hero)!;
+    const wolf = spawnCreature(sim, 'wolf', at.region, at.x + 1, at.z);
+    for (let i = 0; i < 40 && conditionOf(sim, sword) === 1; i++) performAttack(sim, hero, wolf), sim.world.get(wolf, 'stats')!.hp = 99;
+    expect(conditionOf(sim, sword)).toBeLessThan(1);
+    for (let i = 0; i < 40 && conditionOf(sim, mail) === 1; i++) performAttack(sim, wolf, hero), sim.world.get(hero, 'stats')!.hp = 99;
+    expect(conditionOf(sim, mail)).toBeLessThan(1);
+    // The condition replicates (and stays present at 1 so a repair replicates too).
+    expect((sim.entityState(sword, c.playerId) as { cond?: number }).cond).toBe(conditionOf(sim, sword));
+
+    // Worn: −1 to hit with the sword, −1 defence from the mail.
+    const def0 = defenseOf(sim, hero);
+    sim.world.get(sword, 'item')!.cond = WORN - 0.01;
+    sim.world.get(mail, 'item')!.cond = WORN - 0.01;
+    expect(weaponOf(sim, hero).attackMod).toBe(-1);
+    expect(defenseOf(sim, hero)).toBe(def0 - 1);
+    // Broken: the sword is no better than a fist, the mail gives nothing; the owner is told.
+    expect(wearItem(sim, sword, 1)).toBe(true);
+    sim.world.get(mail, 'item')!.cond = 0;
+    expect(weaponOf(sim, hero).item).toBeUndefined();
+    expect(defenseOf(sim, hero)).toBe(def0 - sim.db.item('chainmail').armor!.defense);
+    // Worn goods fetch less.
+    expect(salePrice(100, 0.4, 0.5)).toBe(20);
+    expect(salePrice(100, 0.4, 0)).toBe(4);
+
+    // Condition survives a save.
+    const back = JSON.parse(JSON.stringify(serializeSave(sim))) as { entities: { id: number; c: unknown }[] };
+    const saved = back.entities.find((e) => e.id === mail);
+    expect((saved!.c as { item: { cond?: number } }).item.cond).toBe(0);
+
+    // Brannoc mends both, for a fee, during working hours.
+    const brannoc = authored(sim, 'npc_brannoc');
+    const p = sim.posOf(brannoc)!;
+    c.cmd({ t: 'dev', op: { op: 'teleport', region: p.region, x: p.x + 1, z: p.z + 1 } } as never);
+    c.cmd({ t: 'dev', op: { op: 'give', item: 'gold', qty: 500 } } as never);
+    for (let i = 0; i < 48 && sim.world.get(brannoc, 'actor')!.activity !== 'work'; i++) c.cmd({ t: 'dev', op: { op: 'advanceTime', minutes: 30 } } as never), run(host, 0.6);
+    run(host, 0.5);
+    const gold = countItems(sim, party, 'gold');
+    c.cmd({ t: 'repair', shop: 'brannoc_smithy', item: sword, actor: hero });
+    c.cmd({ t: 'repair', shop: 'brannoc_smithy', item: mail, actor: hero });
+    run(host, 0.5);
+    expect(conditionOf(sim, sword)).toBe(1);
+    expect(conditionOf(sim, mail)).toBe(1);
+    expect(countItems(sim, party, 'gold')).toBeLessThan(gold);
+    expect(defenseOf(sim, hero)).toBe(def0);
+    // The tavern does not mend.
+    sim.world.get(sword, 'item')!.cond = 0.3;
+    c.cmd({ t: 'repair', shop: 'rook_tavern', item: sword, actor: hero });
+    run(host, 0.3);
+    expect(conditionOf(sim, sword)).toBe(0.3);
+  });
+});

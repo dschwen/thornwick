@@ -1,5 +1,5 @@
 import type { Entity } from '../ecs';
-import { canFit, defOf, giveItem, goldOf, playerCanReach, rootOf, takeItems, countItems } from './items';
+import { canFit, conditionOf, defOf, giveItem, goldOf, playerCanReach, rootOf, takeItems, countItems, wears } from './items';
 import type { Simulation } from './simulation';
 
 /** Key in a shop's stock record holding the game day it last restocked. */
@@ -38,6 +38,20 @@ export function priceOf(sim: Simulation, shopId: string, item: string, buying: b
   return Math.max(1, Math.round(v * (buying ? def.buyMul : def.sellMul)));
 }
 
+/**
+ * What a merchant pays for one of an item: the shop's sell price scaled by the item's
+ * condition (a broken sword still fetches a tenth, for the iron). Shared with the
+ * client so the shop window shows the price the server will pay.
+ */
+export function salePrice(value: number, sellMul: number, cond = 1): number {
+  return Math.max(1, Math.round(value * sellMul * Math.max(0.1, cond)));
+}
+
+/** A smith's fee to mend an item back to new: half the value of the wear. */
+export function repairCost(value: number, cond: number): number {
+  return cond >= 1 ? 0 : Math.max(1, Math.ceil(value * (1 - cond) * 0.5));
+}
+
 export function openShop(sim: Simulation, player: string, merchant: Entity, shopId: string): void {
   const def = sim.db.shops.get(shopId);
   if (!def) return;
@@ -49,6 +63,7 @@ export function openShop(sim: Simulation, player: string, merchant: Entity, shop
     merchant,
     open,
     sellMul: def.sellMul,
+    repairs: def.repairs,
     stock: Object.entries(stock).filter(([item]) => item !== RESTOCK_KEY).map(([item, qty]) => ({ item, qty, price: priceOf(sim, shopId, item, true) })),
   });
   if (!open) sim.message(player, 'msg.shop_closed');
@@ -91,12 +106,36 @@ export function sell(sim: Simulation, player: string, shopId: string, item: Enti
     return;
   }
   const qty = sim.world.get(item, 'item')!.qty;
-  const price = priceOf(sim, shopId, def.id, false) * qty;
+  const price = salePrice(def.value, sim.db.shops.get(shopId)!.sellMul, conditionOf(sim, item)) * qty;
   const stock = stockOf(sim, shopId);
   stock[def.id] = (stock[def.id] ?? 0) + qty;
   sim.destroy(item);
   giveItem(sim, actor, 'gold', price);
   sim.message(player, 'msg.sold', { item: def.id, qty, price });
+  openShop(sim, player, merchant, shopId);
+}
+
+/** Mend a worn weapon or armour piece at a smith's (DESIGN.md §8.4). */
+export function repair(sim: Simulation, player: string, shopId: string, item: Entity, actor: Entity): void {
+  const merchant = merchantOf(sim, shopId);
+  if (merchant === null || !sim.db.shops.get(shopId)?.repairs || !shopIsOpen(sim, merchant, shopId) || playerCanReach(sim, player, merchant) === null) return;
+  if (!sim.partyOf(player).includes(rootOf(sim, item)) || !sim.ownedBy(actor, player)) return;
+  const def = defOf(sim, item);
+  const it = sim.world.get(item, 'item');
+  if (!def || !it || !wears(def) || (it.cond ?? 1) >= 1) {
+    sim.message(player, 'msg.no_repair_needed');
+    return;
+  }
+  const cost = repairCost(def.value, it.cond ?? 1);
+  const party = sim.partyOf(player);
+  if (goldOf(sim, party) < cost) {
+    sim.message(player, 'msg.no_gold');
+    return;
+  }
+  takeItems(sim, party, 'gold', cost);
+  delete it.cond;
+  sim.markDirty(item);
+  sim.message(player, 'msg.repaired', { item: def.id, cost });
   openShop(sim, player, merchant, shopId);
 }
 

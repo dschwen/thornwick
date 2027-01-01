@@ -16,11 +16,15 @@ import {
   roll,
   type Attrs,
 } from '../rules/rules';
-import { effectMight, equipmentOf, spawnItem } from './items';
+import { ARMOUR_WEAR, effectMight, equipmentOf, spawnItem, WEAPON_WEAR, wearItem, WORN } from './items';
 import { requestMove, stopMoving } from './movement';
 import type { Simulation } from './simulation';
 
 export interface Weapon {
+  /** The wielded item, if any (it wears with every hit). */
+  item?: Entity;
+  /** To-hit adjustment from the weapon's condition. */
+  attackMod?: number;
   damage: string;
   speed: number;
   range: number;
@@ -62,10 +66,12 @@ export function effectMods(sim: Simulation, e: Entity): { attack: number; defens
 export function weaponOf(sim: Simulation, e: Entity): Weapon {
   const main = equipmentOf(sim, e).get('mainhand');
   if (main !== undefined) {
-    const def = sim.db.items.get(sim.world.get(main, 'item')!.def);
-    if (def?.weapon) {
+    const it = sim.world.get(main, 'item')!;
+    const def = sim.db.items.get(it.def);
+    // A broken weapon is no better than a fist (DESIGN.md §8.4).
+    if (def?.weapon && (it.cond ?? 1) > 0) {
       const w = def.weapon;
-      return { damage: w.damage, speed: w.speed, range: w.range, ranged: w.ranged, skill: w.skill, attr: w.attr, fx: w.ranged ? 'arrow' : 'slash' };
+      return { item: main, attackMod: (it.cond ?? 1) < WORN ? -1 : 0, damage: w.damage, speed: w.speed, range: w.range, ranged: w.ranged, skill: w.skill, attr: w.attr, fx: w.ranged ? 'arrow' : 'slash' };
     }
   }
   const nat = sim.world.get(e, 'stats')?.natural;
@@ -77,7 +83,13 @@ export function defenseOf(sim: Simulation, e: Entity): number {
   const st = sim.world.get(e, 'stats');
   if (!st) return 10;
   let d = st.defense;
-  for (const item of equipmentOf(sim, e).values()) d += sim.db.items.get(sim.world.get(item, 'item')!.def)?.armor?.defense ?? 0;
+  for (const item of equipmentOf(sim, e).values()) {
+    const it = sim.world.get(item, 'item')!;
+    const base = sim.db.items.get(it.def)?.armor?.defense ?? 0;
+    const cond = it.cond ?? 1;
+    // Broken armour gives nothing; worn armour one point less.
+    d += cond <= 0 ? 0 : cond < WORN ? Math.max(0, base - 1) : base;
+  }
   return d + effectMods(sim, e).defense;
 }
 
@@ -303,14 +315,29 @@ export function performAttack(sim: Simulation, e: Entity, target: Entity): void 
   playAction(sim, e, w.ranged ? 'shoot' : 'attack');
   const mods = effectMods(sim, e);
   const might = st.attrs.might + effectMight(sim, e);
-  const bonus = attackBonus(st.level, w.attr === 'might' ? might : st.attrs[w.attr], st.skills[w.skill] ?? 0) + mods.attack - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0);
+  const bonus = attackBonus(st.level, w.attr === 'might' ? might : st.attrs[w.attr], st.skills[w.skill] ?? 0) + mods.attack + (w.attackMod ?? 0) - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0);
   const dmgBonus = (w.ranged ? 0 : mod(might)) + mods.damage;
   const r = resolveAttack(sim.rng, bonus, defenseOf(sim, target), w.damage, dmgBonus);
   if (w.ranged) sim.emit({ k: 'fx', region: at.region, fx: w.fx, from: [at.x, at.z], to: [tt.x, tt.z], radius: 0 });
   c.readyAt = sim.time + w.speed * SEGMENT_SECONDS;
-  if (r.hit) damage(sim, target, r.damage, e, r.crit);
-  else sim.emit({ k: 'miss', region: at.region, src: e, dst: target });
+  if (r.hit) {
+    wearOnHit(sim, e, w, target);
+    damage(sim, target, r.damage, e, r.crit);
+  } else sim.emit({ k: 'miss', region: at.region, src: e, dst: target });
   sim.emit({ k: 'sound', region: at.region, s: r.hit ? (w.ranged ? 'arrow_hit' : 'hit') : 'swing', x: tt.x, z: tt.z });
+}
+
+/** A landed weapon hit wears the weapon and every piece of the target's armour (§8.4). */
+function wearOnHit(sim: Simulation, attacker: Entity, w: Weapon, target: Entity): void {
+  if (w.item !== undefined && wearItem(sim, w.item, WEAPON_WEAR)) brokeMessage(sim, attacker, w.item);
+  for (const piece of equipmentOf(sim, target).values()) {
+    if (sim.db.items.get(sim.world.get(piece, 'item')!.def)?.armor && wearItem(sim, piece, ARMOUR_WEAR)) brokeMessage(sim, target, piece);
+  }
+}
+
+function brokeMessage(sim: Simulation, owner: Entity, item: Entity): void {
+  const player = sim.world.get(owner, 'owner')?.playerId;
+  if (player) sim.message(player, 'msg.item_broke', { item: sim.world.get(item, 'item')!.def });
 }
 
 /** Returns false if the ability could not be used (no mana, cooldown...). */
@@ -343,8 +370,11 @@ export function performAbility(sim: Simulation, e: Entity, abilityId: string, ta
     if (ab.damage || ab.weapon) {
       if (ab.kind === 'martial') {
         const w = weaponOf(sim, e);
-        const r = resolveAttack(sim.rng, attackBonus(st.level, st.attrs[w.attr], st.skills[w.skill] ?? 0) + 2, defenseOf(sim, v), w.damage, power + (ab.damage ? roll(sim.rng, ab.damage) : 0));
-        if (r.hit) damage(sim, v, r.damage, e, r.crit);
+        const r = resolveAttack(sim.rng, attackBonus(st.level, st.attrs[w.attr], st.skills[w.skill] ?? 0) + 2 + (w.attackMod ?? 0), defenseOf(sim, v), w.damage, power + (ab.damage ? roll(sim.rng, ab.damage) : 0));
+        if (r.hit) {
+          wearOnHit(sim, e, w, v);
+          damage(sim, v, r.damage, e, r.crit);
+        }
         else sim.emit({ k: 'miss', region: at.region, src: e, dst: v });
       } else damage(sim, v, Math.max(1, roll(sim.rng, ab.damage!) + power), e, false);
     }

@@ -44,6 +44,10 @@ ui:
   close: Close
   take_all: Take all
   weight: Weight
+  condition: Condition
+  worn: worn
+  broken: broken
+  repair: Repair
   defense: Defense
   level: Level
   xp: Experience
@@ -650,6 +654,9 @@ msg:
   bought: "Bought {qty} × {item} for {cost} gold."
   wont_buy: The merchant won't buy that.
   sold: "Sold {qty} × {item} for {price} gold."
+  repaired: "Repaired the {item} for {cost} gold."
+  no_repair_needed: That needs no mending.
+  item_broke: "The {item} breaks!"
   too_far: Too far away.
   missing_ingredients: You don't have the ingredients.
   crafted: "Made: {recipe}"

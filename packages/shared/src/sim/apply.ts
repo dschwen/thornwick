@@ -12,7 +12,7 @@ import { setQuestStage } from './quests';
 import { exportParty, serializeSave } from './save';
 import type { Simulation } from './simulation';
 import { blockUsable, spawnCreature } from './spawn';
-import { craft, buy, sell } from './trade';
+import { craft, buy, repair, sell } from './trade';
 
 const AI: AiPreset[] = ['passive', 'defend', 'ranged', 'healer', 'aggressive'];
 const finite = (...n: unknown[]): boolean => n.every((v) => typeof v === 'number' && Number.isFinite(v));
@@ -152,6 +152,9 @@ export function applyCommand(sim: Simulation, cmd: Command, player: string, opts
       return;
     case 'sell':
       if (typeof cmd.shop === 'string' && exists(cmd.item) && myAlive(cmd.actor)) sell(sim, player, cmd.shop, cmd.item, cmd.actor);
+      return;
+    case 'repair':
+      if (typeof cmd.shop === 'string' && exists(cmd.item) && myAlive(cmd.actor)) repair(sim, player, cmd.shop, cmd.item, cmd.actor);
       return;
     case 'craft':
       if (exists(cmd.station) && typeof cmd.recipe === 'string' && myAlive(cmd.actor)) craft(sim, player, cmd.station, cmd.recipe, cmd.actor);

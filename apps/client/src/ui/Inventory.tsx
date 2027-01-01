@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { ATTRS, OVERLOAD, SLOTS, type Slot } from '@world/shared';
+import { ATTRS, OVERLOAD, repairCost, salePrice, SLOTS, WORN, type Slot } from '@world/shared';
 import { db } from '../content';
 import { itemName, t } from '../i18n';
 import { clearUseWith, useWithPending } from '../game';
@@ -18,6 +18,14 @@ export function itemIcon(def: string): string {
   return ICON[db.items.get(def)?.look.shape ?? ''] ?? '◆';
 }
 
+/** Tooltip line for gear that wears (DESIGN.md §8.4): "Condition: 62% (worn)". */
+function conditionText(e: ClientEntity): string {
+  const c = e.s.cond;
+  if (c === undefined) return '';
+  const state = c <= 0 ? ` (${t('ui.broken')})` : c < WORN ? ` (${t('ui.worn')})` : '';
+  return `\n${t('ui.condition')}: ${Math.round(c * 100)}%${state}`;
+}
+
 function ItemSlot({ e, onUse, menu }: { e: ClientEntity; onUse: (e: ClientEntity) => void; menu: (e: ClientEntity, x: number, y: number) => void }) {
   const def = db.items.get(e.s.def ?? '');
   const color = `#${(def?.look.color ?? 0x888888).toString(16).padStart(6, '0')}`;
@@ -25,7 +33,7 @@ function ItemSlot({ e, onUse, menu }: { e: ClientEntity; onUse: (e: ClientEntity
     <div
       class="item"
       draggable
-      title={`${itemName(e.s.def ?? '')} — ${t(`item.${e.s.def}.desc`)}${def ? `\n${t('ui.weight')}: ${def.weight}` : ''}`}
+      title={`${itemName(e.s.def ?? '')} — ${t(`item.${e.s.def}.desc`)}${def ? `\n${t('ui.weight')}: ${def.weight}` : ''}${conditionText(e)}`}
       onDragStart={(ev) => ev.dataTransfer?.setData('text/plain', String(e.id))}
       onDblClick={() => onUse(e)}
       onContextMenu={(ev) => {
@@ -36,6 +44,7 @@ function ItemSlot({ e, onUse, menu }: { e: ClientEntity; onUse: (e: ClientEntity
     >
       <span class="icon">{itemIcon(e.s.def ?? '')}</span>
       {(e.s.qty ?? 1) > 1 && <span class="qty">{e.s.qty}</span>}
+      {e.s.cond !== undefined && e.s.cond < WORN && <span class={`cond ${e.s.cond <= 0 ? 'broken' : 'worn'}`} title={t(e.s.cond <= 0 ? 'ui.broken' : 'ui.worn')}>{e.s.cond <= 0 ? '✖' : '!'}</span>}
     </div>
   );
 }
@@ -246,6 +255,8 @@ export function Shop() {
   const gold = g.cw.partyCount('gold');
   const sellable = actor !== undefined ? g.cw.pack(actor).filter((i) => i.s.def !== 'gold' && (db.items.get(i.s.def ?? '')?.value ?? 0) > 0) : [];
   const merchant = g.cw.get(shop.merchant);
+  // Worn gear anywhere in the party, worn or packed, for a smith to mend.
+  const mendable = g.cw.party().flatMap((p) => g.cw.children(p.id)).flatMap((i) => [i, ...g.cw.children(i.id)]).filter((i) => i.s.cond !== undefined && i.s.cond < 1);
   return (
     <div class="ui-panel shop">
       <div class="panel-head">
@@ -272,11 +283,11 @@ export function Shop() {
         <div>
           <h3>{t('ui.sell')}</h3>
           {sellable.map((i) => {
-            const price = Math.max(1, Math.floor((db.items.get(i.s.def ?? '')?.value ?? 0) * shop.sellMul));
+            const price = salePrice(db.items.get(i.s.def ?? '')?.value ?? 0, shop.sellMul, i.s.cond ?? 1);
             return (
               <div class="shop-row">
                 <span class="icon">{itemIcon(i.s.def ?? '')}</span>
-                <span class="grow">{itemName(i.s.def ?? '')}{(i.s.qty ?? 1) > 1 ? ` ×${i.s.qty}` : ''}</span>
+                <span class="grow">{itemName(i.s.def ?? '')}{(i.s.qty ?? 1) > 1 ? ` ×${i.s.qty}` : ''}{i.s.cond !== undefined && i.s.cond < 1 ? ` · ${Math.round(i.s.cond * 100)}%` : ''}</span>
                 <span>{price} 🪙</span>
                 <button disabled={!shop.open} onClick={() => g.send({ t: 'sell', shop: shop.shop, item: i.id, actor: actor! })}>
                   {t('ui.sell')}
@@ -285,6 +296,24 @@ export function Shop() {
             );
           })}
         </div>
+        {shop.repairs && (
+          <div>
+            <h3>{t('ui.repair')}</h3>
+            {mendable.map((i) => {
+              const cost = repairCost(db.items.get(i.s.def ?? '')?.value ?? 0, i.s.cond ?? 1);
+              return (
+                <div class="shop-row">
+                  <span class="icon">{itemIcon(i.s.def ?? '')}</span>
+                  <span class="grow">{itemName(i.s.def ?? '')} · {Math.round((i.s.cond ?? 1) * 100)}%</span>
+                  <span>{cost} 🪙</span>
+                  <button disabled={!shop.open || gold < cost} onClick={() => g.send({ t: 'repair', shop: shop.shop, item: i.id, actor: actor! })}>
+                    {t('ui.repair')}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

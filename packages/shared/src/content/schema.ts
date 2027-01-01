@@ -181,6 +181,8 @@ export const ShopDef = z.object({
   openActivity: z.string().default('work'),
   buyMul: z.number().default(1.25),
   sellMul: z.number().default(0.4),
+  /** A smith: mends worn weapons and armour for a fee (DESIGN.md §8.4). */
+  repairs: z.boolean().default(false),
   stock: z.array(z.object({ item: id, qty: z.number().int() })),
 });
 export type ShopDef = z.infer<typeof ShopDef>;

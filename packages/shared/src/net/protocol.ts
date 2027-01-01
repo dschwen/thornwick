@@ -54,6 +54,8 @@ export interface EntityState {
   defense?: number;
   // item
   qty?: number;
+  /** Condition 0..1 of a weapon or armour piece; absent = as new (§8.4). */
+  cond?: number;
   parent?: number | null;
   slot?: string | null;
   // usable / container
@@ -113,7 +115,7 @@ export type PlayerMsg =
       watching?: string;
       myVote?: number;
     }
-  | { t: 'shop'; shop: string; merchant: number; stock: { item: string; qty: number; price: number }[]; sellMul: number; open: boolean }
+  | { t: 'shop'; shop: string; merchant: number; stock: { item: string; qty: number; price: number }[]; sellMul: number; repairs: boolean; open: boolean }
   | { t: 'craft'; station: number; kind: string; recipes: string[] }
   | { t: 'journal'; quests: QuestStatus[]; keywords: string[]; flags: Record<string, number | string | boolean>; playerFlags?: Record<string, number | string | boolean> }
   | { t: 'save'; data: string }

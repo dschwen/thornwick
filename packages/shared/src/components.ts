@@ -132,6 +132,11 @@ export interface Effects {
 export interface Item {
   def: string;
   qty: number;
+  /**
+   * Condition of a weapon or armour piece, 0..1 (DESIGN.md §8.4); absent means as new.
+   * It wears with use: below WORN it is *worn* (−1), at 0 *broken* (no benefit).
+   */
+  cond?: number;
 }
 
 export interface Contained {

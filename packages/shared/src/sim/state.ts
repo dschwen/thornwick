@@ -2,7 +2,7 @@ import { ATTRS } from '../content/schema';
 import type { Entity } from '../ecs';
 import type { EntityState } from '../net/protocol';
 import { defenseOf } from './combat';
-import { carryLimit, containerLoad, equipmentOf } from './items';
+import { carryLimit, containerLoad, equipmentOf, wears } from './items';
 import { isMoving } from './movement';
 import type { Simulation } from './simulation';
 
@@ -86,6 +86,8 @@ export function buildEntityState(sim: Simulation, e: Entity, viewer: string | nu
     s.t = 'item';
     s.def = item.def;
     s.qty = item.qty;
+    // Always present for gear that wears, so a repair (condition back to new) replicates.
+    if (item.cond !== undefined || wears(sim.db.items.get(item.def))) s.cond = item.cond ?? 1;
     s.parent = w.get(e, 'contained')?.parent ?? w.get(e, 'equipped')?.owner ?? null;
     s.slot = w.get(e, 'equipped')?.slot ?? null;
     s.container = w.has(e, 'container');
