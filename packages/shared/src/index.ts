@@ -12,6 +12,7 @@ export * from './world/felling';
 export * from './sim/commands';
 export * from './sim/simulation';
 export * from './sim/script';
+export * from './sim/mods';
 export * from './sim/items';
 export * from './sim/save';
 export * from './sim/movement';

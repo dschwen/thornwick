@@ -828,8 +828,17 @@ All player-facing text goes through string keys (`npc.edda.greeting`) with
 - `ScriptContext` exposes a **narrow API** (spawn, move item, set flag, start dialogue,
   play effect, schedule callback). Scripts never touch the ECS directly, which keeps them
   replicable and save-safe.
-- **Modding:** later, scripts load from user packs inside a sandboxed worker (QuickJS-WASM)
-  with the same API. The API is designed for that from the start.
+- **Modding:** scripts load from user packs inside a QuickJS-WASM sandbox with the same
+  API (`sim/mods.ts`, `loadMods`).
+  - A pack is plain JavaScript that calls `register(id, (ctx, args) => …)`. A built-in id
+    is replaced, and `ctx.base(args)` still reaches the original; new ids are reached
+    through `ctx.after`.
+  - The sandbox has no clock, `Math.random`, network or host globals; `ctx.rng()` is the
+    world's stream, so hosts stay deterministic.
+  - Each pack gets a 16 MiB heap and an instruction budget: a runaway call is stopped
+    after about 50 ms and falls back to the built-in.
+  - The server loads every `*.js` in `MODS_DIR`. QuickJS (about 0.5 MB of WASM) is
+    fetched only when a pack is present.
 
 ### 12.4 Setting & story
 

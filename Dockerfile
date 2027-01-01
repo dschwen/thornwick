@@ -32,6 +32,8 @@ WORKDIR /app
 ENV NODE_ENV=production PORT=8080 CLIENT_DIST=/app/public DATA_DIR=/data
 RUN mkdir -p /data && chown node:node /data
 COPY --from=build /app/apps/server/dist/main.js ./server.js
+# QuickJS for mod packs (DESIGN.md §12.3): the bundle loads it from beside server.js.
+COPY --from=build /app/node_modules/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm ./emscripten-module.wasm
 COPY --from=build /app/apps/client/dist ./public
 USER node
 VOLUME /data

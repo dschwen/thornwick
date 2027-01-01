@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { createContent } from '@world/content';
-import { decode, encode, type ClientMsg, type GameHost, type ServerMsg } from '@world/shared';
+import { createContent, handlers } from '@world/content';
+import { decode, encode, loadMods, type ClientMsg, type GameHost, type ServerMsg } from '@world/shared';
 import { AccountError, AccountService, Jwt, RateLimit } from './accounts';
 import { TokenAuth } from './auth';
 import { writeRegionExport } from './devContent';
@@ -43,7 +43,15 @@ if (!secret) {
   secret = randomBytes(32).toString('hex');
   store.setMeta('auth_secret', secret);
 }
-const content = createContent();
+// Mod packs (DESIGN.md §12.3): every *.js in MODS_DIR, in name order, sandboxed in QuickJS.
+const MODS_DIR = process.env.MODS_DIR ? resolve(process.env.MODS_DIR) : null;
+const packs = MODS_DIR && existsSync(MODS_DIR)
+  ? readdirSync(MODS_DIR).filter((f) => f.endsWith('.js')).sort().map((f) => ({ id: f.slice(0, -3), source: readFileSync(join(MODS_DIR, f), 'utf8') }))
+  : [];
+const mods = await loadMods(packs, handlers);
+for (const [id, ids] of Object.entries(mods.registered)) console.log(`[mods] ${id}: ${ids.join(', ')}`);
+for (const f of mods.failed) console.warn(`[mods] ${f.id} failed to load: ${f.error}`);
+const content = createContent(undefined, mods.handlers);
 const accounts = new AccountService(store, new Jwt(secret));
 const logins = new RateLimit(10, 60_000);
 const worlds = new WorldManager(store, content, new TokenAuth(secret, accounts), { dev: DEV, defaultSeed: SEED });
