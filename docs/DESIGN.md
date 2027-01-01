@@ -1202,7 +1202,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 
 | Layer | Tooling | Examples |
 |---|---|---|
-| Unit | Vitest | noise determinism, A* correctness, ECS queries |
+| Unit | Vitest | noise determinism, A* correctness, ECS queries, quantized glTF attributes converted to WebGPU vertex formats |
 | Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night |
 | Host/protocol | Vitest with stub links | welcome → full → delta; disconnect cleanup; version mismatch |
 | Content | Vitest | bundle rebuild hash, every placement/schedule place reachable, buildings enterable, dialogue has required topics, locked gate seals the warden room |

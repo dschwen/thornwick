@@ -28,7 +28,7 @@ sh:
 logs:
 	$(DC) logs -f
 
-prod:          ## production image: client + server on :8080
+prod:          ## production image: client + server on :8787 (SERVER_PORT)
 	$(DC) --profile prod up --build game
 
 e2e:           ## Playwright end-to-end tests against the running dev stack
