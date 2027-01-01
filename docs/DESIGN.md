@@ -1165,7 +1165,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 |---|---|
 | `dev` | Toolchain image (Node 22 alpine, deps installed). Source bind-mounted; runs Vite and `tsx watch` with hot reload. Runs as the `node` user so files stay owned by the host user |
 | `build` | Copies source, runs **typecheck → tests → build**. A failing test fails the image |
-| `prod` | ~170 MB: bundled server (`esbuild`) + static client. One port serves the client, `/ws` and `/healthz`; Docker `HEALTHCHECK` included |
+| `prod` | ~180 MB: bundled server (`esbuild`) + static client + the QuickJS WASM for mods (`MODS_DIR`). One port serves the client, `/ws` and `/healthz`; Docker `HEALTHCHECK` included |
 
 - `docker compose up` → client `:5173`, server `:8787` (host ports configurable via
   `CLIENT_PORT`/`SERVER_PORT`). Vite proxies `/ws` to the server container.
