@@ -40,6 +40,8 @@ process.on('message', (m: ToWorld) => {
         auth: () => pending.get(current) ?? null,
         autosave: (data) => send({ t: 'autosave', data: data as never }),
         autosaveMinutes: 5,
+        // Region shards (DESIGN.md §7.8): only when the matchmaker splits this world.
+        ...(m.regions ? { regions: m.regions, onHandoff: (h) => send({ t: 'handoff', h }), onGlobal: (g) => send({ t: 'global', g }) } : {}),
       });
       host.recording = false;
       host.start();
@@ -56,6 +58,15 @@ process.on('message', (m: ToWorld) => {
       host.receive(m.conn, m.msg);
       pending.delete(m.conn);
       if (m.msg.t === 'hello') info();
+      return;
+    case 'handoff':
+      host?.acceptHandoff(m.h);
+      return;
+    case 'global':
+      host?.applyGlobal(m.g);
+      return;
+    case 'globalFull':
+      if (host) send({ t: 'global', g: host.globalState(), full: true });
       return;
     case 'disconnect':
       host?.disconnect(m.conn);

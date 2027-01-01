@@ -4,9 +4,9 @@ import type { Entity } from '../ecs';
 import { applyCommand } from '../sim/apply';
 import type { Command } from '../sim/commands';
 import { rootOf } from '../sim/items';
-import { importParty, loadSave, restoreParty, serializeSave, storeParty, type SaveGame } from '../sim/save';
+import { importParty, loadSave, restoreParty, serializeSave, storeParty, type SaveGame, type SavedEntity } from '../sim/save';
 import type { ScriptRegistry } from '../sim/script';
-import { DT, Simulation, TICK_RATE } from '../sim/simulation';
+import { DT, Simulation, TICK_RATE, type FlagValue, type QuestState } from '../sim/simulation';
 import { spawnParty } from '../sim/spawn';
 import { PROTOCOL_VERSION, type ClientMsg, type EntityState, type GameEvent, type ServerMsg, type SnapshotMsg } from './protocol';
 
@@ -40,6 +40,32 @@ export interface HostOptions {
    * are exempt.
    */
   byteBudget?: number;
+  /**
+   * Region shards (DESIGN.md §7.8): the regions this host owns when one world is split
+   * across processes. A party that ends up anywhere else is handed off (`onHandoff`);
+   * world flags, quest stages and the clock are shared through `onGlobal`/`applyGlobal`.
+   */
+  regions?: string[];
+  onHandoff?: (h: Handoff) => void;
+  onGlobal?: (g: GlobalState) => void;
+}
+
+/** A player moving to another region shard: who they are and everything their party is. */
+export interface Handoff {
+  playerId: string;
+  name: string;
+  locale: string;
+  keywords: string[];
+  flags: Record<string, FlagValue>;
+  region: string;
+  party: SavedEntity[];
+}
+
+/** World state every region shard shares (DESIGN.md §7.8). */
+export interface GlobalState {
+  flags: Record<string, FlagValue>;
+  quests: [string, QuestState][];
+  minutes?: number;
 }
 
 /** Priority an entity's pending update gains per tick it waits: party, nearby actors, the rest. */
@@ -268,6 +294,7 @@ export class GameHost {
       s.link.send(this.snapshotFor(s, dirty, removed, events, false));
       for (const o of outbox) if (o.to === s.playerId) s.link.send(o.msg);
     }
+    if (this.opts.regions) this.shardDuties();
     const every = this.opts.autosaveMinutes ?? 5;
     if (this.opts.autosave && this.playerCount > 0 && this.sim.minutes - this.lastAutosave >= every) {
       this.lastAutosave = this.sim.minutes;
@@ -405,6 +432,78 @@ export class GameHost {
   }
 
   /** Persist immediately through the autosave hook (shutdown, unload). */
+  // ------------------------------------------------------------ region shards
+
+  private readonly syncedFlags = new Map<string, string>();
+  private readonly syncedQuests = new Map<string, string>();
+
+  /** After a tick: hand off parties outside this shard, publish changed world state. */
+  private shardDuties(): void {
+    const owned = new Set(this.opts.regions);
+    for (const s of this.sessions.values()) {
+      const pid = s.playerId;
+      if (!pid) continue;
+      const lead = this.sim.partyOf(pid)[0];
+      const t = lead !== undefined ? this.sim.world.get(lead, 'transform') : undefined;
+      if (!t || owned.has(t.region)) continue;
+      const p = this.sim.player(pid)!;
+      p.dialogue = null;
+      storeParty(this.sim, pid);
+      const party = this.sim.storedParties[pid] ?? [];
+      delete this.sim.storedParties[pid];
+      this.sim.players.delete(pid);
+      s.playerId = null;
+      this.opts.onHandoff?.({ playerId: pid, name: p.name, locale: p.locale, keywords: [...p.keywords], flags: { ...p.flags }, region: t.region, party });
+    }
+    const flags: Record<string, FlagValue> = {};
+    for (const [k, v] of Object.entries(this.sim.flags)) {
+      const j = JSON.stringify(v);
+      if (this.syncedFlags.get(k) !== j) {
+        this.syncedFlags.set(k, j);
+        flags[k] = v;
+      }
+    }
+    const quests: [string, QuestState][] = [];
+    for (const [id, q] of this.sim.quests) {
+      const j = JSON.stringify(q);
+      if (this.syncedQuests.get(id) !== j) {
+        this.syncedQuests.set(id, j);
+        quests.push([id, JSON.parse(j) as QuestState]);
+      }
+    }
+    const clock = this.sim.tick % TICK_RATE === 0;
+    if (Object.keys(flags).length || quests.length || clock) this.opts.onGlobal?.({ flags, quests, ...(clock ? { minutes: this.sim.minutes } : {}) });
+  }
+
+  /** Everything shared, for a shard that has just started. */
+  globalState(): GlobalState {
+    return { flags: { ...this.sim.flags }, quests: JSON.parse(JSON.stringify([...this.sim.quests])) as [string, QuestState][], minutes: this.sim.minutes };
+  }
+
+  /** Take in world state another shard changed (it is not published back). */
+  applyGlobal(g: GlobalState): void {
+    for (const [k, v] of Object.entries(g.flags)) {
+      const j = JSON.stringify(v);
+      this.syncedFlags.set(k, j);
+      if (JSON.stringify(this.sim.flags[k]) !== j) this.sim.setFlag(k, v);
+    }
+    for (const [id, q] of g.quests) {
+      const j = JSON.stringify(q);
+      this.syncedQuests.set(id, j);
+      this.sim.quests.set(id, JSON.parse(j) as QuestState);
+      for (const p of this.sim.players.values()) p.journalDirty = true;
+    }
+    if (g.minutes !== undefined && Math.abs(this.sim.minutes - g.minutes) > 0.25) this.sim.minutes = g.minutes;
+  }
+
+  /** A party arriving from another shard: it is restored when its player says hello here. */
+  acceptHandoff(h: Handoff): void {
+    const p = this.sim.ensurePlayer(h.playerId, h.name, h.locale);
+    for (const k of h.keywords) p.keywords.add(k);
+    Object.assign(p.flags, h.flags);
+    this.sim.storedParties[h.playerId] = h.party;
+  }
+
   saveNow(): void {
     this.opts.autosave?.(serializeSave(this.sim));
   }

@@ -338,8 +338,25 @@ One Node process per world instance; a tiny matchmaker maps `worldId → process
 sockets, the store and the accounts, forks a world process on the first join, settles
 identities before forwarding a `hello`, writes its autosaves, and stops it with a final save
 after it sits empty. A world that crashes drops only its own players. Large
-worlds can be split into **region shards** with entity hand-off at boundaries. The
-region-cell structure in §8.2 is designed so this stays possible, but it's not planned work.
+worlds can be split into **region shards** with entity hand-off at boundaries ✅
+(`REGION_SHARDS`, e.g. `oljaer,crypt,tavern_cellar|aumen,aumen_deeps,aumen_temple|far_lantern`;
+off by default):
+- One process per group of regions (`world#n`); regions no group names go to the first.
+- A party that ends up in another shard's region (portal, ferry, teleport) is detached
+  with everything it carries and the player's keywords and flags, and the owning shard
+  restores it. The matchmaker moves the connection and replays its `hello` there, so the
+  client gets a fresh `welcome` and full snapshot on the same socket.
+- World flags and quest stages are published on change and applied by every other shard;
+  the first shard keeps the clock. A shard starting late asks the others for the lot.
+- The matchmaker keeps a directory of which shard holds each party, so a returning player
+  lands where their party is. The shards' saves are stored together in the world's save,
+  with the layout they were written under and the whole save the split started from (a
+  shard with no save of its own starts there).
+- A world opened unsplit, or under another layout, merges its shard saves into one first
+  (`mergeShardSaves`): each region's entities from the shard that owned it, each party
+  from the shard that holds it, and authored entities keep their ids.
+- Regions are the unit, because the world already crosses between regions only through
+  portals and ferries: there are no seamless region edges to hand entities across.
 
 ## 8. World model
 
@@ -1212,6 +1229,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
   stack, and syntax-checks the Blender add-on. Pushing to GHCR is left to the deployment.
   Jobs run on GitHub-hosted runners by default; the repo variable `CI_RUNNER=self-hosted`
   moves them to a self-hosted runner (verified green: run 52995003334).
+- `REGION_SHARDS` (server and `game`) splits worlds into region shards (§7.8); unset, one process per world.
 - Services: `content` (bundle watcher), `server` (dev mode, writes worlds to `.data/`),
   `client` (Vite), `game` (prod profile, `/data` volume), `e2e` (Playwright profile).
 - **Hosting:** any container host (Fly.io, a VPS with Caddy for TLS). WebSockets need
@@ -1236,7 +1254,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
 | Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3) |
-| Server | Vitest | matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
+| Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p |
@@ -1348,3 +1366,4 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-01 | Ultra targets newer GPUs than the reference tier | Budgets are set for low/medium/high on integrated-class GPUs. Ultra (2× pixel ratio, cascades, 4 point shadows) may exceed them on old cards like the dev machine's GTX 1050 Ti |
 | 2027-01-01 | World processes forked from the server's own entry | One file in production (the esbuild bundle); `THORNWICK_WORLD_PROCESS` picks the role. Sockets stay in the matchmaker and messages cross IPC, so a world can restart without its clients reconnecting to a new port |
 | 2027-01-01 | The rules module takes plain data and an explicit random stream | `check(actor, skill, difficulty, rng)`, `attack(attacker, defender, weapon, rng)` and `applyEffect(target, effect, now)` stay pure and deterministic; the sim builds their arguments and applies the results |
+| 2027-01-01 | Region shards hand off at region changes, not at coordinates | Regions only meet through portals and ferries, so a whole party moves at one instant. World flags and quests are small and change rarely, so every shard keeps a full copy instead of asking an owner |

@@ -100,7 +100,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     const a = bearer ? accounts.verify(bearer) : null;
     return a ? json(res, 200, a) : json(res, 401, { error: 'Not signed in' });
   }
-  if (url.pathname === '/api/worlds' && req.method === 'GET') return json(res, 200, { worlds: worlds.list(), content: content.db.hash });
+  if (url.pathname === '/api/worlds' && req.method === 'GET') return json(res, 200, { worlds: worlds.list(), content: content.db.hash, shards: worlds.shards });
   if (url.pathname === '/api/worlds' && req.method === 'POST') {
     if (Date.now() - lastCreate < 2000) return json(res, 429, { error: 'Slow down' });
     lastCreate = Date.now();

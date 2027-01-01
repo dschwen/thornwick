@@ -29,6 +29,10 @@ services:
       DEV_MODE: "1"
       DATA_DIR: /app/.data
       CONTENT_DIR: /app/packages/content
+      # Split worlds into region shards, one process each (DESIGN.md §7.8), e.g.
+      # REGION_SHARDS="oljaer,crypt,tavern_cellar|aumen,aumen_deeps,aumen_temple|far_lantern".
+      # Empty: no split.
+      REGION_SHARDS: ${REGION_SHARDS:-}
     ports:
       - "${SERVER_PORT:-8787}:8080"
     depends_on:
@@ -51,6 +55,7 @@ services:
       target: prod
     environment:
       WORLD_SEED: ${WORLD_SEED:-1337}
+      REGION_SHARDS: ${REGION_SHARDS:-}
       DATA_DIR: /data
     volumes:
       - worlds:/data
