@@ -386,6 +386,8 @@ export class Props {
       o.castShadow = true;
       o.receiveShadow = true;
     });
+    // Floors, rails and posts are static: one draw per pass instead of one per piece.
+    mergeStatic(g);
     this.group.add(g);
     this.levelGroups.set(l.id, g);
   }

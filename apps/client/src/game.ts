@@ -594,13 +594,20 @@ export class Game {
     if (q === 'auto' && !url && !localStorage.getItem('autoQuality')) this.benchFrames = [];
   }
 
-  /** Auto quality: after ~3 s of play, step down a tier if the frame rate is poor. */
+  /**
+   * Auto quality (DESIGN.md §10.7): 3 s of play after a 0.5 s warm-up, timed by the clock
+   * (at least 10 frames), then step down a tier if the frame rate is poor.
+   */
   private benchmark(dt: number): void {
     if (settings.value.quality !== 'auto' || localStorage.getItem('autoQuality') || new URLSearchParams(location.search).has('quality')) return;
     this.benchFrames.push(dt);
-    if (this.benchFrames.length < 180) return;
-    const avg = this.benchFrames.slice(30).reduce((a, b) => a + b, 0) / (this.benchFrames.length - 30);
-    const fps = 1 / avg;
+    let warm = 0;
+    let i0 = 0;
+    while (i0 < this.benchFrames.length && warm < 0.5) warm += this.benchFrames[i0++]!;
+    const timed = this.benchFrames.slice(i0);
+    const secs = timed.reduce((a, b) => a + b, 0);
+    if (secs < 3 || timed.length < 10) return;
+    const fps = timed.length / secs;
     const order: Quality[] = ['low', 'medium', 'high', 'ultra'];
     let i = order.indexOf(this.engine.quality);
     if (fps < 24) i = 0;
@@ -1010,7 +1017,8 @@ export class Game {
     if (ui.weather.value !== weather.kind) ui.weather.value = weather.kind;
     const hidden = this.world ? this.hiddenLevels() : new Set<number>();
     this.views.hiddenLevels = hidden;
-    this.views.update(dt, tick, this.engine.camera, this.cam.focus, 40 + this.cam.distance * 1.6);
+    const prof = this.engine.profile;
+    this.views.update(dt, tick, this.engine.camera, this.cam.focus, (40 + this.cam.distance * 1.6) * prof.viewScale, prof.animLod);
     this.fx.update(dt);
     const sc = this.scene;
     const focus = this.voyage ? this.voyage.flight.position : this.cam.focus;

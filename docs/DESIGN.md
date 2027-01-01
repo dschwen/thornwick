@@ -360,7 +360,8 @@ record that is saved and replicated like any other state. Trees do this today:
 
 - Units: metres, Y up. The ground plane is X/Z. Characters are ~1.7 m.
 - The world is divided into **regions** (256 m × 256 m, M1's whole map is one region),
-  each subdivided into **chunks** (64 m) for rendering and streaming.
+  each subdivided into **chunks** (64 m) for rendering and streaming. Trees are grouped
+  more finely, in 32 m cells, so frustum and shadow culling drop most off-screen trees.
 - Client streams chunks around the camera focus: hi-detail ring (≤ 1 chunk), low-detail
   ring (impostor trees, merged buildings), beyond = fog/horizon card.
 - Server keeps *active* regions (any party within 1 region) at full tick rate and
@@ -1217,7 +1218,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Layer | Tooling | Examples |
 |---|---|---|
 | Unit | Vitest | noise determinism, A* correctness, ECS queries, quantized glTF attributes converted to WebGPU vertex formats |
-| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night |
+| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair |
 | Host/protocol | Vitest with stub links | welcome → full → delta; disconnect cleanup; version mismatch |
 | Content | Vitest | bundle rebuild hash, every placement/schedule place reachable, buildings enterable, dialogue has required topics, locked gate seals the warden room |
 | Gameplay | Vitest, headless host | quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
@@ -1226,8 +1227,9 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Render LOD | Vitest | quadtree covers the region exactly once, leaves near focus, skirts below edges, grid heights match; impostor cell mapping round-trips over the hemisphere; hair palette stays natural |
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
-| Server | Vitest | token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
-| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile |
+| Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate |
+| Server | Vitest | editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
+| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p |
 

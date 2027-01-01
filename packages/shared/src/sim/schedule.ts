@@ -44,6 +44,24 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
     if (actor.dead || actor.talkingTo) continue;
     const intent = sim.world.get(e, 'intent');
     if (intent?.type === 'attack') continue;
+    // A trip begun while nobody watched (§8.5): arrive once it would be over, or, if
+    // the region woke first, walk the rest of the way from where the NPC stands.
+    if (s.arriveAt !== undefined && s.anchor) {
+      if (active.has(t.region)) {
+        delete s.arriveAt;
+        requestMove(sim, e, s.anchor);
+        sim.markDirty(e);
+        continue;
+      }
+      if (sim.time >= s.arriveAt) {
+        delete s.arriveAt;
+        t.x = s.anchor.x;
+        t.z = s.anchor.z;
+        actor.activity = s.entries[s.active]?.activity ?? actor.activity;
+        sim.markDirty(e);
+      }
+      continue;
+    }
     const hour = hourIn(t.region);
     let idx = s.entries.length - 1;
     for (let i = 0; i < s.entries.length; i++) if (s.entries[i]!.hour <= hour) idx = i;
@@ -56,10 +74,11 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
       if (s.anchor) {
         if (active.has(t.region)) requestMove(sim, e, s.anchor);
         else {
-          // Dormant region: nobody is watching, so just be there (DESIGN.md §8.7).
-          t.x = s.anchor.x;
-          t.z = s.anchor.z;
-          actor.activity = entry.activity;
+          // Dormant region: no path following. The NPC is there once the trip would be
+          // over, at walking pace in a straight line (DESIGN.md §8.5).
+          const trip = Math.hypot(s.anchor.x - t.x, s.anchor.z - t.z) / Math.max(0.5, actor.speed);
+          if (trip <= 0) actor.activity = entry.activity;
+          else s.arriveAt = sim.time + trip;
         }
       }
       sim.markDirty(e);

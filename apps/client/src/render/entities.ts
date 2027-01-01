@@ -28,8 +28,24 @@ const SILHOUETTE_MAT = (() => {
   m.positionNode = positionLocal.add(camLocal.sub(positionLocal).normalize().mul(0.6));
   return m;
 })();
-/** Distant characters animate at a reduced rate (DESIGN.md §10.5): every 2nd frame past 30 m, every 4th past 60 m. */
+/**
+ * Distant characters animate at a reduced rate (DESIGN.md §10.5): every 2nd frame past
+ * 30 m, every 4th past 60 m. The quality preset passes its own (§10.7).
+ */
 const ANIM_LOD: [number, number][] = [[60, 4], [30, 2]];
+/**
+ * Hide bone subtrees with nothing drawn in them. Every render pass walks the scene graph,
+ * and a character is mostly bones. Skinning reads bone world matrices, which update
+ * whether or not a bone is visible, so hidden bones still animate the body
+ * (DESIGN.md §20 main-thread budget). Bones that hold gear stay visible.
+ */
+function pruneBones(root: THREE.Object3D): boolean {
+  let drawn = (root as THREE.Mesh).isMesh === true;
+  for (const c of root.children) if (pruneBones(c)) drawn = true;
+  if ((root as THREE.Bone).isBone) root.visible = drawn;
+  return drawn;
+}
+
 /** Foot IK runs for characters this close to the camera focus (m). */
 const IK_RANGE = 25;
 
@@ -362,6 +378,7 @@ export class EntityViews {
         rig.height *= size;
       }
       obj.add(rig.root);
+      pruneBones(rig.root);
       view.rig = rig;
       if (e.s.owner && rig.body) {
         const sil = new THREE.SkinnedMesh(rig.body.geometry, SILHOUETTE_MAT);
@@ -511,6 +528,7 @@ export class EntityViews {
       const m = def ? armourMesh(v.rig, def) : null;
       if (m) m.userData.equip = true;
     }
+    pruneBones(v.rig.root);
   }
 
   /**
@@ -521,7 +539,7 @@ export class EntityViews {
   private frame = 0;
   private readonly heightAt = (x: number, z: number): number => this.world.terrain.heightAt(x, z);
 
-  update(dt: number, tick: number, camera: THREE.Camera, focus?: THREE.Vector3, radius = Infinity): void {
+  update(dt: number, tick: number, camera: THREE.Camera, focus?: THREE.Vector3, radius = Infinity, animLod = ANIM_LOD): void {
     this.frame++;
     for (const v of this.views.values()) {
       const s = v.e.s;
@@ -554,7 +572,7 @@ export class EntityViews {
         // Reduced-rate animation far from the camera focus; time is banked, not lost.
         v.animDt = (v.animDt ?? 0) + dt;
         const d = focus ? Math.hypot((s.x ?? 0) - focus.x, (s.z ?? 0) - focus.z) : 0;
-        const every = ANIM_LOD.find(([r]) => d > r)?.[1] ?? 1;
+        const every = animLod.find(([r]) => d > r)?.[1] ?? 1;
         undoFootIk(rig);
         if ((this.frame + v.id) % every === 0) {
           rig.mixer.update(v.animDt);

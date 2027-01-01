@@ -85,6 +85,11 @@ export interface Schedule {
   active: number;
   anchor: Vec2 | null;
   roamCooldown: number;
+  /**
+   * In a dormant region, the sim time the walk to `anchor` would be over (DESIGN.md
+   * §8.5): the NPC appears there then, not the moment the schedule changes.
+   */
+  arriveAt?: number;
 }
 
 export type IntentType = 'attack' | 'cast' | 'use' | 'take' | 'talk' | 'useWith' | 'pick' | 'push' | 'follow' | 'chop';

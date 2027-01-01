@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { parseDocument } from 'yaml';
 
 /**
- * Developer-only: write an in-game editor export (DESIGN.md §16.2) back into the
+ * Developer-only: write an in-game editor export (DESIGN.md §14) back into the
  * content sources. Region placements and nav overrides go to regions/<id>.yaml;
  * schedule edits go to data/creatures.yaml. Comments and formatting elsewhere in the
  * files are preserved (yaml Document API). The content watcher then rebuilds the bundle.

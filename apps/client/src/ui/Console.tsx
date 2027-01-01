@@ -30,11 +30,18 @@ export function Console() {
       case 'help':
         HELP.forEach((h) => log(h, 'system'));
         break;
-      case 'quality':
+      case 'quality': {
+        // The console wins over a ?quality= override in the address.
+        const u = new URL(location.href);
+        if (u.searchParams.has('quality')) {
+          u.searchParams.delete('quality');
+          history.replaceState(null, '', u);
+        }
         updateSettings({ quality: (a[0] as Quality | 'auto') ?? 'auto' });
         if (a[0] === 'auto') localStorage.removeItem('autoQuality');
         g.applyQuality();
         break;
+      }
       case 'nav':
         g.overlays.toggleNav();
         break;

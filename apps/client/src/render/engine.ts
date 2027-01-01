@@ -39,13 +39,17 @@ export interface QualityProfile {
   /** Nearest local lights that cast shadows (DESIGN.md §10.2: ≤ 4). */
   shadowLights: number;
   treeLodDistance: number;
+  /** View distance: scales how far from the focus NPCs, creatures and items are drawn. */
+  viewScale: number;
+  /** Animation LOD (DESIGN.md §10.5): past each distance (m), animate every n-th frame. */
+  animLod: [number, number][];
 }
 
 export const PROFILES: Record<Quality, QualityProfile> = {
-  low: { pixelRatio: 0.75, shadowSize: 1024, csm: false, post: false, ao: false, grass: 0, pointLights: 3, shadowLights: 0, treeLodDistance: 40 },
-  medium: { pixelRatio: 1, shadowSize: 2048, csm: false, post: true, ao: false, grass: 0.5, pointLights: 6, shadowLights: 1, treeLodDistance: 45 },
-  high: { pixelRatio: 1.5, shadowSize: 2048, csm: false, post: true, ao: true, grass: 1, pointLights: 10, shadowLights: 2, treeLodDistance: 60 },
-  ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, shadowLights: 4, treeLodDistance: 90 },
+  low: { pixelRatio: 0.75, shadowSize: 1024, csm: false, post: false, ao: false, grass: 0, pointLights: 3, shadowLights: 0, treeLodDistance: 40, viewScale: 0.8, animLod: [[40, 4], [20, 2]] },
+  medium: { pixelRatio: 1, shadowSize: 2048, csm: false, post: true, ao: false, grass: 0.5, pointLights: 6, shadowLights: 1, treeLodDistance: 45, viewScale: 1, animLod: [[60, 4], [30, 2]] },
+  high: { pixelRatio: 1.5, shadowSize: 2048, csm: false, post: true, ao: true, grass: 1, pointLights: 10, shadowLights: 2, treeLodDistance: 60, viewScale: 1.1, animLod: [[70, 4], [40, 2]] },
+  ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, shadowLights: 4, treeLodDistance: 90, viewScale: 1.2, animLod: [[90, 4], [50, 2]] },
 };
 
 /** The saved quality setting, read without importing the settings store (no cycle). */
