@@ -1,0 +1,86 @@
+// Frame-rate benchmark on a real GPU (DESIGN.md §20). Run through tools/gpu/bench.sh, which
+// starts it in the 3dworld-gpu-bench image with the host's NVIDIA devices passed in.
+//
+// For each backend (WebGPU, WebGL2) and quality preset, a new game starts in the village at
+// 1920×1080 and the default camera. After a settling period it records:
+// - capped: frame times with vsync, as a player sees them (the 60 fps target);
+// - uncapped: in a second browser with the frame-rate limit off, showing the headroom.
+import { chromium } from 'playwright';
+
+const URL_BASE = process.env.BENCH_URL ?? 'http://localhost:5173/';
+const PRESETS = (process.env.BENCH_PRESETS ?? 'low,medium,high,ultra').split(',');
+const BACKENDS = (process.env.BENCH_BACKENDS ?? 'webgpu,webgl').split(',');
+const SECONDS = Number(process.env.BENCH_SECONDS ?? 10);
+const GPU_ARGS = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan,WebGPUService'];
+const UNCAPPED = ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
+
+async function measure(browser, backend, preset) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${URL_BASE}?quality=${preset}${backend === 'webgl' ? '&webgl' : ''}`);
+  await page.getByRole('button', { name: 'New Game' }).click();
+  await page.waitForFunction(() => window.__game?.()?.cw?.party?.().length === 4, null, { timeout: 120_000 });
+  await page.waitForTimeout(8000); // shaders compile, impostors bake, streaming settles
+  const r = await page.evaluate(async (seconds) => {
+    const g = window.__game();
+    const frames = [];
+    let last = performance.now();
+    const end = last + seconds * 1000;
+    await new Promise((done) => {
+      const tick = () => {
+        const now = performance.now();
+        frames.push(now - last);
+        last = now;
+        if (now < end) requestAnimationFrame(tick);
+        else done();
+      };
+      requestAnimationFrame(tick);
+    });
+    const sorted = [...frames].sort((a, b) => a - b);
+    const q = (p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))];
+    const info = g.engine.renderer.info;
+    info.autoReset = false;
+    info.reset();
+    await new Promise((r) => requestAnimationFrame(r));
+    const draws = info.render.drawCalls;
+    const tris = info.render.triangles;
+    info.autoReset = true;
+    const total = frames.reduce((a, b) => a + b, 0);
+    return {
+      backend: g.engine.backendName ?? '?',
+      quality: g.engine.quality,
+      fps: (frames.length / total) * 1000,
+      median: q(0.5),
+      p95: q(0.95),
+      p99: q(0.99),
+      draws,
+      tris,
+      cpu: g.frameCpu?.avg ?? null,
+      renderer: (() => {
+        const c = document.createElement('canvas').getContext('webgl2');
+        const ext = c?.getExtension('WEBGL_debug_renderer_info');
+        return c && ext ? c.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
+      })(),
+    };
+  }, SECONDS);
+  await page.close();
+  return { ...r, errors: errors.slice(0, 3) };
+}
+
+const out = [];
+for (const mode of ['capped', 'uncapped']) {
+  const browser = await chromium.launch({ headless: true, args: [...GPU_ARGS, ...(mode === 'uncapped' ? UNCAPPED : [])] });
+  for (const backend of BACKENDS) {
+    for (const preset of PRESETS) {
+      const r = await measure(browser, backend, preset);
+      out.push({ mode, ...r });
+      console.log(
+        `${mode.padEnd(8)} ${String(r.backend).padEnd(6)} ${String(r.quality).padEnd(6)} ${r.fps.toFixed(1).padStart(6)} fps · median ${r.median.toFixed(2)} ms · p95 ${r.p95.toFixed(2)} · p99 ${r.p99.toFixed(2)} · ${r.draws} draws · ${(r.tris / 1e6).toFixed(2)} M tris · main ${r.cpu?.toFixed(2)} ms${r.errors.length ? ` · errors: ${r.errors.join(' | ')}` : ''}`,
+      );
+    }
+  }
+  await browser.close();
+}
+console.log(`renderer: ${out[0]?.renderer}`);
+if (process.env.BENCH_JSON) (await import('node:fs')).writeFileSync(process.env.BENCH_JSON, JSON.stringify(out, null, 2));

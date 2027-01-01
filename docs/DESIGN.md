@@ -1215,17 +1215,18 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Server | Vitest | token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
+| Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p |
 
 ## 20. Performance budgets
 
 Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome, 1080p.
 
-| Budget | Target | Measured (CI, SwiftShader WebGL2, village, low preset) |
+| Budget | Target | Measured: real GPU (GTX 1050 Ti, 1920×1080, village, `tools/gpu/bench.sh`, 2027-01-01); CI rows on SwiftShader |
 |---|---|---|
-| Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) | needs reference hardware (CPU rasterizer: ~2–6 fps) |
-| Draw calls | < 500 | 215–248 ✅ (with sky dome and ~16 shard proxies at one draw each) (asserted; static parts of buildings, lanterns and usables merged into one vertex-coloured mesh each) |
-| Triangles | < 1.5 M visible | ~1.0 M on Oljaer (≈ 0.5 M main pass + 0.5 M shadow pass, mostly the near trees) ✅ |
-| Main-thread JS per frame | < 4 ms | frame callback median 3.1 ms (medium) / 3.3 ms (high), p95 4.1–4.7 ms with a null GL backend: game logic 0.4 ms, the rest three.js submission. Helped by merged meshes, frozen matrices on static scenery, an entity draw distance and HUD signals written only on change. Confirm on reference hardware |
+| Frame rate | 60 fps (high preset on M1-class, medium on Iris Xe) | ✅ 60 fps with vsync on low, medium and high, on WebGPU and WebGL2. Without the frame cap: medium 134 (WebGPU) / 162 (WebGL2) fps, high 69 / 93 fps. Ultra: 47 fps (WebGPU) / 60 fps (WebGL2), being 2× pixel ratio, beyond the reference tier |
+| Draw calls | < 500 | ✅ low 281, medium 297, high 313 (ultra 687, with 3 shadow cascades and 4 point-light shadows). Static parts of buildings, lanterns and usables are merged into one vertex-coloured mesh each. Point-light shadows redraw only when something moves near the light. CI asserts the SwiftShader count |
+| Triangles | < 1.5 M visible | ✅ low 0.45 M, medium 0.47 M, high 0.79 M (ultra 1.6 M), all passes counted. Trees come in 32 m chunks, detailed trees within 45 m (medium) / 60 m (high) and impostors from 1.5× that. Near trees cast shadows through procedural stand-ins on a shadow-only layer |
+| Main-thread JS per frame | < 4 ms | ⚠️ With vsync (Ryzen 7 5700X): low 2.6–3.9 ms, medium 4.1 (WebGL2) / 5.0 (WebGPU) ms, high 4.4 / 5.2 ms. Game logic takes 0.4 ms; three.js scene traversal and submission per pass take the rest, the sun's shadow pass about 1.3 ms of it. Slightly over on medium and high: next levers are a cheaper sun-shadow cadence and fewer shadow-casting objects |
 | Sim tick (worker or server) | < 5 ms at 200 active actors | 0.3–0.7 ms at 202 entities, 4 players ✅ (asserted) |
 | Initial download | < 15 MB to first playable frame; rest streamed | production client measured by `tools/pipeline/budget.ts` ✅ (asserted in the image build) |
 | Time to first frame | < 5 s on broadband | 2.3 s from navigation (dev server, local) ✅ |
@@ -1258,7 +1259,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | JSON replication cost | Binary protocol + interest management in M3, before content scales | ✅ MessagePack codec (`net/codec.ts`), interest radius, priority accumulator under a per-tick byte budget; 4.9–6 KB/s per client measured |
 | Static world drift between client/server | Determinism rules (§6.3) + static-world hash in `welcome` (M2) | ✅ `regionHashes` in welcome, checked as each region is built lazily; shard terrain ignores the world seed so proxies match |
 | Large worlds & memory | Regions joined by portals, 64 m render chunks with LOD; HPA* if regions outgrow 256 m | ✅ HPA* in `navgrid.ts` (Aumen is 448 m); regions built only when first visited |
-| Frame rate unverified on real GPUs | §20 targets are measured on reference hardware | ⏳ open: this machine's NVIDIA driver needs a reboot (library 580.196 vs. the loaded kernel module) before Chrome can use it |
+| Frame rate unverified on real GPUs | §20 targets are measured on reference hardware | ✅ measured on a GTX 1050 Ti (roughly Iris Xe / M1 class in FP32 throughput). The first real-GPU run found and fixed a WebGPU-only bug: quantized character models had no WebGPU vertex format and were not drawn. It also cut triangles 6.2 M → 0.5–0.8 M. Reproduce with `tools/gpu/bench.sh` (NVIDIA userspace matched to the host driver, in a container) |
 
 **Open questions**
 
@@ -1318,3 +1319,5 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-01 | Colour grades baked to 17³ LUTs, three per look blended by sun height | Artists tune a few numbers per region in YAML; the post pass is three texture lookups, and day, dusk and night blend smoothly |
 | 2027-01-01 | Armour skinned to the body's skeleton and fitted to per-bone extents | Pieces deform with every clip and foot IK, and the same code dresses procedural and authored bodies |
 | 2027-01-01 | Mods in QuickJS-WASM with a JSON bridge and a deterministic instruction budget | Same ScriptContext as built-in scripts; no clock or Math.random keeps hosts deterministic, and a budget (not wall time) keeps runaway mods from stalling the tick reproducibly |
+| 2027-01-01 | GPU benchmark in a container with NVIDIA userspace unpacked from Launchpad at the host driver's exact version | Measures real-GPU frame rates without installing anything on the host, and keeps working when the archive moves on to a newer driver build |
+| 2027-01-01 | Shadow-only proxy layer for trees; point-light shadows on demand | Shadow passes drew every detailed tree again and were the bulk of the triangles and main-thread time; soft shadows at the tactical camera don't need the detailed mesh, and lanterns rarely have anything moving near them |

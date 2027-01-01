@@ -24,10 +24,61 @@ let ready: Promise<void> | null = null;
 /** ?assets=off disables authored assets (procedural comparison / debugging). */
 const disabled = typeof location !== 'undefined' && new URLSearchParams(location.search).get('assets') === 'off';
 
+/**
+ * Whether WebGPU has a vertex format for this attribute. It has 8- and 16-bit formats only
+ * in 2 and 4 components (and no single-component ones in three.js), while quantized glTF
+ * (KHR_mesh_quantization, meshopt) stores positions and normals as 16-bit × 3 and colours
+ * as 8-bit × 3. WebGL2 takes all of them.
+ */
+export function hasWebGPUFormat(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): boolean {
+  const bytes = (a.array as { BYTES_PER_ELEMENT?: number }).BYTES_PER_ELEMENT ?? 4;
+  return bytes >= 4 || a.itemSize === 2 || a.itemSize === 4;
+}
+
+/**
+ * Rewrite attributes WebGPU cannot read as 32-bit floats (denormalized), in place. Without
+ * this a quantized model fails to build its render pipeline under WebGPU and is not drawn
+ * at all (found on the first real-GPU run, DESIGN.md §20). Returns how many it converted.
+ */
+export function webgpuSafeGeometry(geo: THREE.BufferGeometry): number {
+  let n = 0;
+  for (const [name, a] of Object.entries(geo.attributes)) {
+    if (hasWebGPUFormat(a)) continue;
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+    geo.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize, false));
+    n++;
+  }
+  for (const [name, list] of Object.entries(geo.morphAttributes)) {
+    (geo.morphAttributes as Record<string, (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[]>)[name] = list.map((a) => {
+      if (hasWebGPUFormat(a)) return a;
+      const out = new Float32Array(a.count * a.itemSize);
+      for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+      n++;
+      return new THREE.BufferAttribute(out, a.itemSize, false);
+    });
+  }
+  return n;
+}
+
 export function gltfLoader(renderer?: THREE.WebGPURenderer): GLTFLoader {
   if (loader) return loader;
   loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  // Every loaded model, character or prop: make its vertex formats WebGPU-safe.
+  loader.register(() => ({
+    name: 'thornwick_webgpu_formats',
+    afterRoot: async (gltf: GLTF) => {
+      const seen = new Set<THREE.BufferGeometry>();
+      gltf.scene.traverse((o) => {
+        const geo = (o as THREE.Mesh).geometry;
+        if (geo && !seen.has(geo)) {
+          seen.add(geo);
+          webgpuSafeGeometry(geo);
+        }
+      });
+    },
+  }));
   if (renderer) {
     const ktx2 = new KTX2Loader().setTranscoderPath('/basis/');
     ktx2.detectSupport(renderer);

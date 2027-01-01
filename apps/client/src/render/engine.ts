@@ -8,6 +8,7 @@ import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+import { SHADOW_PROXY_LAYER } from './layers';
 import type { GradeDef, LightSpot } from '@world/shared';
 import { LUT_SIZE, lutsFor, type LutSet } from './lut';
 import type { Quality } from '../settings';
@@ -42,9 +43,9 @@ export interface QualityProfile {
 
 export const PROFILES: Record<Quality, QualityProfile> = {
   low: { pixelRatio: 0.75, shadowSize: 1024, csm: false, post: false, ao: false, grass: 0, pointLights: 3, shadowLights: 0, treeLodDistance: 40 },
-  medium: { pixelRatio: 1, shadowSize: 2048, csm: false, post: true, ao: false, grass: 0.5, pointLights: 6, shadowLights: 1, treeLodDistance: 70 },
-  high: { pixelRatio: 1.5, shadowSize: 2048, csm: false, post: true, ao: true, grass: 1, pointLights: 10, shadowLights: 2, treeLodDistance: 110 },
-  ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, shadowLights: 4, treeLodDistance: 160 },
+  medium: { pixelRatio: 1, shadowSize: 2048, csm: false, post: true, ao: false, grass: 0.5, pointLights: 6, shadowLights: 1, treeLodDistance: 45 },
+  high: { pixelRatio: 1.5, shadowSize: 2048, csm: false, post: true, ao: true, grass: 1, pointLights: 10, shadowLights: 2, treeLodDistance: 60 },
+  ultra: { pixelRatio: 2, shadowSize: 4096, csm: true, post: true, ao: true, grass: 1.6, pointLights: 16, shadowLights: 4, treeLodDistance: 90 },
 };
 
 /** The saved quality setting, read without importing the settings store (no cycle). */
@@ -115,6 +116,7 @@ export class Engine {
     s.bottom = -45;
     s.near = 1;
     s.far = 260;
+    this.sun.shadow.camera.layers.enable(SHADOW_PROXY_LAYER);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target, this.hemi, this.dome.mesh);
@@ -195,6 +197,7 @@ export class Engine {
         l.shadow.mapSize.set(512, 512);
         l.shadow.camera.near = 0.2;
         l.shadow.camera.far = 14;
+        l.shadow.camera.layers.enable(SHADOW_PROXY_LAYER);
         l.shadow.bias = -0.002;
       }
     }
@@ -326,11 +329,38 @@ export class Engine {
         if (l.castShadow) l.shadow.autoUpdate = false;
         continue;
       }
-      if (l.castShadow) l.shadow.autoUpdate = true;
+      if (l.castShadow) {
+        // Shadow cube maps are redrawn on demand (see updatePointShadows), not every frame.
+        l.shadow.autoUpdate = false;
+        if (l.position.x !== spot.x || l.position.y !== spot.y || l.position.z !== spot.z) l.shadow.needsUpdate = true;
+      }
       l.color.setHex(spot.color);
       l.position.set(spot.x, spot.y, spot.z);
       l.userData.base = spot.always ? 22 : 28 * Math.min(1, night * 1.6);
       l.userData.seed = spot.x * 13.1 + spot.z * 7.7;
+    }
+  }
+
+  /**
+   * Something that moves (a character, a swinging door) near (x, z) within r metres; set by
+   * the game. Point-light shadows only need redrawing when it returns true.
+   */
+  movingNear: ((x: number, z: number, r: number) => boolean) | null = null;
+  private shadowFrame = 0;
+
+  /**
+   * Point-light shadows cost six scene passes each (DESIGN.md §20). Lanterns stand still
+   * and so does most of what they light, so a cube map is redrawn only when its lantern
+   * moved to another spot, or when something moves within its reach, then at most every
+   * third frame (20 Hz), staggered between lights.
+   */
+  private updatePointShadows(): void {
+    this.shadowFrame++;
+    let slot = 0;
+    for (const l of this.pool) {
+      if (!l.castShadow || l.intensity <= 0 && !l.userData.base) continue;
+      const mine = (this.shadowFrame + slot++) % 3 === 0;
+      if (mine && (this.movingNear?.(l.position.x, l.position.z, l.shadow.camera.far) ?? true)) l.shadow.needsUpdate = true;
     }
   }
 
@@ -432,6 +462,7 @@ export class Engine {
     }
     this.sun.target.updateMatrixWorld();
     this.assignLights(dt);
+    this.updatePointShadows();
     // Flicker.
     const t = performance.now() / 1000;
     for (const l of this.pool) {

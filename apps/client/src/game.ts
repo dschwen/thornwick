@@ -405,6 +405,16 @@ export class Game {
       });
     }
     this.scene = { terrain, props, grass };
+    // Point-light shadows redraw only when someone walks or fights near the light (§20).
+    this.engine.movingNear = (x, z, r) => {
+      const r2 = (r + 1) ** 2;
+      for (const e of this.cw.entities.values()) {
+        const st = e.s;
+        if (st.t !== 'actor' || (!st.moving && st.activity !== 'fighting') || st.x === undefined || st.z === undefined) continue;
+        if ((st.x - x) ** 2 + (st.z - z) ** 2 < r2) return true;
+      }
+      return false;
+    };
     if (!this.views) {
       this.views = new EntityViews(this.cw, world);
       this.fx = new Fx(world);

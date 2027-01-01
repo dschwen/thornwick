@@ -4,10 +4,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Building, PropInstance, StaticWorld, WorldLevel } from '@world/shared';
 import { gltfLoader, modelParts, type ModelPart } from './assets';
 import { impostorFor, impostorMesh } from './impostor';
+import { SHADOW_PROXY_LAYER } from './layers';
 import { MERGED_FADED_MAT, mergeStatic } from './merge';
 
 /** Trees beyond this multiple of the LOD distance become impostors. */
-const IMPOSTOR_FACTOR = 1.8;
+const IMPOSTOR_FACTOR = 1.5;
 /** Distance at which a model switches to its hand-made LOD1. */
 const MODEL_LOD_M = 60;
 
@@ -50,9 +51,36 @@ function treeGeometries(): Record<'oak' | 'pine', [THREE.BufferGeometry, THREE.B
   return { oak: [oakHi, oakLo], pine: [pineHi, pineLo] };
 }
 
+/**
+ * A tree's shadow caster: the procedural tree of that kind stretched to the real tree's
+ * bounds (~250 triangles for an oak instead of ~1,450 for the authored LOD1). At the
+ * tactical camera shadows are soft blobs, so the shape difference does not show, and the
+ * shadow passes stop redrawing detailed trees (DESIGN.md §20).
+ */
+function shadowProxyGeometry(proc: THREE.BufferGeometry, parts: ModelPart[]): THREE.BufferGeometry {
+  const target = new THREE.Box3();
+  for (const p of parts) {
+    p.geometry.computeBoundingBox();
+    target.union(p.geometry.boundingBox!);
+  }
+  const g = proc.clone();
+  g.deleteAttribute('color');
+  g.computeBoundingBox();
+  const src = g.boundingBox!;
+  const ss = src.getSize(new THREE.Vector3());
+  const ts = target.getSize(new THREE.Vector3());
+  g.translate(-(src.min.x + src.max.x) / 2, -src.min.y, -(src.min.z + src.max.z) / 2);
+  g.scale(ts.x / (ss.x || 1), ts.y / (ss.y || 1), ts.z / (ss.z || 1));
+  g.translate((target.min.x + target.max.x) / 2, target.min.y, (target.min.z + target.max.z) / 2);
+  g.computeBoundingSphere();
+  return g;
+}
+
 interface TreeChunk {
   cx: number;
   cz: number;
+  /** Shadow-only stand-ins, cast for the near and middle tiers. */
+  shadow?: THREE.InstancedMesh[];
   hi: THREE.InstancedMesh[];
   lo: THREE.InstancedMesh[];
   /** Octahedral impostors (one quad per tree); empty without a renderer to bake them. */
@@ -127,7 +155,9 @@ export class Props {
   }
 
   private buildTrees(props: PropInstance[], parts: Record<'oak' | 'pine', [ModelPart[], ModelPart[]]>): void {
-    const C = 64;
+    // 32 m chunks: small enough that frustum and shadow culling drop most off-screen trees
+    // (each chunk is one InstancedMesh per part, culled as a whole).
+    const C = 32;
     const byChunk = new Map<string, PropInstance[]>();
     for (const p of props) {
       if (p.kind !== 'oak' && p.kind !== 'pine') continue;
@@ -161,9 +191,20 @@ export class Props {
           im.computeBoundingSphere();
           this.group.add(im);
         }
+        // Both detailed tiers cast through one cheap stand-in (see shadowProxyGeometry);
+        // it shares the instance matrices, so felling a tree removes its shadow too.
+        const proxy = new THREE.InstancedMesh(this.shadowGeo(kind, hiParts), this.shadowMat, items.length);
+        proxy.instanceMatrix = hi[0]!.instanceMatrix;
+        proxy.layers.set(SHADOW_PROXY_LAYER);
+        proxy.castShadow = true;
+        proxy.receiveShadow = false;
+        proxy.computeBoundingSphere();
+        this.group.add(proxy);
+        for (const im of [...hi, ...lo]) im.castShadow = false;
         for (const im of lo) im.visible = false;
         chunk.hi.push(...hi);
         chunk.lo.push(...lo);
+        (chunk.shadow ??= []).push(proxy);
         if (this.renderer) {
           const imp = impostorFor(`${kind}:${this.authoredTrees[kind] ? 'glb' : 'proc'}`, hiParts, this.renderer);
           const far = impostorMesh(imp, items.map((p) => ({ x: p.x, y: this.world.terrain.heightAt(p.x, p.z) - 0.1, z: p.z, yaw: p.yaw, scale: p.scale })));
@@ -179,6 +220,17 @@ export class Props {
       this.treeChunks.push(chunk);
     }
     for (const p of props) if (p.felled) this.showFelled(p);
+  }
+
+  private readonly shadowMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+  private readonly shadowGeos = new Map<string, THREE.BufferGeometry>();
+  private shadowGeo(kind: 'oak' | 'pine', parts: ModelPart[]): THREE.BufferGeometry {
+    let g = this.shadowGeos.get(kind);
+    if (!g) {
+      g = shadowProxyGeometry(treeGeometries()[kind][0], parts);
+      this.shadowGeos.set(kind, g);
+    }
+    return g;
   }
 
   /** Trees by prop, to fell them later: their instances in every LOD mesh. */
@@ -766,6 +818,7 @@ export class Props {
       for (const m of c.hi) m.visible = tier === 0;
       for (const m of c.lo) m.visible = tier === 1;
       for (const m of c.far) m.visible = tier === 2;
+      for (const m of c.shadow ?? []) m.visible = tier < 2;
     }
     // Interior volumes: inside one, every roof / upper-floor model over it is hidden.
     for (const l of this.layered) {
