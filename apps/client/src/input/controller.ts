@@ -7,13 +7,18 @@ import type { ClientEntity } from '../state/clientWorld';
 import type { Game } from '../game';
 import { audio } from '../audio/audio';
 import { GamepadInput } from './gamepad';
+import { groundPerPixel, twoFingerStep, type Point } from './touch';
 
 const DRAG_PX = 6;
+/** The point between two fingers must get this far from where it started before the map pans. */
+const TOUCH_PAN_PX = 20;
 
 /**
  * Mouse & keyboard → commands (DESIGN.md §11.1).
  *  Left click: select own / default action on others (talk, take, open, attack) / move.
  *  Left drag: box select.  Right click: context menu.  Right drag: move with facing.
+ *  Touch: a tap is a left click, one finger drags a selection box, two fingers pinch to
+ *  zoom and drag to pan the map.
  */
 export class Controller {
   private readonly raycaster = new THREE.Raycaster();
@@ -26,15 +31,28 @@ export class Controller {
   ground: THREE.Vector3 | null = null;
   formation: Formation = 'v';
   readonly pad: GamepadInput;
+  /** Fingers on the canvas, by pointer id. */
+  private readonly touches = new Map<number, Point>();
+  /**
+   * A two-finger gesture is on (until every finger is lifted): where the point between the
+   * fingers started, and whether it has gone far enough to pan. Each finger's move comes as
+   * its own event, so the midpoint wobbles during a pinch: only its net travel counts.
+   */
+  private gesture: { start: Point | null; panning: boolean } | null = null;
 
   constructor(private readonly game: Game, private readonly el: HTMLElement) {
     this.pad = new GamepadInput(game, this);
     this.box = document.createElement('div');
     this.box.className = 'select-box';
     document.body.appendChild(this.box);
+    // The browser must not take pinches and two-finger drags on the game for page zoom/scroll.
+    el.style.touchAction = 'none';
     el.addEventListener('pointerdown', this.onDown);
     addEventListener('pointermove', this.onMove);
     addEventListener('pointerup', this.onUp);
+    addEventListener('pointercancel', this.onCancel);
+    // Safari's own pinch gesture (it ignores touch-action for page zoom on some versions).
+    document.addEventListener('gesturestart', this.stopGesture);
     el.addEventListener('wheel', this.onWheel, { passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('keydown', this.onKey);
@@ -46,6 +64,8 @@ export class Controller {
     this.el.removeEventListener('pointerdown', this.onDown);
     removeEventListener('pointermove', this.onMove);
     removeEventListener('pointerup', this.onUp);
+    removeEventListener('pointercancel', this.onCancel);
+    document.removeEventListener('gesturestart', this.stopGesture);
     removeEventListener('keydown', this.onKey);
     removeEventListener('keyup', this.onKeyUp);
     removeEventListener('blur', this.onBlur);
@@ -67,12 +87,50 @@ export class Controller {
 
   private readonly onWheel = (e: WheelEvent): void => {
     e.preventDefault();
-    this.game.cam.zoom(Math.exp(e.deltaY * 0.0012));
+    // A trackpad pinch arrives as a wheel with Ctrl held, in much smaller steps.
+    this.game.cam.zoom(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0012)));
   };
+
+  private readonly stopGesture = (e: Event): void => e.preventDefault();
+
+  /** Cancel whatever one pointer had started (a box, a formation drag, a pending click). */
+  private abandon(): void {
+    this.down = null;
+    this.dragging = false;
+    this.box.style.display = 'none';
+    this.game.overlays.hideFormation();
+  }
+
+  /** Two fingers moved: pinch zooms, the point between them drags the map. */
+  private twoFinger(prev: [Point, Point], next: [Point, Point]): void {
+    const g = this.gesture!;
+    const step = twoFingerStep(prev[0], prev[1], next[0], next[1]);
+    if (step.zoom !== 1) this.game.cam.zoom(step.zoom);
+    g.start ??= { x: (prev[0].x + prev[1].x) / 2, y: (prev[0].y + prev[1].y) / 2 };
+    const travel = Math.hypot((next[0].x + next[1].x) / 2 - g.start.x, (next[0].y + next[1].y) / 2 - g.start.y);
+    if (!g.panning && travel < TOUCH_PAN_PX) return;
+    g.panning = true;
+    const cam = this.game.engine.camera;
+    const down = -cam.getWorldDirection(this.tmpDir).y;
+    const m = groundPerPixel(this.game.cam.distance, cam.fov, this.el.clientHeight, down);
+    // The ground under the fingers moves with them: the view goes the other way.
+    this.game.cam.pan(-step.dx * m.across, step.dy * m.into);
+  }
+
+  private readonly tmpDir = new THREE.Vector3();
 
   private readonly onDown = (e: PointerEvent): void => {
     ui.context.value = null;
     audio.start();
+    if (e.pointerType === 'touch') {
+      this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.touches.size >= 2) {
+        this.gesture ??= { start: null, panning: false };
+        this.abandon();
+        return;
+      }
+      if (this.gesture) return;
+    }
     if (e.button === 1) {
       this.down = { x: e.clientX, y: e.clientY, button: 1, shift: false };
       return;
@@ -82,6 +140,16 @@ export class Controller {
   };
 
   private readonly onMove = (e: PointerEvent): void => {
+    const finger = e.pointerType === 'touch' ? this.touches.get(e.pointerId) : undefined;
+    if (finger) {
+      const prev = [...this.touches.values()].slice(0, 2).map((p) => ({ ...p })) as [Point, Point];
+      finger.x = e.clientX;
+      finger.y = e.clientY;
+      if (this.gesture) {
+        if (this.touches.size >= 2) this.twoFinger(prev, [...this.touches.values()].slice(0, 2) as [Point, Point]);
+        return;
+      }
+    }
     this.pad.active = false;
     this.mouse.x = e.clientX;
     this.mouse.y = e.clientY;
@@ -121,7 +189,19 @@ export class Controller {
     });
   }
 
+  private readonly onCancel = (e: PointerEvent): void => {
+    this.touches.delete(e.pointerId);
+    if (this.touches.size === 0) this.gesture = null;
+    this.abandon();
+  };
+
   private readonly onUp = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch' && this.touches.delete(e.pointerId) && this.gesture) {
+      // Lifting the fingers after a pinch or pan does nothing else, not even a tap.
+      if (this.touches.size === 0) this.gesture = null;
+      this.abandon();
+      return;
+    }
     const d = this.down;
     this.down = null;
     this.box.style.display = 'none';
@@ -327,6 +407,9 @@ export class Controller {
         break;
       case 'navDebug':
         this.game.overlays.toggleNav();
+        break;
+      case 'recenter':
+        this.game.recenter();
         break;
       case 'tactical':
         if (ui.mode.value !== 'remote' || repeat) break;

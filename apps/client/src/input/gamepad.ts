@@ -140,7 +140,7 @@ export class GamepadInput {
     const ground = this.v.set(f.x, 0, f.z);
     if (ui.targeting.value) return this.ctl.resolveTargeting(e, ground);
     if (e) return this.ctl.defaultAction(e, false);
-    this.game.moveSelection(f.x, f.z);
+    this.game.moveSelection(f.x, f.z, undefined, false, false);
   }
 
   private stepParty(dir: number): void {

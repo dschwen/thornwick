@@ -120,6 +120,7 @@ ui:
   players: Spieler
   pause_votes: "{n}/{total} für Pause"
   tactical: Taktische Zeitlupe
+  recenter: Auf die zuletzt bewegte Figur zentrieren
   connecting: Verbinde…
   building_world: Die Welt entsteht…
   disconnected: Verbindung getrennt

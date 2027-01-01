@@ -120,6 +120,7 @@ ui:
   players: players
   pause_votes: "{n}/{total} voted to pause"
   tactical: Tactical slow-motion
+  recenter: Recentre on the last character moved
   connecting: Connecting…
   building_world: Building the world…
   disconnected: Disconnected

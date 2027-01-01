@@ -25,6 +25,8 @@
       :root.reduce-motion * { transition: none !important; animation: none !important; }
       * { box-sizing: border-box; }
       html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f17; color: var(--ink); }
+      /* No page pinch-zoom or double-tap zoom: pinches zoom the game view; panels still scroll. */
+      html, body { touch-action: pan-x pan-y; }
       #app canvas { display: block; }
       #ui { position: fixed; inset: 0; pointer-events: none; }
       #ui > * { pointer-events: none; }

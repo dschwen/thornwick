@@ -3,6 +3,7 @@ import type { AiPreset } from '@world/shared';
 import { db } from '../content';
 import { clock, t } from '../i18n';
 import { game } from '../session';
+import { keyLabel, settings } from '../settings';
 import { togglePanel, ui, type LogLine } from '../state/store';
 
 const AI: AiPreset[] = ['passive', 'defend', 'ranged', 'healer', 'aggressive'];
@@ -44,6 +45,7 @@ export function HudTop() {
         {ui.backend.value} · {ui.quality.value} · {Math.round(ui.fps.value)} fps{ui.mode.value === 'remote' ? ` · ${ui.world.value}` : ''}
       </div>
       <div class="hud-buttons">
+        <button class="recenter" title={`${t('ui.recenter')} (${keyLabel(settings.value.keys.recenter)})`} onClick={() => g?.recenter()}>⌖</button>
         <button title={t('ui.inventory')} onClick={() => g?.openInventory()}>🎒</button>
         <button title={t('ui.journal')} onClick={() => togglePanel('journal')}>📜</button>
         <button title={t('ui.map')} onClick={() => togglePanel('map')}>🗺</button>
@@ -73,7 +75,7 @@ export function PartyBar() {
             class={`portrait ${sel.has(p.id) ? 'selected' : ''} ${s.dead ? 'dead' : ''}`}
             onClick={(e) => !s.dead && g.select(e.shiftKey ? [...new Set([...ui.selection.value, p.id])] : [p.id])}
             onDblClick={() => {
-              g.cam.glideTo(s.x ?? 0, s.z ?? 0);
+              g.recenter(p.id);
               g.openInventory(p.id);
             }}
             onDragOver={(e) => e.preventDefault()}

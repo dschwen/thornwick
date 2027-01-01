@@ -52,17 +52,31 @@ export class TacticalCamera {
     this.collision = collide ? new CameraCollision(world) : null;
   }
 
+  /**
+   * Following a character (set by a move order or recenter, cleared by any pan): the game
+   * feeds its position to `track` every frame while this is on.
+   */
+  tracking = false;
+
   jumpTo(x: number, z: number): void {
     this.targetFocus.set(x, 0, z);
     this.focus.set(x, surfaceAt(this.world, x, z), z);
   }
 
+  /** Glide the view to a point the player picked (stops following). */
   glideTo(x: number, z: number): void {
+    this.tracking = false;
     this.targetFocus.set(x, 0, z);
   }
 
-  /** Pan in camera-relative axes (right, forward) in metres. */
+  /** Keep gliding towards the followed character (does not stop following). */
+  track(x: number, z: number): void {
+    this.targetFocus.set(x, 0, z);
+  }
+
+  /** Pan in camera-relative axes (right, forward) in metres. Stops following. */
   pan(right: number, forward: number): void {
+    this.tracking = false;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     this.targetFocus.x += right * cos - forward * sin;

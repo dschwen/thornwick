@@ -74,6 +74,8 @@ export class Game {
   private last = performance.now();
   private running = true;
   private fogTimer = 0;
+  /** The character that led the last move order: the view follows and recentres on it. */
+  lastMoved: number | null = null;
   readonly explored = new Map<string, Uint8Array>();
   private benchFrames: number[] = [];
   private welcome: Extract<ServerMsg, { t: 'welcome' }> | null = null;
@@ -659,10 +661,16 @@ export class Game {
     return (party.sort((a, b) => (b.s.skills?.lockpicking ?? 0) - (a.s.skills?.lockpicking ?? 0))[0] ?? party[0])!.id;
   }
 
-  moveSelection(x: number, z: number, facing?: number, queue = false): void {
+  /**
+   * Order the selection to walk to (x, z). The view follows the leader of the move
+   * (`follow: false` for the gamepad, whose view is its cursor).
+   */
+  moveSelection(x: number, z: number, facing?: number, queue = false, follow = true): void {
     const ids = this.selectedAlive();
     if (!ids.length) return;
     this.send({ t: 'move', ids, x, z, facing, formation: this.controller.formation, ...(queue ? { queue: true } : {}) });
+    this.lastMoved = ids[0]!;
+    if (follow) this.cam.tracking = true;
     this.fx.marker(x, z);
     // Path preview from the leader (client-side A* on the same nav grid).
     const lead = this.cw.get(ids[0]!);
@@ -673,6 +681,25 @@ export class Game {
         setTimeout(() => this.overlays.hidePath(), 1500);
       }
     }
+  }
+
+  /** Who the view follows: the last character moved, else the first selected, else the leader. */
+  private followTarget(): ClientEntity | null {
+    const here = (e: ClientEntity | undefined | null): e is ClientEntity => !!e && e.s.x !== undefined && e.s.region === this.world?.region;
+    const last = this.lastMoved !== null ? this.cw.get(this.lastMoved) : null;
+    if (here(last)) return last;
+    const sel = this.cw.get(ui.selection.value[0] ?? -1);
+    if (here(sel)) return sel;
+    return this.cw.party().find((p) => here(p) && !p.s.dead) ?? null;
+  }
+
+  /** Recentre the view on (and follow) the last character moved, or `id`. */
+  recenter(id?: number): void {
+    if (id !== undefined) this.lastMoved = id;
+    const e = this.followTarget();
+    if (!e) return;
+    this.cam.tracking = true;
+    this.cam.track(e.s.x ?? 0, e.s.z ?? 0);
   }
 
   openInventory(actor?: number, useWithTarget?: number): void {
@@ -993,6 +1020,10 @@ export class Game {
         this.cam.zoom(frame.shot.look.zoom);
       }
       this.controller.update(frame ? 0 : dt);
+      if (this.cam.tracking && !frame) {
+        const f = this.followTarget();
+        if (f) this.cam.track(f.s.x ?? 0, f.s.z ?? 0);
+      }
       // Dialogue close-up: frame the speaker and the party leader, focus the lens on them.
       const talk = ui.dialogue.value;
       const npc = talk ? this.cw.get(talk.npc) : undefined;

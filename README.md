@@ -41,6 +41,8 @@ Host ports: `CLIENT_PORT` (default 5173) and `SERVER_PORT` (default 8787).
 | Right click / right drag | Context menu / set formation facing |
 | 1–6, Ctrl+A | Select member / all |
 | WASD, Q / E, middle drag, wheel | Pan, rotate, zoom |
+| C · ⌖ button | Recentre on (and follow) the last character moved; any pan lets go |
+| Touch: tap · one-finger drag · pinch · two-finger drag | Click · box-select · zoom · pan the map |
 | Space | Pause (in co-op: vote to pause) |
 | I · J · M · K | Inventory · journal · map · spellbook |
 | Tab | Highlight items and usables |

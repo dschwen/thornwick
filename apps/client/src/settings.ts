@@ -4,7 +4,7 @@ export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
 export const ACTIONS = [
   'pause', 'inventory', 'journal', 'map', 'abilities', 'menu', 'console', 'editor', 'highlight', 'help',
-  'rotateLeft', 'rotateRight', 'panUp', 'panDown', 'panLeft', 'panRight', 'selectAll', 'navDebug', 'tactical',
+  'rotateLeft', 'rotateRight', 'panUp', 'panDown', 'panLeft', 'panRight', 'selectAll', 'navDebug', 'tactical', 'recenter',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -28,6 +28,7 @@ export const DEFAULT_KEYS: Record<Action, string> = {
   selectAll: 'KeyA+Ctrl',
   navDebug: 'F3',
   tactical: 'KeyT',
+  recenter: 'KeyC',
 };
 
 export interface Settings {
