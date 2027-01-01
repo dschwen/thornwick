@@ -102,3 +102,19 @@ describe('animation graph', () => {
     expect(world(robe, belt).distanceTo(belt0)).toBeLessThan(1e-6);
   });
 });
+
+/** No root motion (DESIGN.md §13.3): the walk's rate follows the ground speed. */
+describe('walk rate', () => {
+  it('scales the walk cycle with speed, keeping the party pace as authored', async () => {
+    const { walkRate } = await import('../src/render/entities');
+    expect(walkRate('biped', 4.2)).toBeCloseTo(1.1, 1);
+    expect(walkRate('biped', 2.1) / walkRate('biped', 4.2)).toBeCloseTo(0.5, 2);
+    expect(walkRate('wolf', 5)).toBeCloseTo(1.39, 1);
+    expect(walkRate('biped', 0)).toBeGreaterThan(0.3);
+    expect(walkRate('biped', 50)).toBeLessThanOrEqual(2.2);
+    // All the clips the design names are there for every biped.
+    const { buildRig } = await import('../src/render/characters');
+    const rig = buildRig('human', 0x8844aa);
+    for (const c of ['idle', 'walk', 'attack', 'cast', 'hit', 'die', 'sleep', 'work', 'pray']) expect(rig.actions[c], c).toBeTruthy();
+  });
+});

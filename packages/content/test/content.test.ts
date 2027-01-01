@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildRegion, NavGrid, resolvePlace } from '@world/shared';
-import { buildBundle } from '../src/build';
+import { buildBundle, verifyBundle } from '../src/build';
 import { bundle } from '../src/index';
 import { SEED, makeHost } from './helpers';
 
@@ -8,6 +8,22 @@ describe('content bundle', () => {
   it('rebuilds from source to the committed hash', () => {
     const fresh = buildBundle();
     expect(fresh.hash).toBe(bundle.hash);
+  });
+
+  it('the server re-checks the bundle on start: schema, references and hash (DESIGN.md §12.1)', () => {
+    expect(verifyBundle(bundle).hash).toBe(bundle.hash);
+    const copy = () => JSON.parse(JSON.stringify(bundle)) as typeof bundle;
+    const badType = copy();
+    (badType.items[0] as { weight: unknown }).weight = 'heavy';
+    expect(() => verifyBundle(badType)).toThrow(/schema/);
+    const badRef = copy();
+    badRef.shops[0]!.stock.push({ item: 'no_such_item', qty: 1 });
+    expect(() => verifyBundle(badRef)).toThrow(/reference/);
+    const stale = copy();
+    stale.items[0]!.value += 1;
+    expect(() => verifyBundle(stale)).toThrow(/hash/);
+    // Ids are stable strings, never numbers.
+    for (const list of [bundle.items, bundle.creatures, bundle.quests, bundle.shops]) for (const d of list) expect(typeof d.id).toBe('string');
   });
 
   it('builds every region deterministically', () => {

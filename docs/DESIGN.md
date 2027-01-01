@@ -118,13 +118,13 @@ Aumen) drive and validate every system. All names, art and lore are original.
 ├── apps/
 │   ├── client/               ← @world/client: Vite + three.js
 │   │   └── src/
-│   │       ├── main.ts           boot, wiring, frame loop
+│   │       ├── main.tsx          boot, wiring, frame loop
 │   │       ├── sim.worker.ts     single-player GameHost
 │   │       ├── net/              Transport (worker | WebSocket)
 │   │       ├── state/            ClientWorld (replicated mirror + interpolation)
 │   │       ├── render/           engine, terrain, props, actors, camera, overlays
 │   │       ├── input/            controller (input → Commands)
-│   │       └── ui/               HUD (→ Preact in M2)
+│   │       └── ui/               Preact UI (HUD, panels, dialogue, console)
 │   └── server/               ← @world/server: Node, ws, static hosting in prod
 ├── tools/blender/            ← exporter add-on & scripts (M6)
 ├── assets/                   ← source .blend files, textures (LFS)
@@ -634,10 +634,10 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   neighbours at different levels never show cracks. Dungeons always draw leaves.
   Colour is blended per vertex from the four ground-layer weights (painted splat or
   rules, §8.3), with TSL noise for close-up detail.
-- Trees/rocks/props: `InstancedMesh` per prototype part per 64 m chunk, with LOD0/LOD1
-  swapped by chunk distance. Authored GLBs from the asset library (§13.2) replace the
+- Trees/rocks/props: `InstancedMesh` per prototype part per 32 m cell, with LOD0/LOD1
+  swapped by cell distance. Authored GLBs from the asset library (§13.2) replace the
   procedural stand-ins whenever `assets/index.json` lists them.
-- Beyond 1.8× the LOD distance, trees become **octahedral impostors** (`render/impostor.ts`).
+- Beyond 1.5× the LOD distance, trees become **octahedral impostors** (`render/impostor.ts`).
   - Baking: once per prototype, the tree is rendered from 8×8 hemi-octahedral directions
     into albedo and normal atlases (viewport per cell, mip-mapped).
   - Drawing: one instanced quad per tree. The vertex shader picks the cell nearest the
@@ -824,11 +824,13 @@ components and scripts.
 ### 12.1 Data files
 
 - `/content/**/*.yaml`: items, NPC definitions, schedules, shops, loot tables, quests,
-  spells. Each file validated against a **JSON Schema / Zod** schema at build time and on
-  server start.
-- Stable string IDs (`item.bread`, `npc.edda_miller`). Never numeric IDs in content.
-- Content is compiled into a single versioned bundle (`content-<hash>.json`) that both
-  server and client load; the hash is part of `welcome` (static-world verification).
+  spells. Each file validated against a **Zod** schema at build time. On start the
+  server checks the compiled bundle again (schema, cross-references, and that the hash
+  still matches the contents) and refuses to run on a stale or edited one.
+- Stable string IDs (`bread`, `npc_edda`, `q_mill`). Never numeric IDs in content.
+- Content is compiled into a single versioned bundle (`dist/bundle.json`, carrying its
+  content hash) that both server and client load. The hash is part of `welcome`, and a
+  client whose bundle differs refuses the session (static-world verification).
 
 ### 12.2 Localisation
 
@@ -1218,7 +1220,7 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Layer | Tooling | Examples |
 |---|---|---|
 | Unit | Vitest | noise determinism, A* correctness, ECS queries, quantized glTF attributes converted to WebGPU vertex formats |
-| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair |
+| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; blockers on the dynamic nav layer, doors that will not close on someone, wide gates, every formation shape and facing, crowd separation; the story's witness, day/night and Warden conditions; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair |
 | Host/protocol | Vitest with stub links | welcome → full → delta; disconnect cleanup; version mismatch |
 | Content | Vitest | bundle rebuild hash, every placement/schedule place reachable, buildings enterable, dialogue has required topics, locked gate seals the warden room |
 | Gameplay | Vitest, headless host | quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
@@ -1227,8 +1229,8 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Render LOD | Vitest | quadtree covers the region exactly once, leaves near focus, skirts below edges, grid heights match; impostor cell mapping round-trips over the hemisphere; hair palette stays natural |
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
-| Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate |
-| Server | Vitest | editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
+| Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary |
+| Server | Vitest | content bundle re-checked on start (bad types, dangling references, stale hash refused); editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p |
@@ -1306,7 +1308,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | DOM UI overlay | Text- and window-heavy RPG UI is cheaper and more accessible in HTML/CSS |
 | 2026-12-31 | Docker-first workflow (dev/build/prod targets) | Reproducible toolchain; prod build gated on typecheck + tests |
 | 2026-12-31 | Server host port defaults to 8787 | 8080 is commonly occupied on dev machines |
-| 2026-12-31 | Regions + portals instead of multi-level nav grids | Dungeons are separate regions with their own grid and lighting mode; portals are ordinary usables |
+| 2026-12-31 | Regions + portals instead of multi-level nav grids | Dungeons are separate regions with their own grid and lighting mode; portals are ordinary usables. Floors inside one building later became nav layers (below) |
 | 2026-12-31 | HPA* for long paths, flat A* for short ones | Short paths stay optimal and cheap; long cross-region paths cost a fraction of the expansions |
 | 2026-12-31 | Procedural rigid rigs merged into one SkinnedMesh | No character art needed for the slice; one draw call per character; same clip names as future glTF characters |
 | 2026-12-31 | AI think cadence derived from the clock (`entity % 10` phase) | No per-entity timer to save, so untouched authored creatures round-trip saves without drift |
@@ -1338,3 +1340,5 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-01 | GPU benchmark in a container with NVIDIA userspace unpacked from Launchpad at the host driver's exact version | Measures real-GPU frame rates without installing anything on the host, and keeps working when the archive moves on to a newer driver build |
 | 2027-01-01 | Shadow-only proxy layer for trees; point-light shadows on demand | Shadow passes drew every detailed tree again and were the bulk of the triangles and main-thread time; soft shadows at the tactical camera don't need the detailed mesh, and lanterns rarely have anything moving near them |
 | 2027-01-01 | Ultra targets newer GPUs than the reference tier | Budgets are set for low/medium/high on integrated-class GPUs. Ultra (2× pixel ratio, cascades, 4 point shadows) may exceed them on old cards like the dev machine's GTX 1050 Ti |
+| 2027-01-01 | Trees in 32 m cells, impostors from 1.5× the LOD distance | Measured on a real GPU: finer cells let frustum and shadow culling drop most off-screen trees, and the earlier impostor switch kept the triangle budget |
+| 2027-01-01 | The content bundle is `dist/bundle.json` with its hash inside, not a hash-named file | The client compiles it into Vite's content-hashed output and the server reads it once; the hash in `welcome` does the versioning |

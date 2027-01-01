@@ -241,6 +241,25 @@ export function buildBundle(root = CONTENT_ROOT): Bundle {
   return bundle;
 }
 
+/**
+ * Check a compiled bundle as the server loads it (DESIGN.md §12.1): the same schema and
+ * reference checks as the build, and the hash must still match the contents, so a stale
+ * or hand-edited bundle.json stops the server instead of desyncing its clients.
+ */
+export function verifyBundle(raw: unknown): Bundle {
+  const parsed = ContentBundle.safeParse(raw);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.slice(0, 30).map((i) => `  ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Content schema errors:\n${lines.join('\n')}`);
+  }
+  const errors = validateRefs(parsed.data);
+  if (errors.length) throw new Error(`Content reference errors:\n  ${errors.join('\n  ')}`);
+  const claimed = (raw as { hash?: unknown }).hash;
+  const actual = new Hasher().str(JSON.stringify({ ...parsed.data, hash: '' })).hex();
+  if (claimed !== actual) throw new Error(`Content bundle hash ${String(claimed)} does not match its contents (${actual}): rebuild with npm run content`);
+  return parsed.data;
+}
+
 export function writeBundle(root = CONTENT_ROOT): Bundle {
   const bundle = buildBundle(root);
   const out = join(root, 'dist');

@@ -306,6 +306,8 @@ describe('skyship ferries', () => {
     expect(sim.flags.cure_brewed).toBe(true);
     expect(stage('q_cure')).toBe(100);
     expect(stage('q_shadow')).toBe(100);
+    // Every drained crystal has its light back.
+    for (const shard of ['oljaer', 'aumen', 'far_lantern']) expect(sim.flags[`crystal_${shard}_restored`], shard).toBeDefined();
     // The orbits settle back once the light is home.
     expect(before).toBeGreaterThan(0.3);
     expect(sim.cosmos.decayOf('far_lantern', sim.minutes + 15 * MIN_PER_DAY)).toBeLessThan(before * 0.01);
@@ -313,6 +315,64 @@ describe('skyship ferries', () => {
     function hasItem(def: string): boolean {
       return countItems(sim, party, def) > 0;
     }
+  });
+
+  it('the story’s own rules (DESIGN.md §12.4): every witness tells one thing, the cure waits on night and the Warden', () => {
+    const host = makeHost();
+    const c = join(host, 'c1');
+    const sim = host.sim;
+    const party = sim.partyOf(c.playerId);
+    const me = () => sim.player(c.playerId)!;
+    const go = (id: string): number => {
+      const e = authored(sim, id);
+      const p = sim.posOf(e)!;
+      dev(c, { op: 'teleport', region: p.region, x: p.x + 1.4, z: p.z + 1.4 });
+      run(host, 0.2);
+      return e;
+    };
+    const talk = (id: string, word: string): string => {
+      const npc = go(id);
+      c.cmd({ t: 'talk', id: party[0]!, target: npc });
+      expect(until(host, () => !!me().dialogue, 20), id).toBe(true);
+      run(host, 0.1);
+      say(host, c, word);
+      const text = (c.last('dialogue') as Extract<ServerMsg, { t: 'dialogue' }> | undefined)?.lines.join(' ') ?? '';
+      say(host, c, 'bye');
+      run(host, 0.3);
+      return text;
+    };
+    const use = (id: string): void => {
+      c.cmd({ t: 'use', id: party[0]!, target: go(id) });
+      run(host, 3);
+    };
+    // Before the crystal, nobody has seen a stranger; the drained crystal teaches the word.
+    expect(me().keywords.has('stranger')).toBe(false);
+    use('oljaer_crystal');
+    expect(sim.flags.crystal_oljaer_seen).toBe(true);
+    expect(me().keywords.has('stranger')).toBe(true);
+    // Rook adds one thing: Aumen silver, the cough.
+    expect(talk('npc_rook', 'stranger')).toMatch(/Aumen silver/);
+    expect(sim.flags.w_rook).toBe(true);
+    // In Aumen, Saffa tells of the remedies, once the monument has been seen.
+    dev(c, { op: 'quest', id: 'q_shadow', stage: 40 });
+    dev(c, { op: 'flag', name: 'crystal_aumen_seen', value: true });
+    expect(talk('saffa', 'stranger')).toMatch(/wasting/);
+    expect(sim.flags.w_saffa).toBe(true);
+    // Hesk flew her out, holding her bag like a baby.
+    expect(talk('hesk', 'stranger')).toMatch(/baby/);
+
+    // The cure's ingredients keep their conditions.
+    dev(c, { op: 'quest', id: 'q_shadow', stage: 80 });
+    dev(c, { op: 'quest', id: 'q_cure', stage: 10 });
+    use('warden_urn');
+    expect(sim.flags.warden_ash_taken).toBeUndefined(); // the Warden still walks
+    const hour = () => sim.hourIn('far_lantern');
+    for (let k = 0; k < 30 && !(hour() >= 10 && hour() < 22); k++) dev(c, { op: 'advanceTime', minutes: 60 }), run(host, 0.05);
+    use('lantern_tower');
+    expect(countItems(sim, party, 'starglass_dew')).toBe(0); // no dew by day
+    for (let k = 0; k < 30 && !(hour() >= 22 || hour() < 4); k++) dev(c, { op: 'advanceTime', minutes: 60 }), run(host, 0.05);
+    use('lantern_tower');
+    expect(countItems(sim, party, 'starglass_dew')).toBe(1);
   });
 
   it('loads a save from before a region was renamed, putting everyone back somewhere real', () => {

@@ -64,6 +64,8 @@ export interface View {
   equipKey?: string;
   actionSeq?: number;
   pose: Pose;
+  /** Smoothed ground speed of the rendered pose (m/s), for the walk's playback rate. */
+  gait?: { x: number; z: number; v: number };
   /** Usable animation (door swing, lid) 0..1. */
   openT: number;
   anim?: THREE.Object3D;
@@ -74,8 +76,32 @@ export interface View {
 /** Whether the shards' crystals have been made whole (set from the journal's flags). */
 export const crystals = { restored: false };
 
+/** Ground speed (m/s) at which each rig's walk cycle plays at its authored rate. */
+export const STRIDE_SPEED: Record<string, number> = { biped: 3.8, wolf: 3.6 };
+
+/**
+ * Walk-cycle playback rate for a ground speed, so feet keep pace with the ground instead
+ * of sliding (DESIGN.md §13.3: root motion is not used, animation speed matches velocity).
+ */
+export function walkRate(kind: string, speed: number): number {
+  return Math.min(2.2, Math.max(0.35, speed / (STRIDE_SPEED[kind] ?? STRIDE_SPEED.biped!)));
+}
+
+/**
+ * Shared material library (DESIGN.md §10.3): parts with the same look share one
+ * material, so every chest lid or crystal in the world is drawn with the same pipeline
+ * and state. Nothing edits these per instance; fades and highlights swap materials.
+ */
+const partMats = new Map<string, THREE.MeshStandardMaterial>();
+export function partMaterial(color: number, opts: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+  const key = `${color}|${JSON.stringify(opts)}`;
+  let m = partMats.get(key);
+  if (!m) partMats.set(key, (m = new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...opts })));
+  return m;
+}
+
 function mesh(geo: THREE.BufferGeometry, color: number, parent: THREE.Object3D, x = 0, y = 0, z = 0, opts: THREE.MeshStandardMaterialParameters = {}): THREE.Mesh {
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...opts }));
+  const m = new THREE.Mesh(geo, partMaterial(color, opts));
   m.position.set(x, y, z);
   m.castShadow = true;
   m.receiveShadow = true;
@@ -555,11 +581,19 @@ export class EntityViews {
       }
       if (s.t === 'actor' && v.rig) {
         this.cw.pose(v.e, tick, v.pose);
+        // No root motion (DESIGN.md §13.3): the walk plays at the pace the body really moves.
+        const g = (v.gait ??= { x: v.pose.x, z: v.pose.z, v: 0 });
+        if (dt > 0) {
+          const inst = Math.min(12, Math.hypot(v.pose.x - g.x, v.pose.z - g.z) / dt);
+          g.v += (inst - g.v) * Math.min(1, dt * 8);
+        }
+        g.x = v.pose.x;
+        g.z = v.pose.z;
         this.place(v);
         this.refreshEquipment(v);
         const rig = v.rig;
         if (s.dead) setBase(rig, 'die');
-        else if (s.moving) setBase(rig, 'walk', rig.kind === 'wolf' ? 1.4 : 1.1);
+        else if (s.moving) setBase(rig, 'walk', walkRate(rig.kind, v.gait?.v ?? 0));
         else if (s.activity === 'sleep') setBase(rig, 'sleep');
         else if (s.activity === 'work') setBase(rig, 'work');
         else if (s.activity === 'pray') setBase(rig, 'pray');
