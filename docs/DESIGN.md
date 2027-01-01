@@ -943,6 +943,14 @@ build rejects an id used twice across all regions and states.
 
 - One `.blend` per asset family (`props_village.blend`, `char_human.blend`) plus
   **level files** per region (`region_valley.blend`) that *link* assets.
+  - The asset factory writes the family files to `assets/blend/`: each asset is a
+    collection marked as a Blender asset, with its baked textures packed in.
+  - `tools/blender/make_level.py` imports a region manifest and makes every prop of a
+    family kind an instance of that asset's collection. The collection is linked, with
+    a path relative to the level file, not copied.
+  - `tools/blender/test_level.sh`, run in CI after the asset build, builds
+    `region_oljaer.blend` and checks it after reloading: 1099 props, all linked
+    instances that evaluate. It then exports the manifest unchanged.
 - Scale 1 unit = 1 m, +Z up in Blender (exporter converts to +Y up), origins at the base.
 - Collections: `LOD0`, `LOD1`, `COL` (simple collision boxes), `NAV_BLOCK`, `ROOF`,
   `FLOOR_1`…, `INTERIOR_VOLUME`.

@@ -94,3 +94,5 @@ jobs:
           docker compose --profile tools run --rm blender
           docker compose run --rm --no-deps server npm run pipeline -- --check
           docker compose run --rm --no-deps server npx tsx tools/pipeline/inspect.ts apps/client/public/assets/character_human.glb
+      - name: Region level file links the family assets (§13.1)
+        run: tools/blender/test_level.sh

@@ -3,7 +3,7 @@
  * (tools/blender/test_addon.py): same terrain, same props, plus the test model and
  * nav block, and it must load through the engine's manifest region builder.
  *
- *   npx tsx tools/pipeline/verify-manifest.ts ORIGINAL.json EXPORTED.json
+ *   npx tsx tools/pipeline/verify-manifest.ts ORIGINAL.json EXPORTED.json [--plain]
  */
 import { readFileSync } from 'node:fs';
 import { buildRegion, mergeMarkers, RegionDef, RegionManifest } from '@world/shared';
@@ -31,6 +31,12 @@ for (let i = 0; i < orig.props.length; i++) {
   if (!q) fail(`prop ${p.kind} at ${p.x},${p.z} lost`);
   const dyaw = Math.abs(Math.atan2(Math.sin(q!.yaw - p.yaw), Math.cos(q!.yaw - p.yaw)));
   if (dyaw > 1e-3 || Math.abs(q!.scale - p.scale) > 1e-3) fail(`prop ${p.kind} transform changed: ${JSON.stringify([p, q])}`);
+}
+// `--plain`: a file with no test edits (a region level file, test_level.py): terrain and
+// props must survive, nothing else is expected.
+if (process.argv.includes('--plain')) {
+  console.log(`[verify-manifest] OK (plain): ${out.props.length} props, max height diff ${maxDiff.toExponential(2)}`);
+  process.exit(0);
 }
 const m = out.models.find((x) => x.file === 'test_statue.glb');
 if (!m || Math.abs(m.x - 130) > 1e-3 || Math.abs(m.z - 120) > 1e-3) fail(`statue model missing or misplaced: ${JSON.stringify(out.models)}`);

@@ -172,7 +172,11 @@ def save_png(img, path):
     img.save()
 
 
+LAST_EXPORT = []
+
+
 def export_glb(path, objs, skins=False):
+    LAST_EXPORT[:] = list(objs)
     activate(*objs)
     bpy.ops.export_scene.gltf(
         filepath=path,
@@ -681,19 +685,70 @@ BUILDERS = {
 }
 
 
+# DESIGN.md §13.1: one .blend per asset family; region level files link from them.
+FAMILIES = {
+    "props_village": ["oak", "pine", "rock"],
+    "char_human": ["character_human", "character_skeleton"],
+}
+
+
+def save_part(name, parts_dir):
+    """Keep the asset just exported as a collection named after it, in a part file."""
+    col = bpy.data.collections.new(name)
+    bpy.context.scene.collection.children.link(col)
+    keep = set(LAST_EXPORT)
+    for o in list(keep):
+        keep.update(o.children_recursive)
+    for o in keep:
+        for c in list(o.users_collection):
+            c.objects.unlink(o)
+        col.objects.link(o)
+    for img in bpy.data.images:
+        if img.has_data and not img.packed_file:
+            img.pack()
+    path = os.path.join(parts_dir, name + ".blend")
+    bpy.data.libraries.write(path, {col}, fake_user=True, compress=True)
+    return path
+
+
+def assemble_families(parts_dir, blend_dir):
+    """Append every part into its family file, one collection per asset, marked as assets."""
+    for family, names in FAMILIES.items():
+        present = [n for n in names if os.path.exists(os.path.join(parts_dir, n + ".blend"))]
+        if not present:
+            continue
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        for n in present:
+            with bpy.data.libraries.load(os.path.join(parts_dir, n + ".blend"), link=False) as (src, dst):
+                dst.collections = [c for c in src.collections if c == n]
+            for col in dst.collections:
+                bpy.context.scene.collection.children.link(col)
+                col.asset_mark()
+                col["thornwick_asset"] = n
+        path = os.path.join(blend_dir, family + ".blend")
+        bpy.ops.wm.save_as_mainfile(filepath=path, compress=True)
+        print("[assets] wrote", path, "(" + ", ".join(present) + ")")
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="assets/models")
+    ap.add_argument("--blend", default="assets/blend")
     ap.add_argument("--only", default="")
     args = ap.parse_args(argv)
     out = os.path.abspath(args.out)
     tex = os.path.join(out, "textures")
     os.makedirs(tex, exist_ok=True)
+    blend_dir = os.path.abspath(args.blend)
+    parts = os.path.join(blend_dir, "parts")
+    os.makedirs(parts, exist_ok=True)
     names = [n for n in args.only.split(",") if n] or list(BUILDERS)
     for n in names:
         print("[assets] building", n)
         BUILDERS[n](out, tex)
+        save_part(n, parts)
+    assemble_families(parts, blend_dir)
     print("[assets] done:", ", ".join(names))
 
 
