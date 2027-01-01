@@ -1304,3 +1304,6 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | Nav layers as spaces `region#level` | Every system that asked "same region?" now asks "same space?"; region-wide things (interest, story, saves) are unchanged |
 | 2026-12-31 | One Cosmos per Simulation, driven by replicated flags | Crystal repair is world state: one server's worlds don't share a sky, and clients agree via the journal |
 | 2026-12-31 | Open to co-op by uploading the save | Reuses save/load and token identities; no live migration protocol is needed, and the server validates the save before it becomes a world |
+| 2027-01-01 | Colour grades baked to 17³ LUTs, three per look blended by sun height | Artists tune a few numbers per region in YAML; the post pass is three texture lookups, and day, dusk and night blend smoothly |
+| 2027-01-01 | Armour skinned to the body's skeleton and fitted to per-bone extents | Pieces deform with every clip and foot IK, and the same code dresses procedural and authored bodies |
+| 2027-01-01 | Mods in QuickJS-WASM with a JSON bridge and a deterministic instruction budget | Same ScriptContext as built-in scripts; no clock or Math.random keeps hosts deterministic, and a budget (not wall time) keeps runaway mods from stalling the tick reproducibly |
