@@ -183,6 +183,15 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       for (let i = 0; i < 10; i++) mesh(new THREE.BoxGeometry(0.9, 0.08, 0.3), 0x7a5a36, root, 0, 0.3 + i * 0.3, i * 0.25);
       for (const x of [-0.48, 0.48]) mesh(new THREE.BoxGeometry(0.08, 0.12, 3.2), 0x5a3b22, root, x, 1.6, 1.1, {}).rotation.x = -Math.atan2(3, 2.5);
       break;
+    case 'high_window': {
+      // An upper window standing open (DESIGN.md §1). The house leaves the opening
+      // empty here (props.ts); this draws the shutters swung out against the wall and
+      // a rope tied off at the sill. Sill height matches the upper window row.
+      const sill = 3.52;
+      for (const sx of [-1, 1]) mesh(new THREE.BoxGeometry(0.04, 0.9, 0.44), 0x6a4a2a, root, sx * 0.47, sill + 0.45, -0.18);
+      mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 4), 0xb8a070, root, 0.3, sill - 0.6, -0.36);
+      break;
+    }
     case 'stairs_down':
       // The top of the flight: an opening in the floor with a dark drop.
       mesh(new THREE.BoxGeometry(0.9, 0.02, 0.9), 0x1a1410, root, 0, 0.01, 0);
@@ -436,7 +445,8 @@ export class EntityViews {
 
   private place(v: View, snap = false): void {
     const p = snap ? { x: v.e.s.x ?? 0, z: v.e.s.z ?? 0, yaw: v.e.s.yaw ?? 0 } : v.pose;
-    v.obj.position.set(p.x, this.floorY(v, p.x, p.z), p.z);
+    // A crate on a stack sits on the ones beneath it (0.8 m each).
+    v.obj.position.set(p.x, this.floorY(v, p.x, p.z) + (v.e.s.stack ?? 0) * 0.8, p.z);
     v.obj.rotation.y = p.yaw;
   }
 

@@ -17,6 +17,13 @@ ui:
   load: Load
   join_online: Join Online World
   world_name: World
+  account_name: Account
+  password: Password
+  sign_in: Sign in
+  sign_up: Create account
+  sign_out: Sign out
+  signed_in: "Signed in as {name}: your parties follow you to any device."
+  account_hint: Optional. Without an account, this browser remembers your party in each world.
   player_name: Your name
   start: Begin
   options: Options
@@ -95,6 +102,9 @@ ui:
   reduce_motion: Reduce motion
   subtitle_size: Text size
   autopause: Pause when enemies appear
+  pause_lowhp: Pause when a member is badly hurt
+  pause_spell: Pause when a spell goes off
+  pause_round: Pause at the end of each round
   show_markers: Show quest hints on the map
   keybindings: Key bindings
   press_key: Press a key…
@@ -216,6 +226,9 @@ usable:
   campfire: Campfire
   barrow_door: Barrow entrance
   stairs: Stairs up
+  stairs_up: Stairs up
+  stairs_down: Stairs down
+  high_window: Open loft window
   shrine: Ancient shrine
   lever: Lever
   crystal_small: Heart-stone
@@ -578,6 +591,7 @@ msg:
   learned: "New topic: {keyword}"
   no_path: "{name} can't find a way there."
   need_axe: "You need an axe to fell a tree."
+  too_high: "It is out of reach. Stack {n} crates beneath it and climb up."
   felled: "{name} fells the tree. Timber!"
   locked: It's locked.
   unlocked: Unlocked.

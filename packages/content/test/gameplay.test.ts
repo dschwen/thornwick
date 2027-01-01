@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countItems, decode, encode, GameHost, goldOf, type Entity, type ServerMsg } from '@world/shared';
+import { countItems, damage, decode, encode, GameHost, goldOf, type Entity, type ServerMsg } from '@world/shared';
 import { authored, dist, join, makeHost, run, until, type TestClient } from './helpers';
 
 const dev = (c: TestClient, op: Record<string, unknown>): void => c.cmd({ t: 'dev', op } as never);
@@ -203,7 +203,7 @@ describe('combat', () => {
   it('the party kills a wolf and earns experience', () => {
     const host = makeHost();
     const c = join(host, 'a');
-    c.cmd({ t: 'options', autoPause: false });
+    c.cmd({ t: 'options', autoPause: { sighted: false, lowHp: false, spellDone: false, roundEnd: false } });
     dev(c, { op: 'teleport', region: 'oljaer', x: 160, z: 100 });
     run(host, 0.1);
     dev(c, { op: 'spawn', kind: 'creature', def: 'wolf', x: 166, z: 100 });
@@ -223,10 +223,40 @@ describe('combat', () => {
     expect(c.last('snap')!.paused).toBe(true);
   });
 
+  it('fights in rounds with initiative, and pauses at round end and on low HP when asked (§11.2)', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    c.cmd({ t: 'options', autoPause: { sighted: false, lowHp: false, spellDone: false, roundEnd: true } });
+    dev(c, { op: 'teleport', region: 'oljaer', x: 160, z: 100 });
+    run(host, 0.1);
+    dev(c, { op: 'spawn', kind: 'creature', def: 'hollow_warden', x: 166, z: 100 });
+    const sim = host.sim;
+    // Combat starts; the next round boundary pauses the game.
+    expect(until(host, () => sim.paused, 20)).toBe(true);
+    const fighters = sim.partyOf(c.playerId).map((e) => sim.world.get(e, 'combatant')!).filter((x) => x.initiative !== undefined);
+    expect(fighters.length).toBeGreaterThan(0);
+    for (const f of fighters) {
+      expect(f.initiative).toBeGreaterThanOrEqual(0);
+      expect(f.initiative).toBeLessThanOrEqual(9);
+    }
+    const rounds = c.msgs.flatMap((m) => (m.t === 'snap' ? m.ev : [])).filter((e) => e.k === 'round');
+    expect(rounds.length).toBe(1);
+    // Low HP: switch triggers, unpause, hurt a member past 30 %.
+    c.cmd({ t: 'options', autoPause: { roundEnd: false, lowHp: true } });
+    c.cmd({ t: 'pause', paused: false });
+    run(host, 0.1);
+    expect(sim.paused).toBe(false);
+    const victim = sim.partyOf(c.playerId)[1]!;
+    const st = sim.world.get(victim, 'stats')!;
+    damage(sim, victim, st.hp - Math.max(1, Math.floor(st.maxHp * 0.2)), null, false);
+    run(host, 0.1);
+    expect(sim.paused).toBe(true);
+  });
+
   it('casts abilities with mana and cooldown', () => {
     const host = makeHost();
     const c = join(host, 'a');
-    c.cmd({ t: 'options', autoPause: false });
+    c.cmd({ t: 'options', autoPause: { sighted: false, lowHp: false, spellDone: false, roundEnd: false } });
     dev(c, { op: 'teleport', region: 'oljaer', x: 160, z: 100 });
     run(host, 0.1);
     dev(c, { op: 'spawn', kind: 'creature', def: 'skeleton', x: 170, z: 100 });

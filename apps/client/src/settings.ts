@@ -42,6 +42,10 @@ export interface Settings {
   colorblind: boolean;
   reduceMotion: boolean;
   autoPause: boolean;
+  /** More auto-pause triggers (DESIGN.md §11.2). */
+  pauseLowHp: boolean;
+  pauseSpell: boolean;
+  pauseRound: boolean;
   showMarkers: boolean;
   /** Tactical slow-motion while the key is held (true) or toggled per press (false). */
   tacticalHold: boolean;
@@ -60,6 +64,9 @@ const DEFAULTS: Settings = {
   colorblind: false,
   reduceMotion: false,
   autoPause: true,
+  pauseLowHp: true,
+  pauseSpell: false,
+  pauseRound: false,
   showMarkers: true,
   tacticalHold: false,
   keys: { ...DEFAULT_KEYS },
@@ -104,4 +111,10 @@ export function actionFor(e: KeyboardEvent): Action | null {
 
 export function keyLabel(k: string): string {
   return k.replace(/^Key/, '').replace(/^Digit/, '').replace('Backquote', '`').replace('+Ctrl', ' + Ctrl').replace('+Alt', ' + Alt');
+}
+
+/** The auto-pause triggers as the host's `options` command wants them. */
+export function autoPauseOptions(): { sighted: boolean; lowHp: boolean; spellDone: boolean; roundEnd: boolean } {
+  const s = settings.value;
+  return { sighted: s.autoPause, lowHp: s.pauseLowHp, spellDone: s.pauseSpell, roundEnd: s.pauseRound };
 }

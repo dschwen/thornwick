@@ -10,6 +10,42 @@ import { log, toast, ui } from './state/store';
 
 /** The running session (null in the main menu). */
 export const game = signal<Game | null>(null);
+
+/**
+ * The signed-in account (DESIGN.md §7.7): its name and session JWT. Signed in, the JWT
+ * is the token for every world, so the same party comes back on any device. Signed
+ * out, each world keeps its own anonymous token (`token:<world>`).
+ */
+export interface AccountSession {
+  name: string;
+  token: string;
+}
+
+const storedAccount = ((): AccountSession | null => {
+  try {
+    const a = JSON.parse(localStorage.getItem('account') ?? 'null') as AccountSession | null;
+    return a && typeof a.token === 'string' && typeof a.name === 'string' ? a : null;
+  } catch {
+    return null;
+  }
+})();
+export const account = signal<AccountSession | null>(storedAccount);
+
+/** Sign in, or create the account first (`create`). Returns an error message, or null. */
+export async function signIn(name: string, password: string, create: boolean): Promise<string | null> {
+  const r = await fetch(create ? '/api/accounts' : '/api/sessions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, password }) }).catch(() => null);
+  if (!r) return 'The game server is not reachable.';
+  const body = (await r.json().catch(() => ({}))) as { token?: string; account?: { name: string }; error?: string };
+  if (!r.ok || !body.token || !body.account) return body.error ?? `Sign-in failed (${r.status})`;
+  account.value = { name: body.account.name, token: body.token };
+  localStorage.setItem('account', JSON.stringify(account.value));
+  return null;
+}
+
+export function signOut(): void {
+  account.value = null;
+  localStorage.removeItem('account');
+}
 let engine: Engine | null = null;
 
 const DEV = import.meta.env.DEV || new URLSearchParams(location.search).has('dev');
@@ -68,7 +104,7 @@ export async function loadGame(id: string, name: string): Promise<void> {
 export function joinWorld(world: string, name: string): Promise<void> {
   return begin(async (e) => {
     const tr = await socketTransport(world);
-    return new Game(e, tr, { name, token: localStorage.getItem(`token:${world}`) ?? undefined });
+    return new Game(e, tr, { name, token: account.value?.token ?? localStorage.getItem(`token:${world}`) ?? undefined });
   });
 }
 
@@ -80,13 +116,15 @@ export async function openToCoop(worldName: string, playerName: string): Promise
   const g = game.value;
   if (!g) return;
   const save = JSON.parse(await g.saveData()) as Record<string, unknown>;
-  const r = await fetch('/api/worlds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: worldName, save }) });
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (account.value) headers.authorization = `Bearer ${account.value.token}`;
+  const r = await fetch('/api/worlds', { method: 'POST', headers, body: JSON.stringify({ name: worldName, save }) });
   const body = (await r.json()) as { id?: string; token?: string; error?: string };
   if (!r.ok || !body.id || !body.token) {
     ui.error.value = body.error ?? `Could not open to co-op (${r.status})`;
     return;
   }
-  localStorage.setItem(`token:${body.id}`, body.token);
+  if (!account.value) localStorage.setItem(`token:${body.id}`, body.token);
   await joinWorld(body.id, playerName);
   toast(t('ui.coop_opened', { world: worldName }));
 }

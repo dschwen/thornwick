@@ -59,6 +59,8 @@ export interface EntityState {
   // usable / container
   usable?: string;
   open?: boolean;
+  /** Crates under this one (stacked crates, DESIGN.md §1). */
+  stack?: number;
   locked?: boolean;
   container?: boolean;
   text?: string | null;
@@ -81,6 +83,10 @@ export type GameEvent =
   | { k: 'level'; to: string; id: number; level: number }
   | { k: 'sighted'; to: string }
   | { k: 'rested'; to: string | null }
+  /** Auto-pause triggers (DESIGN.md §11.2): a member fell below 30 % HP, a spell or ability went off, a combat round ended. */
+  | { k: 'lowhp'; to: string; id: number }
+  | { k: 'spelldone'; to: string; id: number }
+  | { k: 'round'; to: string; round: number }
   /** A party crossed the sky on a skyship ferry; `departed`/`arrived` are game minutes. */
   | { k: 'voyage'; player: string; route: string; from: string; to: string; departed: number; arrived: number };
 

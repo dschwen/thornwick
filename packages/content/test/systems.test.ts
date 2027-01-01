@@ -313,6 +313,64 @@ describe('felling trees (DESIGN.md §8.1)', () => {
   });
 });
 
+describe('stacking crates to reach a window (DESIGN.md §1)', () => {
+  it('pushes one crate onto another, climbs the stack and goes in through the loft window', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const sim = host.sim;
+    const lead = sim.partyOf(c.playerId)[0]!;
+    const window = authored(sim, 'loft_window');
+    const b = authored(sim, 'yard_crate_b');
+    const cc = authored(sim, 'yard_crate_c');
+    const pos = (e: number) => sim.world.get(e, 'transform')!;
+    // Push `crate` once from the side opposite `dir`.
+    const push = (crate: number, dx: number, dz: number): void => {
+      const t = pos(crate);
+      c.cmd({ t: 'dev', op: { op: 'teleport', region: 'oljaer', x: t.x - dx * 1.1, z: t.z - dz * 1.1 } } as never);
+      run(host, 0.1);
+      const lt = pos(lead);
+      lt.x = t.x - dx * 1.1;
+      lt.z = t.z - dz * 1.1;
+      c.cmd({ t: 'push', id: lead, target: crate });
+      run(host, 1.5);
+    };
+    // Too high without a stack.
+    c.cmd({ t: 'dev', op: { op: 'teleport', region: 'oljaer', x: 126.8, z: 157.6 } } as never);
+    run(host, 0.2);
+    c.cmd({ t: 'use', id: lead, target: window });
+    run(host, 2);
+    expect(pos(lead).level ?? 0).toBe(0);
+    expect(c.msgs.some((m) => m.t === 'snap' && m.ev.some((e) => e.k === 'msg' && e.text.key === 'msg.too_high'))).toBe(true);
+    // Crate B east twice and north once, under the window.
+    push(b, 1, 0);
+    push(b, 1, 0);
+    push(b, 0, -1);
+    expect([pos(b).x, pos(b).z]).toEqual([126.5, 157.5]);
+    // One crate is not enough.
+    c.cmd({ t: 'use', id: lead, target: window });
+    run(host, 2);
+    expect(pos(lead).level ?? 0).toBe(0);
+    // Crate C west twice, north once, then west again: it climbs onto B.
+    push(cc, -1, 0);
+    push(cc, -1, 0);
+    push(cc, 0, -1);
+    expect([pos(cc).x, pos(cc).z]).toEqual([127.5, 157.5]);
+    push(cc, -1, 0);
+    expect([pos(cc).x, pos(cc).z]).toEqual([126.5, 157.5]);
+    expect(sim.world.get(cc, 'usable')!.stack).toBe(1);
+    expect(sim.entityState(cc, c.playerId)!.stack).toBe(1);
+    // The bottom crate cannot move while carrying another.
+    push(b, 1, 0);
+    expect([pos(b).x, pos(b).z]).toEqual([126.5, 157.5]);
+    // Now the window is in reach: the party climbs in to the loft (level 1).
+    c.cmd({ t: 'use', id: lead, target: window });
+    expect(until(host, () => pos(lead).level === 1, 20)).toBe(true);
+    // The stack is kept in saves.
+    const again = makeHost({ save: JSON.parse(JSON.stringify(serializeSave(sim))) });
+    expect(again.sim.world.get(cc, 'usable')!.stack).toBe(1);
+  });
+});
+
 describe('co-op pause votes count only connected players', () => {
   it('pauses when everyone online agrees, even with offline players restored from the save', () => {
     const first = makeHost({ persistent: true } as never);

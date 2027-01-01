@@ -98,6 +98,11 @@ placements:
   - { id: yard_crate, type: usable, usable: barrel, def: crate, x: 134.5, z: 146.5, pushable: true }
   # the tavern loft (nav level 1, DESIGN.md §8.6), up a flight in the north-east corner
   - { id: tavern_stairs_up, type: usable, usable: portal, def: stairs_up, x: 132.5, z: 149.5, portal: { region: oljaer, x: 131.5, z: 152.5, level: 1 }, blocks: true }
+  # Round the back of the tavern, a loft window stands open above the yard: stack the two
+  # crates beneath it and climb in (DESIGN.md §1).
+  - { id: loft_window, type: usable, usable: portal, def: high_window, x: 126.8, z: 156.55, reach: 2, portal: { region: oljaer, x: 126.5, z: 154.5, level: 1 }, blocks: false }
+  - { id: yard_crate_b, type: usable, usable: barrel, def: crate, x: 124.5, z: 158.5, pushable: true }
+  - { id: yard_crate_c, type: usable, usable: barrel, def: crate, x: 129.5, z: 158.5, pushable: true }
   - { id: tavern_stairs_down, type: usable, usable: portal, def: stairs_down, level: 1, x: 132.5, z: 152.5, portal: { region: oljaer, x: 131.5, z: 149.5 }, blocks: true }
   - { id: loft_bed, type: usable, usable: bed, def: bed, level: 1, x: 124.5, z: 154.5 }
   - { id: loft_chest, type: usable, usable: chest, def: chest, level: 1, x: 126.5, z: 154.5, contents: [{ item: bread, qty: 1 }, { item: gold, qty: 9 }] }

@@ -276,6 +276,7 @@ export function spawnUsable(sim: Simulation, p: Placement, region: string): Enti
     blocks: p.blocks ?? ['chest', 'bed', 'station', 'barrel', 'well'].includes(kind),
     radius: p.radius ?? 0,
     pushable: !!p.pushable,
+    ...(p.reach ? { reach: p.reach } : {}),
   });
   if (kind === 'chest' || kind === 'barrel' || p.contents) {
     sim.world.add(e, 'container', { maxWeight: 200, maxBulk: 40 });

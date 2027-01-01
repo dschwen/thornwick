@@ -19,7 +19,7 @@ export * from './sim/spatial';
 export { resolvePlace, scheduledAt, settleSchedules } from './sim/schedule';
 export { setQuestStage } from './sim/quests';
 export { priceOf } from './sim/trade';
-export { isHostile, weaponOf, defenseOf } from './sim/combat';
+export { damage, isHostile, weaponOf, defenseOf } from './sim/combat';
 export { buildEntityState } from './sim/state';
 export { spawnCreature, doorFootprint, recruit, MAX_PARTY } from './sim/spawn';
 export { INK_EXTERNALS } from './sim/dialogue';

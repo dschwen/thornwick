@@ -317,6 +317,19 @@ visually) is possible because the nav grid is identical on both sides.
 - Interaction range and line-of-sight checks on `use/pickUp/talk` (M3).
 - Server-side command log per session for abuse investigation and replays.
 - Auth: anonymous in M1; signed session tokens (JWT) with an account service in M5.
+  Both are in place (`apps/server/src/accounts.ts`, `auth.ts`):
+  - **Anonymous:** a world-bound HMAC token `v1.<playerId>.<sig>` kept in the browser
+    per world.
+  - **Accounts:** `POST /api/accounts` registers a name and password (scrypt, salted;
+    names unique regardless of case) and `POST /api/sessions` signs in. Both return an
+    HS256 JWT (`sub` = account id, 30 days), and `GET /api/me` checks a bearer token.
+    Sign-ins are limited to 10 a minute per address. Accounts live in the store's meta
+    table, so SQLite and Postgres hold them alike.
+  - A JWT presented in `hello` makes the account id the player id in **every** world, so
+    the party follows its owner to another browser or device. *Open to co-op* uploads
+    a signed-in player's game under their account.
+  - The main menu's online tab has the sign-in / create-account form. Without an
+    account, play stays anonymous as before.
 
 ### 7.8 Scaling path (beyond the 6-player target)
 
@@ -616,6 +629,11 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   swapped at runtime when gear changes (visible equipment is a must).
 - Animation graph: locomotion blend space (idle/walk/run by speed), upper-body layer for
   actions (attack, cast, use), additive hit reactions, IK foot placement on slopes.
+  Every base clip (idle, walk, work, pray, sleep, die) is split into a lower-body action
+  (root, hips, legs) and an upper-body action. An attack or cast plays on the upper
+  layer only: the base's upper half fades out while it plays and fades back in, in step
+  with the legs, when it ends. The walk keeps the legs meanwhile. The hit clip is made
+  additive (`makeClipAdditive`) and lies on top of whatever plays.
   Foot IK (`applyFootIk`) runs after the mixer for bipeds within 25 m of the focus: the
   hips drop to the lower foot's ground, then each leg is re-solved as a two-bone chain
   (law of cosines) so both feet meet the terrain. It is undone before the next mixer
@@ -629,7 +647,9 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
   decals; formation ghost on right-drag.
 - **Occlusion:** characters behind walls get a silhouette outline (stencil/depth-test
   pass). Occluding roofs and walls near the camera-to-party line fade with screen-door
-  dithering.
+  dithering. Each frame, a building whose box the segment from the camera to the focus
+  crosses (and which the focus is not inside) fades its roof to 35 % and swaps its
+  merged walls to a dithered copy of their material.
 - Optional "highlight interactables" key (Tab) outlines usable objects and items.
 
 ### 10.7 Quality tiers
@@ -693,6 +713,13 @@ benchmark at first launch.
   Shift-click (or Shift-drag) adds a move after the current one (`mover.queue`, up to 16
   waypoints), and a plain order replaces the queue.
 - Auto-pause options: enemy sighted, member low HP, spell finished, round end.
+  Each is a per-player switch in Options (the `options` command), and the sim emits an
+  event for each: `sighted`, `lowhp` (a member drops below 30 % HP), `spelldone` (a
+  spell or ability goes off), `round` (a round ends during a fight). Solo hosts pause on
+  the ones the player turned on.
+- Rounds: at every 6 s boundary each fighter rolls **initiative** (d6 + weapon speed ÷ 3 −
+  Finesse modifier, a segment 0–9), and their next action waits for that segment of
+  the round. Within the round, actions take their weapon's or ability's segments.
 - Deterministic resolution in `rules/` using the sim's seeded RNG; all rolls logged to a
   combat log the UI displays.
 
@@ -735,6 +762,13 @@ A pure, swappable module (`packages/shared/src/rules/`, M5):
 `look`, `use` (double-click), `take`, `drop`, `give`, `talk`, `attack`, `cast`, `lockpick`,
 `push`. Each maps to a command and, server-side, to a handler chosen by the target's
 components and scripts.
+
+- `push` moves a pushable thing one cell along the main axis away from the pusher. A crate
+  pushed against another crate climbs on top (`usable.stack`, up to 3 high, saved and
+  replicated), and a crate with another on it won't budge.
+- A usable with `reach: n` (a high window) can only be used while a stack of n crates stands
+  within 1.8 m of it. The example from §1 is in Oljaer: the loft window behind the tavern
+  opens onto the loft (nav level 1), and the two yard crates stack beneath it.
 
 ### 11.7 Economy, crafting, survival-lite
 
@@ -1109,8 +1143,8 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Render LOD | Vitest | quadtree covers the region exactly once, leaves near focus, skirts below edges, grid heights match; impostor cell mapping round-trips over the hemisphere; hair palette stays natural |
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
-| Server | Vitest | token auth, SQLite world persistence, party restore by token |
-| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; two-client co-op with pause voting |
+| Server | Vitest | token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
+| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; two-client co-op with pause voting; account sign-up and sign-in on a second browser profile |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 
 ## 20. Performance budgets
@@ -1134,10 +1168,10 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | # | Milestone | Content | Status |
 |---|---|---|---|
 | **M1** | **Foundation** | Monorepo, Docker dev/build/prod, shared sim (ECS, terrain, nav grid, A*), GameHost in worker *and* server, protocol v1, snapshot interpolation, WebGPU renderer with fallback, chunked terrain, instanced props, village, day/night & lanterns, tactical camera, selection & formation moves, NPC daily schedules, HUD, nav debug overlay, tests | ✅ |
-| **M2** | **Characters & UI** | Animated procedural rigs (AnimationMixer clips, skinned single-draw bodies), Preact UI shell, dev console, golden + e2e tests in CI, per-player party colours | ✅ |
-| **M3** | **Living objects** | Item/container/equipment model, use/take/drop/use-with, doors in nav, hollow buildings with roof dither fade, region portals, nav layers within a region (the tavern loft), binary protocol + interest management, save/load (IndexedDB/OPFS + SQLite/Postgres) | ✅ |
+| **M2** | **Characters & UI** | Animated procedural rigs (AnimationMixer clips, skinned single-draw bodies, upper-body action layer, additive hit reactions), Preact UI shell, dev console, golden + e2e tests in CI, per-player party colours | ✅ |
+| **M3** | **Living objects** | Item/container/equipment model, use/take/drop/use-with, doors in nav, hollow buildings with roof dither fade (and roof/wall fades for buildings between the camera and the party), region portals, nav layers within a region (the tavern loft), crate stacking to reach a high window, binary protocol + interest management, save/load (IndexedDB/OPFS + SQLite/Postgres) | ✅ |
 | **M4** | **Conversation** | Ink integration, keyword topics, global and per-player flags, quests & journal, barks, shops, co-op watching and choice votes | ✅ |
-| **M5** | **Combat** | Hearth & Steel rules, RTwP, abilities/spells with AoE decals, party AI presets, auto-pause, co-op pause voting, token identities, world lobby, line of sight for reach, per-client bandwidth caps (priority accumulator) | ✅ |
+| **M5** | **Combat** | Hearth & Steel rules, RTwP, abilities/spells with AoE decals, party AI presets, auto-pause, co-op pause voting, combat rounds with initiative, all four auto-pause triggers, token identities and JWT accounts, world lobby, line of sight for reach, per-client bandwidth caps (priority accumulator) | ✅ |
 | **M6** | **Pipeline & editor** | Blender region add-on (heightfield, props, nav blocks, models, §13.1 markers and collections; import + export), gltf-transform/meshopt pipeline with LODs (hand-made LOD1 honoured), in-engine editor with write-back to YAML | ✅ |
 | **M7** | **Presentation** | CSM (ultra), pooled point lights with up to 4 point-light shadows, Rapier camera collision, post stack (GTAO, bloom, grading, FXAA), noise-detailed terrain, TSL water, wind grass, weather (clear/overcast/rain/storm/fog with lightning, rain streaks, wind, rain and thunder audio), procedural audio and music, quality tiers with auto-benchmark | ✅ |
 | **M8** | **Vertical slice** | Oljaer village shard (village, forest, bandit camp, wolf den, hermit) + barrow crypt; 10 quests, 7 NPCs with schedules, EN + partial DE | ✅ |
@@ -1192,7 +1226,7 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2026-12-31 | AI think cadence derived from the clock (`entity % 10` phase) | No per-entity timer to save, so untouched authored creatures round-trip saves without drift |
 | 2026-12-31 | Authored entities saved as diffs | Saves stay small; content updates flow into old saves for untouched objects |
 | 2026-12-31 | Ink choices at knot level, keywords as `[[kw]]` markup | Ink's compiler requires diverts for choices inside conditionals; markup keeps keyword teaching in the writer's hands |
-| 2026-12-31 | Opaque HMAC tokens instead of accounts | Co-op identity (rejoin your party) without a user database; accounts can be layered on later |
+| 2026-12-31 | Opaque HMAC tokens for anonymous play, JWT accounts on top | Rejoining needs no user database. Accounts (§7.7) add one identity across worlds and devices, kept in the existing store |
 | 2026-12-31 | e2e via host networking on `localhost` | Keeps the page a secure context (WebGPU, `crypto.randomUUID`, CompressionStream) |
 | 2026-12-31 | Assets generated by scripts in headless Blender | Reproducible, reviewable as code, and runnable in CI. Artists can replace any GLB by name without touching the engine |
 | 2026-12-31 | Authored bones point up with roll 0 | glTF rest rotations become identity, so procedural clips drive authored skeletons directly |

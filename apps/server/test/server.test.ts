@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createContent } from '@world/content';
 import { GameHost, PROTOCOL_VERSION, serializeSave, type ServerMsg } from '@world/shared';
+import { AccountService, Jwt, RateLimit } from '../src/accounts';
 import { TokenAuth } from '../src/auth';
 import { WorldStore } from '../src/store';
 import { WorldManager } from '../src/worlds';
@@ -17,6 +18,76 @@ describe('token auth', () => {
   it('gives a fresh identity for a forged token', () => {
     const r = auth.forWorld('w1')('v1.u_aaaaaaaaaaaa.nope');
     expect(r.playerId).not.toBe('u_aaaaaaaaaaaa');
+  });
+});
+
+describe('accounts and session JWTs (DESIGN.md §7.7)', () => {
+  it('registers, signs in and verifies; rejects wrong passwords, forged and expired tokens', () => {
+    const store = new WorldStore(':memory:');
+    const jwt = new Jwt('s3cret');
+    const accounts = new AccountService(store, jwt);
+    const { account, token } = accounts.register('Ann Vale', 'correct horse');
+    expect(account.id).toMatch(/^a_[0-9a-f]{12}$/);
+    expect(token.split('.')).toHaveLength(3);
+    const claims = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8'));
+    expect(claims).toMatchObject({ sub: account.id, name: 'Ann Vale', iss: 'thornwick' });
+    expect(accounts.verify(token)).toEqual(account);
+    // Names are unique, case-insensitive; weak passwords and odd names are refused.
+    expect(() => accounts.register('ann vale', 'another one')).toThrow(/taken/);
+    expect(() => accounts.register('Bo', 'long enough')).toThrow(/Names/);
+    expect(() => accounts.register('Bob', 'short')).toThrow(/Passwords/);
+    // Login.
+    expect(accounts.login('ANN VALE', 'correct horse')?.account.id).toBe(account.id);
+    expect(accounts.login('Ann Vale', 'wrong horse')).toBeNull();
+    expect(accounts.login('Nobody', 'correct horse')).toBeNull();
+    // Tampering and expiry.
+    const [h, b] = token.split('.');
+    const evil = Buffer.from(JSON.stringify({ ...claims, sub: 'a_000000000000' })).toString('base64url');
+    expect(accounts.verify(`${h}.${evil}.${token.split('.')[2]}`)).toBeNull();
+    expect(new Jwt('other').verify(token)).toBeNull();
+    expect(jwt.verify(token, Date.now() + 31 * 24 * 3600 * 1000)).toBeNull();
+    const none = Buffer.from(JSON.stringify({ alg: 'none', typ: 'JWT' })).toString('base64url');
+    expect(jwt.verify(`${none}.${b}.`)).toBeNull();
+    // Accounts survive a restart of the store (they live in its meta table).
+    expect(new AccountService(store, new Jwt('s3cret')).login('Ann Vale', 'correct horse')).not.toBeNull();
+  });
+
+  it('makes the account the same player in every world, so the party follows it', () => {
+    const store = new WorldStore(':memory:');
+    const accounts = new AccountService(store, new Jwt('s'));
+    const auth = new TokenAuth('s', accounts);
+    const { account, token } = accounts.register('Tess', 'a long password');
+    expect(auth.forWorld('w1')(token)).toEqual({ playerId: account.id, token });
+    expect(auth.forWorld('w2')(token).playerId).toBe(account.id);
+    // Anonymous tokens still work; a forged JWT falls back to a fresh anonymous player.
+    const anon = auth.issue('w1');
+    expect(auth.forWorld('w1')(anon.token).playerId).toBe(anon.playerId);
+    expect(auth.forWorld('w1')(token.slice(0, -2) + 'xx').playerId).toMatch(/^u_/);
+
+    const content = createContent();
+    const mgr = new WorldManager(store, content, auth, { dev: false, defaultSeed: 1337 });
+    const host = mgr.host('thornwick')!;
+    host.stop();
+    const msgs: ServerMsg[] = [];
+    host.connect('c1', { send: (m) => msgs.push(m) });
+    host.receive('c1', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Tess', token });
+    const welcome = msgs.find((m) => m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
+    expect(welcome.playerId).toBe(account.id);
+    host.sim.world.get(host.sim.partyOf(account.id)[0]!, 'actor')!.name = 'Tessaly';
+    host.disconnect('c1');
+    // Another device, same account: the same party.
+    const msgs2: ServerMsg[] = [];
+    host.connect('c2', { send: (m) => msgs2.push(m) });
+    host.receive('c2', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Tess', token: accounts.login('Tess', 'a long password')!.token });
+    expect((msgs2.find((m) => m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>).playerId).toBe(account.id);
+    expect(host.sim.world.get(host.sim.partyOf(account.id)[0]!, 'actor')!.name).toBe('Tessaly');
+  });
+
+  it('rate-limits sign-in attempts per address', () => {
+    const rl = new RateLimit(3, 1000);
+    expect([1, 2, 3, 4].map(() => rl.allow('1.2.3.4', 0))).toEqual([true, true, true, false]);
+    expect(rl.allow('5.6.7.8', 0)).toBe(true);
+    expect(rl.allow('1.2.3.4', 1500)).toBe(true);
   });
 });
 

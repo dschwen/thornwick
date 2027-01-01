@@ -163,7 +163,9 @@ export function applyCommand(sim: Simulation, cmd: Command, player: string, opts
       }
       return;
     case 'options':
-      p.autoPause = !!cmd.autoPause;
+      if (typeof cmd.autoPause === 'boolean') p.autoPause.sighted = cmd.autoPause;
+      else if (cmd.autoPause && typeof cmd.autoPause === 'object')
+        for (const k of ['sighted', 'lowHp', 'spellDone', 'roundEnd'] as const) if (typeof cmd.autoPause[k] === 'boolean') p.autoPause[k] = cmd.autoPause[k]!;
       return;
     case 'pause':
     case 'tactical':

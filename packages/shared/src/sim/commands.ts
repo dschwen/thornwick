@@ -1,3 +1,4 @@
+import type { AutoPause } from './simulation';
 import type { AiPreset } from '../components';
 import type { Slot } from '../content/schema';
 
@@ -38,7 +39,8 @@ export type Command =
   // time
   | { t: 'pause'; paused: boolean }
   | { t: 'tactical'; on: boolean }
-  | { t: 'options'; autoPause: boolean }
+  /** `true`/`false` set the enemy-sighted trigger only (older clients). */
+  | { t: 'options'; autoPause: boolean | Partial<AutoPause> }
   // persistence
   | { t: 'save' }
   | { t: 'exportParty' }

@@ -242,6 +242,8 @@ const Placement = z.object({
   /** Blocking radius in metres (default: one cell). */
   radius: z.number().optional(),
   pushable: z.boolean().optional(),
+  /** Crates needed in a stack beside it before it can be used (a high window, DESIGN.md §1). */
+  reach: z.number().int().min(1).optional(),
 });
 export type Placement = z.infer<typeof Placement>;
 

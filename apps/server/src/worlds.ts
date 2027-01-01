@@ -67,14 +67,16 @@ export class WorldManager {
    * Open a single-player game to co-op (DESIGN.md §22, open question 4): a new world
    * starts from the uploaded save, and the uploader gets a token for the player who
    * owns the party in it, so they rejoin as themselves and friends join beside them.
+   * A signed-in uploader (`account`, DESIGN.md §7.7) owns it as their account instead,
+   * and keeps their session token.
    */
-  importSave(name: string, save: Record<string, unknown>): WorldInfo & { token: string } {
+  importSave(name: string, save: Record<string, unknown>, account?: { id: string; token: string }): WorldInfo & { token: string } {
     const seed = Number(save.seed);
     const players = Array.isArray(save.players) ? (save.players as { id?: unknown }[]) : [];
     const owner = typeof players[0]?.id === 'string' ? (players[0].id as string) : null;
     if (!Number.isFinite(seed) || !owner || !Array.isArray(save.entities)) throw new Error('Not a save game');
     // The single-player id ('local') becomes a proper token identity everywhere it appears.
-    const id = this.auth.issue('').playerId;
+    const id = account?.id ?? this.auth.issue('').playerId;
     const remap = (v: unknown): unknown => {
       if (v === owner) return id;
       if (Array.isArray(v)) return v.map(remap);
@@ -86,7 +88,7 @@ export class WorldManager {
     new GameHost({ seed, db: this.content.db, scripts: this.content.scripts, save: moved, auth: () => ({ playerId: id, token: '' }) }).stop();
     const info = this.create(name, seed);
     this.store.writeSave(info.id, moved as { minutes: number });
-    return { ...this.info(this.store.get(info.id)!), token: this.auth.issue(info.id, id).token };
+    return { ...this.info(this.store.get(info.id)!), token: account?.token ?? this.auth.issue(info.id, id).token };
   }
 
   /** The running host for a world, loading it from its last save if needed. */

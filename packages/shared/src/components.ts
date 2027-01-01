@@ -115,6 +115,8 @@ export interface Combatant {
   xp: number;
   loot: string | null;
   downedAt: number;
+  /** This round's initiative segment (0–9), while fighting (DESIGN.md §11.2). */
+  initiative?: number;
 }
 
 export interface ActiveEffect {
@@ -163,6 +165,10 @@ export interface Usable {
   /** Blocking radius (0 = the single cell under it). */
   radius: number;
   pushable: boolean;
+  /** Stacked crates (DESIGN.md §1): how many crates this one sits on (absent = on the ground). */
+  stack?: number;
+  /** Out of reach until someone stands on a stack this many crates high nearby (a high window). */
+  reach?: number;
 }
 
 /** Entity created from content placements; saves only store it if it changed. */

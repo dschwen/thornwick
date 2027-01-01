@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { audio } from '../audio/audio';
 import { locale, LOCALES, setLocale, t } from '../i18n';
 import { game } from '../session';
-import { ACTIONS, DEFAULT_KEYS, keyLabel, keyOf, settings, updateSettings, type Action, type Settings } from '../settings';
+import { ACTIONS, autoPauseOptions, DEFAULT_KEYS, keyLabel, keyOf, settings, updateSettings, type Action, type Settings } from '../settings';
 import { togglePanel } from '../state/store';
 
 function Slider({ k, label }: { k: 'master' | 'music' | 'ambience' | 'sfx' | 'uiScale' | 'textSize'; label: string }) {
@@ -24,7 +24,7 @@ function Slider({ k, label }: { k: 'master' | 'music' | 'ambience' | 'sfx' | 'ui
   );
 }
 
-function Toggle({ k, label }: { k: 'dyslexicFont' | 'colorblind' | 'reduceMotion' | 'autoPause' | 'showMarkers' | 'tacticalHold'; label: string }) {
+function Toggle({ k, label }: { k: 'dyslexicFont' | 'colorblind' | 'reduceMotion' | 'autoPause' | 'pauseLowHp' | 'pauseSpell' | 'pauseRound' | 'showMarkers' | 'tacticalHold'; label: string }) {
   return (
     <label class="field row check">
       <input
@@ -32,7 +32,7 @@ function Toggle({ k, label }: { k: 'dyslexicFont' | 'colorblind' | 'reduceMotion
         checked={settings.value[k]}
         onChange={(e) => {
           updateSettings({ [k]: (e.target as HTMLInputElement).checked } as Partial<Settings>);
-          if (k === 'autoPause') game.value?.send({ t: 'options', autoPause: settings.value.autoPause });
+          if (k === 'autoPause' || k.startsWith('pause')) game.value?.send({ t: 'options', autoPause: autoPauseOptions() });
         }}
       />
       <span>{label}</span>
@@ -79,6 +79,9 @@ export function Options() {
       <Toggle k="colorblind" label={t('ui.colorblind')} />
       <Toggle k="reduceMotion" label={t('ui.reduce_motion')} />
       <Toggle k="autoPause" label={t('ui.autopause')} />
+      <Toggle k="pauseLowHp" label={t('ui.pause_lowhp')} />
+      <Toggle k="pauseSpell" label={t('ui.pause_spell')} />
+      <Toggle k="pauseRound" label={t('ui.pause_round')} />
       <Toggle k="showMarkers" label={t('ui.show_markers')} />
       <Toggle k="tacticalHold" label={t('ui.tactical_hold')} />
       <button onClick={() => togglePanel('keys', true)}>{t('ui.keybindings')}</button>

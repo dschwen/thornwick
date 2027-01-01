@@ -100,3 +100,11 @@ export function skillOf(skills: Partial<Record<Skill | string, number>>, s: stri
 /** Combat timing: a round is 6 s, divided into 10 segments. */
 export const SEGMENT_SECONDS = 0.6;
 export const ROUND_SECONDS = 6;
+
+/**
+ * Initiative (DESIGN.md §11.2): the segment of the round (0–9) at which a combatant's
+ * action may start. Lower is sooner: d6, plus slow weapons, minus quick hands.
+ */
+export function initiative(rng: Rng, finesse: number, weaponSpeed: number): number {
+  return Math.max(0, Math.min(9, roll(rng, '1d6') + Math.floor(weaponSpeed / 3) - mod(finesse)));
+}

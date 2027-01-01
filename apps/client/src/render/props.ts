@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Building, PropInstance, StaticWorld, WorldLevel } from '@world/shared';
 import { gltfLoader, modelParts, type ModelPart } from './assets';
 import { impostorFor, impostorMesh } from './impostor';
-import { mergeStatic } from './merge';
+import { MERGED_FADED_MAT, mergeStatic } from './merge';
 
 /** Trees beyond this multiple of the LOD distance become impostors. */
 const IMPOSTOR_FACTOR = 1.8;
@@ -64,7 +64,18 @@ export interface BuildingVisual {
   roof: THREE.Group;
   fade: ReturnType<typeof uniform>;
   target: number;
+  /** The merged walls, and their own material to restore after an occlusion fade. */
+  walls: THREE.Mesh | null;
+  wallMat: THREE.Material | null;
+  /** World box (walls and roof) for the camera-to-party occlusion test. */
+  box: THREE.Box3;
 }
+
+/** Fade target for a roof or walls standing between the camera and the party (§10.6). */
+const OCCLUDER_FADE = 0.35;
+const segHit = new THREE.Ray();
+const segPt = new THREE.Vector3();
+
 
 /**
  * Static scenery of a region: trees (instanced, chunked, two LODs), rocks, hollow
@@ -394,6 +405,20 @@ export class Props {
         if (u < 0.8 || u > len - 0.8) continue;
         centres.push(u);
       }
+      // A window standing open (a `high_window` usable, DESIGN.md §1) takes the nearest
+      // upper window's place exactly; the usable draws its open shutters.
+      const openAt = new Set<number>();
+      for (const p of this.world.def.placements) {
+        if (p.def !== 'high_window' || !centres.length) continue;
+        const off = az === bz ? Math.abs(p.z - az) : Math.abs(p.x - ax);
+        const along = az === bz ? p.x : p.z;
+        const u = flip ? start + len - along : along - start;
+        if (off > 1 || u < 0 || u > len) continue;
+        let best = 0;
+        for (let k = 1; k < centres.length; k++) if (Math.abs(centres[k]! - u) < Math.abs(centres[best]! - u)) best = k;
+        centres[best] = u;
+        openAt.add(best);
+      }
       // Solid wall: full-height runs between windows, and pieces under, between and over the rows.
       let cur = 0;
       const bands: [number, number][] = [];
@@ -416,6 +441,7 @@ export class Props {
       // Each window: glass, frame, sill, shutters on the outside, sometimes a flower box.
       centres.forEach((c, k) => {
         for (const [y0, y1] of rows) {
+          if (openAt.has(k) && y0 > 2) continue;
           piece(ax, az, bx, bz, c - WIN / 2, c + WIN / 2, y0, y1, 0.04, 0, glassMat, glassGeos);
           piece(ax, az, bx, bz, c - 0.03, c + 0.03, y0, y1, 0.07, 0, trimMat); // mullion
           piece(ax, az, bx, bz, c - WIN / 2, c + WIN / 2, (y0 + y1) / 2 - 0.03, (y0 + y1) / 2 + 0.03, 0.07, 0, trimMat); // transom
@@ -551,9 +577,29 @@ export class Props {
     }
     // Walls, trim and floor become one draw per pass; the fading roof stays separate.
     mergeStatic(g);
+    const walls = (g.getObjectByName('merged') as THREE.Mesh | undefined) ?? null;
     g.add(roof);
     this.group.add(g);
-    this.buildings.push({ b, roof, fade, target: 1 });
+    const box = new THREE.Box3(new THREE.Vector3(x0 - ov, ground, z0 - ov), new THREE.Vector3(x1 + ov, top + rh, z1 + ov));
+    this.buildings.push({ b, roof, fade, target: 1, walls, wallMat: walls ? (walls.material as THREE.Material) : null, box });
+  }
+
+  /**
+   * Does this building stand between the camera and the party? The segment from the
+   * eye to a point a metre above the focus must cross its box, and the focus must not
+   * be inside the box itself (then the inside fade applies).
+   */
+  private occludes(v: BuildingVisual, eye: THREE.Vector3, focus: THREE.Vector3): boolean {
+    if (Math.abs(v.b.x - focus.x) > 40 || Math.abs(v.b.z - focus.z) > 40) return false;
+    segPt.set(focus.x, focus.y + 1, focus.z);
+    if (v.box.containsPoint(segPt)) return false;
+    segHit.origin.copy(eye);
+    segHit.direction.subVectors(segPt, eye);
+    const len = segHit.direction.length();
+    if (len < 1e-3) return false;
+    segHit.direction.divideScalar(len);
+    const hit = segHit.intersectBox(v.box, segPt);
+    return !!hit && hit.distanceTo(eye) < len;
   }
 
   /** Window glass: dark by day, lamplit from inside at night (see update). */
@@ -712,7 +758,7 @@ export class Props {
   }
 
   /** Per-frame: tree LOD by chunk distance, roof fades, lantern glow by daylight. */
-  update(dt: number, focus: THREE.Vector3, lodDistance: number, daylight: number, insideBuilding: (b: Building) => boolean, hiddenLevels: ReadonlySet<number> = new Set()): void {
+  update(dt: number, focus: THREE.Vector3, lodDistance: number, daylight: number, insideBuilding: (b: Building) => boolean, hiddenLevels: ReadonlySet<number> = new Set(), eye?: THREE.Vector3): void {
     for (const [id, g] of this.levelGroups) g.visible = !hiddenLevels.has(id);
     for (const c of this.treeChunks) {
       const d = Math.hypot(c.cx - focus.x, c.cz - focus.z);
@@ -728,7 +774,10 @@ export class Props {
     }
     const k = 1 - Math.exp(-dt * 8);
     for (const v of this.buildings) {
-      v.target = insideBuilding(v.b) ? 0 : 1;
+      const inside = insideBuilding(v.b);
+      const occluding = !inside && !!eye && this.occludes(v, eye, focus);
+      v.target = inside ? 0 : occluding ? OCCLUDER_FADE : 1;
+      if (v.walls) v.walls.material = occluding ? MERGED_FADED_MAT : v.wallMat!;
       const cur = v.fade.value as number;
       v.fade.value = cur + (v.target - cur) * k;
       v.roof.visible = (v.fade.value as number) > 0.02;

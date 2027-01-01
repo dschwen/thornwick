@@ -17,14 +17,14 @@ export async function startNewGame(page: Page, name = 'Tester'): Promise<void> {
 }
 
 /** Page errors and console errors, for a failure message that says what went wrong. */
-function watchErrors(page: Page): string[] {
+export function watchErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text().slice(0, 300)}`));
   return errors;
 }
 
-async function waitForParty(page: Page, errors: string[]): Promise<void> {
+export async function waitForParty(page: Page, errors: string[]): Promise<void> {
   try {
     await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 150_000 });
   } catch (e) {

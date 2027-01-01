@@ -4,7 +4,9 @@ import type { Combatant, Intent } from '../components';
 import type { AbilityDef } from '../content/schema';
 import type { Entity } from '../ecs';
 import {
+  ROUND_SECONDS,
   SEGMENT_SECONDS,
+  initiative,
   attackBonus,
   levelForXp,
   maxHpFor,
@@ -118,6 +120,10 @@ function abilityReady(sim: Simulation, e: Entity, ab: AbilityDef): boolean {
 /** AI decisions (monsters and party presets) plus downed/wipe handling. */
 export function combatSystem(sim: Simulation, active: Set<string>): void {
   const engagedPlayers = new Set<string>();
+  // Rounds (DESIGN.md §11.2): every ROUND_SECONDS each fighter rolls initiative, and its
+  // next action waits for that segment of the round.
+  const round = Math.floor(sim.time / ROUND_SECONDS);
+  const newRound = round !== Math.floor(sim.prevTime / ROUND_SECONDS);
   for (const e of sim.world.query('combatant', 'actor', 'transform')) {
     if (!sim.world.alive(e)) continue;
     const t = sim.world.get(e, 'transform')!;
@@ -135,6 +141,12 @@ export function combatSystem(sim: Simulation, active: Set<string>): void {
       const mine = sim.world.get(e, 'owner')?.playerId;
       if (mine) engagedPlayers.add(mine);
     }
+    const fighting = intent?.type === 'attack' || intent?.type === 'cast';
+    if (newRound && fighting) {
+      const st = sim.world.get(e, 'stats');
+      c.initiative = initiative(sim.rng, st?.attrs.finesse ?? 10, weaponOf(sim, e).speed);
+      c.readyAt = Math.max(c.readyAt, round * ROUND_SECONDS + c.initiative * SEGMENT_SECONDS);
+    } else if (!fighting && c.initiative !== undefined) delete c.initiative;
     // Think twice a second, staggered by entity id. Derived from the clock alone so
     // untouched authored creatures need no saved AI timer.
     const phase = (e % 10) * 0.1;
@@ -146,6 +158,7 @@ export function combatSystem(sim: Simulation, active: Set<string>): void {
     const was = p.inCombat;
     p.inCombat = engagedPlayers.has(p.id);
     if (p.inCombat && !was) sim.emit({ k: 'sighted', to: p.id });
+    else if (p.inCombat && newRound) sim.emit({ k: 'round', to: p.id, round });
   }
 }
 
@@ -312,6 +325,8 @@ export function performAbility(sim: Simulation, e: Entity, abilityId: string, ta
   st.mp -= ab.cost;
   st.cooldowns[ab.id] = sim.time + ab.cooldown;
   c.readyAt = sim.time + ab.segments * SEGMENT_SECONDS;
+  const caster = sim.world.get(e, 'owner')?.playerId;
+  if (caster) sim.emit({ k: 'spelldone', to: caster, id: e });
   sim.emit({ k: 'fx', region: at.region, fx: ab.fx, from: [at.x, at.z], to: [tp.x, tp.z], radius: ab.radius });
   sim.emit({ k: 'sound', region: at.region, s: ab.kind === 'spell' ? 'spell' : 'swing', x: at.x, z: at.z });
 
@@ -344,8 +359,10 @@ export function damage(sim: Simulation, target: Entity, amount: number, src: Ent
   if (!st || !a || a.dead) return;
   const owner = sim.world.get(target, 'owner')?.playerId;
   if (owner && sim.players.get(owner)?.god) amount = 0;
+  const before = st.hp;
   st.hp = Math.max(0, st.hp - amount);
   const t = sim.world.get(target, 'transform')!;
+  if (owner && st.hp > 0 && before >= st.maxHp * 0.3 && st.hp < st.maxHp * 0.3) sim.emit({ k: 'lowhp', to: owner, id: target });
   sim.emit({ k: 'hit', region: t.region, src: src ?? 0, dst: target, dmg: amount, crit });
   const c = sim.world.get(target, 'combatant');
   if (c && src !== null) c.lastAttacker = src;

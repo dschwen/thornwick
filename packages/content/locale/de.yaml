@@ -17,6 +17,13 @@ ui:
   load: Laden
   join_online: Online-Welt betreten
   world_name: Welt
+  account_name: Konto
+  password: Passwort
+  sign_in: Anmelden
+  sign_up: Konto anlegen
+  sign_out: Abmelden
+  signed_in: "Angemeldet als {name}: deine Gruppen folgen dir auf jedes Gerät."
+  account_hint: Freiwillig. Ohne Konto merkt sich dieser Browser deine Gruppe in jeder Welt.
   player_name: Dein Name
   start: Beginnen
   options: Optionen
@@ -95,6 +102,9 @@ ui:
   reduce_motion: Bewegung reduzieren
   subtitle_size: Textgröße
   autopause: Pausieren, wenn Feinde auftauchen
+  pause_lowhp: Pausieren, wenn jemand schwer verletzt ist
+  pause_spell: Pausieren, wenn ein Zauber wirkt
+  pause_round: Am Ende jeder Runde pausieren
   show_markers: Aufgabenhinweise auf der Karte
   keybindings: Tastenbelegung
   press_key: Taste drücken…
@@ -196,6 +206,7 @@ creature:
   hollow_warden: der Hohle Wächter
 msg:
   need_axe: "Du brauchst eine Axt, um einen Baum zu fällen."
+  too_high: "Zu hoch. Stapelt {n} Kisten darunter und klettert hinauf."
   felled: "{name} fällt den Baum. Achtung!"
   aumen_struck: "Aumen wurde getroffen. Der Amboss ist auf die Stadt gestürzt."
   joined: "{creature} schließt sich der Gruppe an."

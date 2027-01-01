@@ -129,6 +129,43 @@ export interface Rig {
   height: number;
   kind: 'biped' | 'wolf';
   base: string;
+  /** Upper-body halves of the base clips (`upper[name]`), see `layeredActions`. */
+  upper: Record<string, THREE.AnimationAction>;
+  /** The upper-body one-shot playing now (attack, cast), if any. */
+  shot: THREE.AnimationAction | null;
+}
+
+/** Joints driven by the lower-body layer; everything else is upper body. */
+const LOWER = /^(root|hips|leg|knee|foot)/;
+const ONE_SHOTS = new Set(['attack', 'cast', 'hit']);
+
+function splitClip(c: THREE.AnimationClip, upper: boolean): THREE.AnimationClip {
+  const tracks = c.tracks.filter((t) => LOWER.test(t.name.split('.')[0]!) !== upper);
+  return new THREE.AnimationClip(`${c.name}${upper ? '^' : '_'}`, c.duration, tracks);
+}
+
+/**
+ * The animation graph (DESIGN.md §10.5). Base clips (idle, walk, work...) are split into a
+ * lower-body and an upper-body action, so the locomotion keeps the legs while an
+ * attack or cast takes over the arms, spine and head (upper-body layer). The hit
+ * reaction is additive on top of whatever plays. Later clips replace earlier ones by
+ * name (authored GLB clips override the built-in ones).
+ */
+function layeredActions(mixer: THREE.AnimationMixer, clips: THREE.AnimationClip[]): Pick<Rig, 'actions' | 'upper'> {
+  const byName = new Map(clips.map((c) => [c.name, c]));
+  const actions: Record<string, THREE.AnimationAction> = {};
+  const upper: Record<string, THREE.AnimationAction> = {};
+  for (const [name, c] of byName) {
+    if (name === 'hit') {
+      const add = THREE.AnimationUtils.makeClipAdditive(c.clone());
+      actions[name] = mixer.clipAction(add, undefined, THREE.AdditiveAnimationBlendMode);
+    } else if (ONE_SHOTS.has(name)) actions[name] = mixer.clipAction(splitClip(c, true));
+    else {
+      actions[name] = mixer.clipAction(splitClip(c, false));
+      upper[name] = mixer.clipAction(splitClip(c, true));
+    }
+  }
+  return { actions, upper };
 }
 
 function part(geo: THREE.BufferGeometry, mat: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0, meshes?: THREE.Mesh[]): THREE.Mesh {
@@ -196,9 +233,7 @@ function authoredRig(model: string, color: number): Rig | null {
   body.computeBoundingSphere();
   body.boundingSphere!.radius *= 1.6;
   const mixer = new THREE.AnimationMixer(root);
-  const actions = Object.fromEntries(CLIPS.biped.map((c) => [c.name, mixer.clipAction(c)]));
-  for (const c of gltf.animations) actions[c.name] = mixer.clipAction(c);
-  return finishRig({ root, joints, mixer, actions, meshes: [body], body, tint: { torso, base }, height: 1.8, kind: 'biped', base: '' });
+  return finishRig({ root, joints, mixer, ...layeredActions(mixer, [...CLIPS.biped, ...gltf.animations]), meshes: [body], body, tint: { torso, base }, height: 1.8, kind: 'biped', base: '', shot: null });
 }
 
 export function buildRig(model: string, color: number): Rig {
@@ -228,8 +263,7 @@ export function buildRig(model: string, color: number): Rig {
       part(new THREE.BoxGeometry(0.11, 0.5, 0.11), dark, l, 0, -0.24, 0, meshes);
     }
     const mixer = new THREE.AnimationMixer(root);
-    const actions = Object.fromEntries(CLIPS.wolf.map((c) => [c.name, mixer.clipAction(c)]));
-    return finishRig({ root, joints, mixer, actions, meshes, height: 0.9, kind: 'wolf', base: '' });
+    return finishRig({ root, joints, mixer, ...layeredActions(mixer, CLIPS.wolf), meshes, height: 0.9, kind: 'wolf', base: '', shot: null });
   }
   const skeleton = model === 'skeleton';
   const skin = new THREE.MeshStandardMaterial({ color: skeleton ? 0xd8d0b8 : 0xe0b48e, roughness: 0.8 });
@@ -266,8 +300,7 @@ export function buildRig(model: string, color: number): Rig {
     part(new THREE.BoxGeometry(0.12, 0.08, 0.24), new THREE.MeshStandardMaterial({ color: 0x3a2618 }), foot, 0, 0.02, 0.02, meshes).name = 'boot';
   }
   const mixer = new THREE.AnimationMixer(root);
-  const actions = Object.fromEntries(CLIPS.biped.map((c) => [c.name, mixer.clipAction(c)]));
-  return finishRig({ root, joints, mixer, actions, meshes, height: 1.8, kind: 'biped', base: '' });
+  return finishRig({ root, joints, mixer, ...layeredActions(mixer, CLIPS.biped), meshes, height: 1.8, kind: 'biped', base: '', shot: null });
 }
 
 /**
@@ -343,25 +376,59 @@ function finishRig(r: Rig): Rig {
     a.setLoop(THREE.LoopOnce, 1);
     a.clampWhenFinished = false;
   }
-  const die = r.actions.die!;
-  die.setLoop(THREE.LoopOnce, 1);
-  die.clampWhenFinished = true;
+  for (const die of [r.actions.die!, r.upper.die!]) {
+    die.setLoop(THREE.LoopOnce, 1);
+    die.clampWhenFinished = true;
+  }
   r.actions.idle!.play();
+  r.upper.idle!.play();
   r.base = 'idle';
+  // When an upper-body one-shot ends, the base clip's upper half eases back in.
+  r.mixer.addEventListener('finished', (ev) => {
+    if (ev.action !== r.shot) return;
+    r.shot = null;
+    const u = r.upper[r.base];
+    if (u) {
+      u.enabled = true;
+      u.setEffectiveWeight(1);
+      u.time = r.actions[r.base]!.time; // arms swing in step with the legs again
+      u.play();
+      u.fadeIn(0.15);
+    }
+  });
   return r;
 }
 
 /** Cross-fade the looping base animation. */
 export function setBase(rig: Rig, name: string, timeScale = 1): void {
-  const next = rig.actions[name] ?? rig.actions.idle!;
-  next.timeScale = timeScale;
+  if (!rig.actions[name]) name = 'idle';
+  const next = rig.actions[name]!;
+  const nextU = rig.upper[name]!;
+  next.timeScale = nextU.timeScale = timeScale;
   if (rig.base === name) return;
+  const fade = name === 'die' ? 0.1 : 0.25;
   const prev = rig.actions[rig.base];
+  const prevU = rig.upper[rig.base];
   next.reset();
   next.enabled = true;
   next.setEffectiveWeight(1);
   next.play();
-  if (prev) next.crossFadeFrom(prev, name === 'die' ? 0.1 : 0.25, false);
+  if (prev) next.crossFadeFrom(prev, fade, false);
+  nextU.reset();
+  nextU.enabled = true;
+  nextU.play();
+  if (rig.shot && name !== 'die') {
+    // The arms are busy: the new upper half waits for the one-shot to end.
+    nextU.setEffectiveWeight(0);
+    prevU?.stop();
+  } else {
+    nextU.setEffectiveWeight(1);
+    if (prevU) nextU.crossFadeFrom(prevU, fade, false);
+    if (rig.shot && name === 'die') {
+      rig.shot.fadeOut(fade);
+      rig.shot = null;
+    }
+  }
   rig.base = name;
 }
 
@@ -373,6 +440,11 @@ export function playOnce(rig: Rig, name: string): void {
   a.setEffectiveWeight(1);
   a.fadeIn(0.06);
   a.play();
+  if (name === 'hit') return; // additive: lies on top of everything else
+  // Upper-body layer: the base clip's upper half fades out while the shot plays.
+  if (rig.shot && rig.shot !== a) rig.shot.stop();
+  if (!rig.shot) rig.upper[rig.base]?.fadeOut(0.06);
+  rig.shot = a;
 }
 
 // ---------------------------------------------------------------------------

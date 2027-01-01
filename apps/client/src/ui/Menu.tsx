@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { locale, LOCALES, setLocale, t, clock } from '../i18n';
 import { deleteSave, listSaves, type SaveMeta } from '../saves';
-import { joinWorld, loadGame, newGame, playReplay } from '../session';
+import { account, joinWorld, loadGame, newGame, playReplay, signIn, signOut } from '../session';
 import { ui } from '../state/store';
 import { Options } from './Options';
 
@@ -20,6 +20,13 @@ export function Menu() {
   const [worlds, setWorlds] = useState<WorldInfo[] | null>(null);
   const [online, setOnline] = useState<string | null>(null);
   const [newWorld, setNewWorld] = useState('');
+  const [accName, setAccName] = useState('');
+  const [accPass, setAccPass] = useState('');
+  const [accError, setAccError] = useState<string | null>(null);
+  const sign = async (create: boolean): Promise<void> => {
+    setAccError(await signIn(accName, accPass, create));
+    setAccPass('');
+  };
   useEffect(() => {
     void listSaves().then(setSaves).catch(() => setSaves([]));
   }, [tab]);
@@ -107,6 +114,31 @@ export function Menu() {
         {tab === 'online' && (
           <div class="save-list">
             {online && <p class="error">{online}</p>}
+            {!online && (
+              <div class="account">
+                {account.value ? (
+                  <div class="save-row">
+                    <span class="grow">{t('ui.signed_in', { name: account.value.name })}</span>
+                    <button onClick={() => signOut()}>{t('ui.sign_out')}</button>
+                  </div>
+                ) : (
+                  <form
+                    class="save-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void sign(false);
+                    }}
+                  >
+                    <input name="account" autocomplete="username" placeholder={t('ui.account_name')} value={accName} onInput={(e) => setAccName((e.target as HTMLInputElement).value)} />
+                    <input name="password" type="password" autocomplete="current-password" placeholder={t('ui.password')} value={accPass} onInput={(e) => setAccPass((e.target as HTMLInputElement).value)} />
+                    <button type="submit">{t('ui.sign_in')}</button>
+                    <button type="button" onClick={() => void sign(true)}>{t('ui.sign_up')}</button>
+                  </form>
+                )}
+                {accError && <p class="error">{accError}</p>}
+                {!account.value && <small>{t('ui.account_hint')}</small>}
+              </div>
+            )}
             {worlds?.map((w) => (
               <button class="grow" onClick={() => (remember(), void joinWorld(w.id, name))}>
                 <b>{w.name}</b> <small>{w.players} {t('ui.players')} {w.playerNames.length ? `(${w.playerNames.join(', ')})` : ''} · {clock(w.minutes)}</small>

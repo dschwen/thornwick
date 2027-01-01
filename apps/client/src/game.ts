@@ -19,7 +19,7 @@ import { CutscenePlayer } from './cutscene';
 import { ShardSky } from './render/sky';
 import { VoyageFlight } from './render/voyage';
 import { writeSave } from './saves';
-import { settings, type Quality } from './settings';
+import { autoPauseOptions, settings, type Quality } from './settings';
 import { ClientWorld, type ClientEntity } from './state/clientWorld';
 import { log, toast, togglePanel, ui } from './state/store';
 
@@ -204,7 +204,8 @@ export class Game {
     ui.world.value = m.world;
     if (m.protocol !== PROTOCOL_VERSION) ui.error.value = `Protocol mismatch (${m.protocol} vs ${PROTOCOL_VERSION})`;
     if (m.contentHash !== db.hash) ui.error.value = t('ui.disconnected') + ` — content ${m.contentHash} ≠ ${db.hash}. Reload the page.`;
-    if (m.token) localStorage.setItem(`token:${m.world}`, m.token);
+    // Anonymous world tokens only; an account's session token is kept by session.ts.
+    if (m.token?.startsWith('v1.')) localStorage.setItem(`token:${m.world}`, m.token);
     ui.loadingText.value = t('ui.building_world');
     // Static worlds are rebuilt locally from seed + content, on first visit (region()).
     this.regions.clear();
@@ -276,7 +277,7 @@ export class Game {
     this.applyQuality();
     audio.start();
     audio.applySettings(settings.value);
-    this.send({ t: 'options', autoPause: settings.value.autoPause });
+    this.send({ t: 'options', autoPause: autoPauseOptions() });
     log(t('msg.intro'), 'quest');
     log(t('ui.help_hint'), 'system');
     requestAnimationFrame(this.frame);
@@ -1001,7 +1002,7 @@ export class Game {
     const focus = this.voyage ? this.voyage.flight.position : this.cam.focus;
     if (sc) {
       sc.terrain.update(focus);
-      sc.props.update(dt, focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding, hidden);
+      sc.props.update(dt, focus, this.engine.profile.treeLodDistance, this.engine.daylight, this.insideBuilding, hidden, this.voyage ? undefined : this.engine.camera.position);
       sc.grass.update(focus, 70);
       sc.grass.wind.value = 0.4 + 1.8 * this.engine.weather.wind;
     }

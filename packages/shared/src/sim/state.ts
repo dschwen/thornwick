@@ -77,6 +77,7 @@ export function buildEntityState(sim: Simulation, e: Entity, viewer: string | nu
     s.usable = usable.kind;
     s.open = usable.open;
     s.locked = usable.locked;
+    if (usable.stack) s.stack = usable.stack;
     s.container = w.has(e, 'container');
     s.text = usable.text;
     return s;

@@ -1,7 +1,21 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { hash, screenCoordinate, step } from 'three/tsl';
+
 const MERGED_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+
+/**
+ * The same look with a screen-door dither (DESIGN.md §10.6): a building standing
+ * between the camera and the party swaps its merged walls to this, so the party shows
+ * through while the walls stay readable.
+ */
+export const MERGED_FADED_MAT = (() => {
+  const m = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.8 });
+  m.alphaTest = 0.5;
+  m.opacityNode = step(hash(screenCoordinate.x.add(screenCoordinate.y.mul(4099))), 0.35);
+  return m;
+})();
 
 /**
  * Merge a container's plain parts (opaque, front-sided, non-metal, non-emissive)

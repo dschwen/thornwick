@@ -204,6 +204,14 @@ export function doUse(sim: Simulation, actor: Entity, target: Entity, player: st
       return;
     }
   }
+  if (u.reach) {
+    // Out of reach (a high window): someone has to climb a stack of crates beside it.
+    const t = sim.world.get(target, 'transform')!;
+    if (stackHeightNear(sim, t, t.x, t.z, REACH_STACK_M) < u.reach) {
+      sim.message(player, 'msg.too_high', { n: u.reach });
+      return;
+    }
+  }
   if (u.script && sim.runScript(u.script, { player, actor, target })) return;
   switch (u.kind) {
     case 'door':
@@ -307,6 +315,36 @@ export function doPick(sim: Simulation, actor: Entity, target: Entity, player: s
   }
 }
 
+/** A stack of crates must stand this close to a high window to reach it. */
+const REACH_STACK_M = 1.8;
+
+/** Crates stack at most this high (DESIGN.md §1). */
+const MAX_STACK = 3;
+
+const stackable = (u: { pushable: boolean; def: string }): boolean => u.pushable && u.def === 'crate';
+
+/** The crates in the cell at (x, z) in t's space. */
+function stackAt(sim: Simulation, t: { region: string; level?: number }, x: number, z: number): Entity[] {
+  const out: Entity[] = [];
+  for (const e of sim.world.query('usable', 'transform')) {
+    const u = sim.world.get(e, 'usable')!;
+    const o = sim.world.get(e, 'transform')!;
+    if (stackable(u) && sameSpace(o, t) && Math.floor(o.x) === Math.floor(x) && Math.floor(o.z) === Math.floor(z)) out.push(e);
+  }
+  return out;
+}
+
+/** The highest stack of crates within `r` metres of a point: the crate count. */
+export function stackHeightNear(sim: Simulation, t: { region: string; level?: number }, x: number, z: number, r: number): number {
+  let best = 0;
+  for (const e of sim.world.query('usable', 'transform')) {
+    const u = sim.world.get(e, 'usable')!;
+    const o = sim.world.get(e, 'transform')!;
+    if (stackable(u) && sameSpace(o, t) && Math.hypot(o.x - x, o.z - z) <= r) best = Math.max(best, (u.stack ?? 0) + 1);
+  }
+  return best;
+}
+
 export function doPush(sim: Simulation, actor: Entity, target: Entity, player: string): void {
   const u = sim.world.get(target, 'usable');
   const t = sim.world.get(target, 'transform');
@@ -317,18 +355,40 @@ export function doPush(sim: Simulation, actor: Entity, target: Entity, player: s
   }
   const dx = t.x - a.x;
   const dz = t.z - a.z;
-  const d = Math.hypot(dx, dz) || 1;
-  const nx = t.x + (dx / d) * 1.0;
-  const nz = t.z + (dz / d) * 1.0;
+  // Pushes go one cell along the main axis away from the pusher, so crates line up
+  // on the grid and stack predictably.
+  let nx = t.x + (Math.abs(dx) >= Math.abs(dz) ? Math.sign(dx) || 1 : 0);
+  let nz = t.z + (Math.abs(dx) >= Math.abs(dz) ? 0 : Math.sign(dz));
   const nav = navOf(sim, t);
   const sameCell = Math.floor(nx) === Math.floor(t.x) && Math.floor(nz) === Math.floor(t.z);
-  if (!sameCell && !nav.walkable(nx, nz)) {
+  // Nothing may sit on a crate that moves.
+  if (stackAt(sim, t, t.x, t.z).some((o) => o !== target && (sim.world.get(o, 'usable')!.stack ?? 0) > (u.stack ?? 0))) {
+    sim.message(player, 'msg.wont_budge');
+    return;
+  }
+  // Pushed against another crate, a crate climbs onto it (DESIGN.md §1: a crate stacked
+  // on another crate to reach a window).
+  const under = sameCell ? [] : stackAt(sim, t, nx, nz).filter((o) => o !== target);
+  let stack = 0;
+  if (stackable(u) && under.length) {
+    const top = Math.max(...under.map((o) => sim.world.get(o, 'usable')!.stack ?? 0));
+    if (top + 1 >= MAX_STACK) {
+      sim.message(player, 'msg.wont_budge');
+      return;
+    }
+    const base = sim.world.get(under[0]!, 'transform')!;
+    nx = base.x;
+    nz = base.z;
+    stack = top + 1;
+  } else if (!sameCell && !nav.walkable(nx, nz)) {
     sim.message(player, 'msg.wont_budge');
     return;
   }
   if (u.blocks) blockUsable(sim, target, -1);
   t.x = nx;
   t.z = nz;
+  if (stack) u.stack = stack;
+  else delete u.stack;
   if (u.blocks) blockUsable(sim, target, 1);
   sim.emit({ k: 'sound', region: t.region, s: 'push', x: t.x, z: t.z });
   sim.markDirty(target);

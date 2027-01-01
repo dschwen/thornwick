@@ -256,7 +256,12 @@ export class GameHost {
 
     // Auto-pause when enemies appear (solo only, if the player wants it).
     if (this.playerCount === 1) {
-      for (const ev of events) if (ev.k === 'sighted' && this.sim.player(ev.to)?.autoPause) this.sim.paused = true;
+      const trigger = { sighted: 'sighted', lowhp: 'lowHp', spelldone: 'spellDone', round: 'roundEnd' } as const;
+      for (const ev of events) {
+        const k = trigger[ev.k as keyof typeof trigger];
+        const to = 'to' in ev && typeof ev.to === 'string' ? ev.to : null;
+        if (k && to && this.sim.player(to)?.autoPause[k]) this.sim.paused = true;
+      }
     }
     for (const s of this.sessions.values()) {
       if (!s.playerId) continue;
@@ -321,6 +326,9 @@ export class GameHost {
         return ev.to === null || ev.to === playerId;
       case 'level':
       case 'sighted':
+      case 'lowhp':
+      case 'spelldone':
+      case 'round':
         return ev.to === playerId;
       case 'rested':
         return ev.to === null || ev.to === playerId;

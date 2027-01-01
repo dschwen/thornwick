@@ -5,6 +5,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { createContent } from '@world/content';
 import { decode, encode, type ClientMsg, type GameHost, type ServerMsg } from '@world/shared';
+import { AccountError, AccountService, Jwt, RateLimit } from './accounts';
 import { TokenAuth } from './auth';
 import { writeRegionExport } from './devContent';
 import { PgStore } from './pgstore';
@@ -43,7 +44,9 @@ if (!secret) {
   store.setMeta('auth_secret', secret);
 }
 const content = createContent();
-const worlds = new WorldManager(store, content, new TokenAuth(secret), { dev: DEV, defaultSeed: SEED });
+const accounts = new AccountService(store, new Jwt(secret));
+const logins = new RateLimit(10, 60_000);
+const worlds = new WorldManager(store, content, new TokenAuth(secret, accounts), { dev: DEV, defaultSeed: SEED });
 
 function json(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -69,13 +72,37 @@ function readBody(req: IncomingMessage, limit = 512 * 1024): Promise<string> {
 let lastCreate = 0;
 
 async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+  // Accounts (DESIGN.md §7.7): register, sign in, who am I.
+  if ((url.pathname === '/api/accounts' || url.pathname === '/api/sessions') && req.method === 'POST') {
+    if (!logins.allow(req.socket.remoteAddress ?? '?')) return json(res, 429, { error: 'Too many attempts, wait a minute' });
+    const body = JSON.parse(await readBody(req, 4096)) as { name?: string; password?: string };
+    if (url.pathname === '/api/accounts') {
+      try {
+        return json(res, 201, accounts.register(String(body.name ?? ''), String(body.password ?? '')));
+      } catch (err) {
+        if (err instanceof AccountError) return json(res, 400, { error: err.message });
+        throw err;
+      }
+    }
+    const s = accounts.login(String(body.name ?? ''), String(body.password ?? ''));
+    return s ? json(res, 200, s) : json(res, 401, { error: 'Wrong name or password' });
+  }
+  if (url.pathname === '/api/me' && req.method === 'GET') {
+    const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+    const a = bearer ? accounts.verify(bearer) : null;
+    return a ? json(res, 200, a) : json(res, 401, { error: 'Not signed in' });
+  }
   if (url.pathname === '/api/worlds' && req.method === 'GET') return json(res, 200, { worlds: worlds.list(), content: content.db.hash });
   if (url.pathname === '/api/worlds' && req.method === 'POST') {
     if (Date.now() - lastCreate < 2000) return json(res, 429, { error: 'Slow down' });
     lastCreate = Date.now();
     const body = JSON.parse(await readBody(req, 16 * 1024 * 1024)) as { name?: string; seed?: number; save?: Record<string, unknown> };
     try {
-      if (body.save) return json(res, 201, worlds.importSave(String(body.name ?? ''), body.save));
+      if (body.save) {
+        const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1];
+        const a = bearer ? accounts.verify(bearer) : null;
+        return json(res, 201, worlds.importSave(String(body.name ?? ''), body.save, a && bearer ? { id: a.id, token: bearer } : undefined));
+      }
       return json(res, 201, worlds.create(String(body.name ?? ''), body.seed));
     } catch (err) {
       return json(res, 400, { error: (err as Error).message });

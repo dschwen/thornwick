@@ -43,7 +43,8 @@ export interface PlayerState {
   flags: Record<string, FlagValue>;
   /** Containers this player currently has open (their contents replicate to them). */
   open: Set<Entity>;
-  autoPause: boolean;
+  /** Auto-pause triggers this player wants (DESIGN.md §11.2). */
+  autoPause: AutoPause;
   tactical: boolean;
   pauseVote: boolean;
   dialogue: DialogueSession | null;
@@ -73,6 +74,15 @@ export interface SimOptions {
  * It runs identically inside the browser worker (single-player) and the Node server.
  * Systems live in sibling modules and operate on this object.
  */
+export interface AutoPause {
+  sighted: boolean;
+  lowHp: boolean;
+  spellDone: boolean;
+  roundEnd: boolean;
+}
+
+export const DEFAULT_AUTOPAUSE: AutoPause = { sighted: true, lowHp: true, spellDone: false, roundEnd: false };
+
 export class Simulation {
   readonly world = new World<Components>();
   readonly db: ContentDB;
@@ -213,7 +223,7 @@ export class Simulation {
         keywords: new Set(['name', 'job', 'bye']),
         flags: {},
         open: new Set(),
-        autoPause: true,
+        autoPause: { ...DEFAULT_AUTOPAUSE },
         tactical: false,
         pauseVote: false,
         dialogue: null,
