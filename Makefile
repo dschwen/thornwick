@@ -2,7 +2,7 @@
 DC = docker compose
 RUN = $(DC) run --rm --no-deps server
 
-.PHONY: up down build test typecheck sh install prod logs e2e content pipeline
+.PHONY: up down build test typecheck sh install prod logs e2e content pipeline audio
 
 up:            ## start dev client (5173) + server (8080) with hot reload
 	$(DC) up --build
@@ -36,6 +36,9 @@ e2e:           ## Playwright end-to-end tests against the running dev stack
 
 content:       ## rebuild packages/content/dist/bundle.json
 	$(RUN) npm run content
+
+audio:         ## synthesise + encode the recorded sound effects (Opus in Ogg)
+	$(RUN) npm run audio
 
 pipeline:      ## optimize assets/**/*.glb → apps/client/public/assets/
 	$(RUN) npm run pipeline

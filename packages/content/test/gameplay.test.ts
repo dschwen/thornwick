@@ -53,6 +53,31 @@ describe('dialogue and quests', () => {
     expect(host.sim.player(c.playerId)!.dialogue).toBeNull();
   });
 
+  it('talks German to a German player: translated Ink, topic names and typed German words (§12.2)', () => {
+    const host = makeHost();
+    const c = join(host, 'a', 'Tester', 'de');
+    const greet = talkTo(host, c, 'npc_edda');
+    expect(greet.lines.join(' ')).toContain('Ich bin Edda');
+    const job = say(host, c, 'job');
+    // The markup names the topic id and the German word.
+    expect(job.lines.join(' ')).toContain('[[wheat=Weizen]]');
+    expect(job.topics).toContain('wheat');
+    // Typed in German (any case, umlauts folded) finds the same topic.
+    say(host, c, 'WEIZEN');
+    expect(host.sim.quests.get('q_mill')?.stage).toBe(10);
+    const well = say(host, c, 'Brunnen');
+    expect(well.lines.join(' ')).toContain('glitzert');
+    const barrow = say(host, c, 'hügelgrab');
+    expect(barrow.lines.join(' ')).toContain('Hügelgrab');
+    // An English player in the same world still hears English.
+    c.cmd({ t: 'say', bye: true });
+    run(host, 0.2);
+    const e = join(host, 'b', 'Other');
+    const eg = talkTo(host, e, 'npc_edda');
+    expect(eg.lines.join(' ')).toMatch(/Edda|millstone/);
+    expect(eg.lines.join(' ')).not.toContain('Mühlstein');
+  });
+
   it('answers unknown keywords and ends when walking away', () => {
     const host = makeHost();
     const c = join(host, 'a');

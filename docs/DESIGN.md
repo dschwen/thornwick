@@ -796,6 +796,16 @@ components and scripts.
 All player-facing text goes through string keys (`npc.edda.greeting`) with
 `/content/locale/<lang>.yaml`. Ink files are per-locale. M1 hard-codes English names.
 
+- Stories live in `dialogue/<lang>/<id>.ink`. A player hears their own language and falls
+  back to English. A translation must answer exactly the English story's topics (the
+  content build checks this), because the topic table and saved Ink state are shared.
+- Keyword markup is `[[id]]` or `[[id=shown word]]`: the id is what the party learns, the
+  word is what the player sees. Topic buttons and the journal show `kw.<id>` from the
+  locale file, and a typed word matches a topic by its id or its name in the player's
+  language (case and accents folded, ß → ss).
+- German so far: the whole UI, all topic names, and Edda's dialogue
+  (`dialogue/de/edda.ink`). The other stories fall back to English.
+
 ### 12.3 Scripting
 
 - Content scripts are **TypeScript modules** in `/content/scripts`, compiled with the
@@ -1067,11 +1077,28 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 
 ## 16. Audio
 
-- Web Audio graph: master → {music, ambience, sfx, voice} buses with per-bus volume.
+- Web Audio graph: master → {music, ambience, sfx, voice} buses with per-bus volume
+  (four sliders in Options).
 - Spatial `PannerNode` (`panningModel: 'HRTF'`) for SFX at world positions; distance culling.
 - **Ambience by region × time-of-day × weather** (birds by day, crickets at night, rain).
 - Music: layered stems crossfaded by state (explore / town / tension / combat).
+  The stems (pad, melody, drums, drone) are generative. The state is *combat* while the
+  party fights, *tension* in crypts and regions marked `music: tension`, *town* while
+  two or more houses stand within 28 m of the focus, and *explore* otherwise. Each state
+  has its own stem mix, crossfaded over 0.4–3 s.
 - Assets: Opus in WebM/Ogg, with AAC fallback for Safari if needed.
+  - `npm run audio` (`tools/audio/build.ts`) synthesises the recorded effects offline:
+    chop, push, coins, bell, door, and the voice murmur under NPC lines.
+  - They are encoded with libopus (`opusscript`, WASM) at 64 kbps and muxed into Ogg
+    (RFC 7845, own page writer with CRC): about 57 KB in all, written to
+    `assets/audio/` with an `index.json`.
+  - The client decodes what `canPlayType` accepts and plays those buffers (with a
+    little pitch spread). Every other sound, and every sound in a browser that cannot
+    decode Opus, comes from the live synth.
+  - Chromium, Firefox and WebKit all decode them (`crossengine.spec.ts`), so no AAC copy
+    is needed.
+  - Tests decode the stream back and check CRCs, granule positions and that builds
+    are byte-identical.
 
 ## 17. Persistence & save games
 

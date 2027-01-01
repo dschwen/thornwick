@@ -55,7 +55,13 @@ export const INK_EXTERNALS = [
   'recruit(cls)',
 ] as const;
 
-const KEYWORD = /\[\[([a-z_]+)\]\]/g;
+/** `[[id]]` or `[[id=shown word]]`: a keyword the party learns, shown in the player's language (DESIGN.md §12.2). */
+const KEYWORD = /\[\[([a-z_]+)(?:=([^\]]+))?\]\]/g;
+
+/** Fold a typed or shown word for lookup: lower case, no accents, ß → ss, spaces → _. */
+export function foldKeyword(s: string): string {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').toLowerCase().trim().replace(/\s+/g, '_');
+}
 const storyCache = new Map<string, unknown>();
 
 function loadStory(json: string): Story {
@@ -166,7 +172,7 @@ function publish(sim: Simulation, s: DialogueSession, lines: string[], ended = f
   if (ended) s.watchers.clear();
   // Others nearby see speech bubbles.
   const t = sim.world.get(s.npc, 'transform');
-  if (t && lines.length) sim.emit({ k: 'say', region: t.region, id: s.npc, text: lines[lines.length - 1]!.replace(KEYWORD, '$1'), raw: true });
+  if (t && lines.length) sim.emit({ k: 'say', region: t.region, id: s.npc, text: lines[lines.length - 1]!.replace(KEYWORD, (_m: string, id: string, shown?: string) => shown ?? id), raw: true });
 }
 
 export function startDialogue(sim: Simulation, player: string, npc: Entity, speaker: Entity): void {
@@ -243,7 +249,16 @@ export function dialogueChoose(sim: Simulation, player: string, choice: number):
 export function dialogueKeyword(sim: Simulation, player: string, keyword: string): void {
   const s = sim.player(player)?.dialogue;
   if (!s) return;
-  const kw = keyword.toLowerCase().trim().replace(/[^a-z_]/g, '');
+  // A typed word in the player's language finds its topic through the `kw.<id>` names.
+  const folded = foldKeyword(keyword);
+  const table = sim.db.bundle.locale[sim.player(player)!.locale] ?? {};
+  let kw = folded.replace(/[^a-z_]/g, '');
+  for (const [k, v] of Object.entries(table)) {
+    if (k.startsWith('kw.') && foldKeyword(v) === folded) {
+      kw = k.slice(3);
+      break;
+    }
+  }
   if (kw === 'bye') {
     if ((sim.db.bundle.topics[s.storyId] ?? []).includes('bye')) {
       s.story.ChoosePathString('topic_bye');

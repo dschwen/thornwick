@@ -12,10 +12,14 @@ export class Audio {
   private music!: GainNode;
   private amb!: GainNode;
   private sfx!: GainNode;
+  /** Voice bus (DESIGN.md §16): the murmur under NPC lines. */
+  private voice!: GainNode;
+  /** Recorded effects (Opus in Ogg, `npm run audio`), by sound name; the synth covers the rest. */
+  private readonly recorded = new Map<string, AudioBuffer>();
   private noise!: AudioBuffer;
   private stems: Record<'pad' | 'melody' | 'drums' | 'drone', GainNode> | null = null;
   private ambLayers: Record<'wind' | 'birds' | 'crickets' | 'drips' | 'rain', GainNode> | null = null;
-  private state: { combat: boolean; ambience: string; night: boolean; music: string; rain: number; wind: number } = { combat: false, ambience: 'outdoor', night: false, music: 'explore', rain: 0, wind: 0.2 };
+  private state: { combat: boolean; ambience: string; night: boolean; music: string; rain: number; wind: number; town: boolean } = { combat: false, ambience: 'outdoor', night: false, music: 'explore', rain: 0, wind: 0.2, town: false };
   private nextNote = 0;
   private step = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -34,11 +38,47 @@ export class Audio {
     this.music = this.bus();
     this.amb = this.bus();
     this.sfx = this.bus();
+    this.voice = this.bus();
+    void this.loadRecorded();
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.startAmbience();
     this.startMusic();
+  }
+
+  /** Fetch and decode the recorded effects this browser can play (Opus in Ogg). */
+  private async loadRecorded(): Promise<void> {
+    try {
+      const res = await fetch('/assets/audio/index.json');
+      if (!res.ok) return;
+      const idx = (await res.json()) as { sounds: { name: string; file: string; type: string }[] };
+      const probe = document.createElement('audio');
+      await Promise.all(
+        idx.sounds.map(async (s) => {
+          if (!probe.canPlayType(s.type)) return;
+          const data = await (await fetch(`/assets/audio/${s.file}`)).arrayBuffer();
+          const buf = await this.ctx!.decodeAudioData(data).catch(() => null);
+          if (buf) this.recorded.set(s.name, buf);
+        }),
+      );
+    } catch {
+      // Offline or no assets: the live synth plays everything.
+    }
+  }
+
+  /** Names of the recorded effects in use (tests and the F3 overlay). */
+  recordedSounds(): string[] {
+    return [...this.recorded.keys()].sort();
+  }
+
+  /** The musical state (DESIGN.md §16): combat, tension (crypts, tense regions), town, or explore. */
+  musicMode(): 'combat' | 'tension' | 'town' | 'explore' {
+    const s = this.state;
+    if (s.combat) return 'combat';
+    if (s.ambience === 'crypt' || s.music === 'tension') return 'tension';
+    if (s.town || s.music === 'town') return 'town';
+    return 'explore';
   }
 
   private bus(): GainNode {
@@ -54,6 +94,7 @@ export class Audio {
     this.music.gain.setTargetAtTime(s.music * 0.6, t, 0.05);
     this.amb.gain.setTargetAtTime(s.ambience * 0.7, t, 0.05);
     this.sfx.gain.setTargetAtTime(s.sfx, t, 0.05);
+    this.voice.gain.setTargetAtTime(s.voice * 0.5, t, 0.05);
   }
 
   /** Listener at the camera focus, facing the camera's forward direction. */
@@ -74,11 +115,14 @@ export class Audio {
     if (!this.ctx || !this.stems || !this.ambLayers) return;
     const t = this.ctx.currentTime;
     const crypt = this.state.ambience === 'crypt';
-    const combat = this.state.combat;
-    this.stems.pad.gain.setTargetAtTime(crypt ? 0.15 : 0.5, t, 1.5);
-    this.stems.melody.gain.setTargetAtTime(crypt ? 0.1 : combat ? 0.35 : 0.3, t, 1.5);
-    this.stems.drums.gain.setTargetAtTime(combat ? 0.55 : 0, t, combat ? 0.4 : 3);
-    this.stems.drone.gain.setTargetAtTime(crypt || combat ? 0.4 : 0, t, 2);
+    // Stem mix per musical state, crossfaded (DESIGN.md §16).
+    const mode = this.musicMode();
+    const mix = { explore: [0.5, 0.3, 0, 0], town: [0.3, 0.45, 0.18, 0], tension: [0.18, 0.08, 0, 0.42], combat: [0.35, 0.35, 0.55, 0.4] }[mode];
+    const fast = mode === 'combat' ? 0.4 : 2;
+    this.stems.pad.gain.setTargetAtTime(mix[0]!, t, 1.5);
+    this.stems.melody.gain.setTargetAtTime(mix[1]!, t, 1.5);
+    this.stems.drums.gain.setTargetAtTime(mix[2]!, t, mode === 'combat' ? 0.4 : 3);
+    this.stems.drone.gain.setTargetAtTime(mix[3]!, t, fast);
     this.ambLayers.wind.gain.setTargetAtTime(crypt ? 0.05 : 0.2 + 0.5 * this.state.wind, t, 2);
     this.ambLayers.rain.gain.setTargetAtTime(crypt ? 0 : 0.7 * this.state.rain, t, 2);
     this.ambLayers.birds.gain.setTargetAtTime(!crypt && !this.state.night && this.state.rain < 0.2 ? 0.5 : 0, t, 3);
@@ -142,8 +186,27 @@ export class Audio {
   play(name: string, x?: number, z?: number): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + 0.01;
-    const o = this.out(x, z);
+    const o = name === 'murmur' ? this.voice : this.out(x, z);
+    const rec = this.recorded.get(name);
+    if (rec) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = rec;
+      // A little pitch spread so repeats do not sound identical.
+      src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.7;
+      src.connect(g).connect(o);
+      src.start(t);
+      return;
+    }
     switch (name) {
+      case 'chop':
+        this.tone(o, 'sine', 170, 80, t, 0.12, 0.6);
+        this.hiss(o, t, 0.05, 0.5, 'bandpass', 2600, 1800, 1.4);
+        break;
+      case 'murmur':
+        for (let i = 0; i < 3; i++) this.tone(o, 'sawtooth', 140 + i * 12, 125, t + i * 0.13, 0.1, 0.06);
+        break;
       case 'swing':
         this.hiss(o, t, 0.18, 0.4, 'bandpass', 600, 2400, 2);
         break;

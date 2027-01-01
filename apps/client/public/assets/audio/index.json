@@ -1,0 +1,46 @@
+{
+  "sounds": [
+    {
+      "name": "chop",
+      "file": "chop.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.7,
+      "bytes": 6078
+    },
+    {
+      "name": "push",
+      "file": "push.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.75,
+      "bytes": 6409
+    },
+    {
+      "name": "coins",
+      "file": "coins.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.9,
+      "bytes": 7599
+    },
+    {
+      "name": "bell",
+      "file": "bell.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 3.2,
+      "bytes": 26480
+    },
+    {
+      "name": "door_open",
+      "file": "door_open.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.9,
+      "bytes": 7698
+    },
+    {
+      "name": "murmur",
+      "file": "murmur.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.5,
+      "bytes": 4040
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import { game } from '../session';
 import { ACTIONS, autoPauseOptions, DEFAULT_KEYS, keyLabel, keyOf, settings, updateSettings, type Action, type Settings } from '../settings';
 import { togglePanel } from '../state/store';
 
-function Slider({ k, label }: { k: 'master' | 'music' | 'ambience' | 'sfx' | 'uiScale' | 'textSize'; label: string }) {
+function Slider({ k, label }: { k: 'master' | 'music' | 'ambience' | 'sfx' | 'voice' | 'uiScale' | 'textSize'; label: string }) {
   const range = k === 'uiScale' || k === 'textSize' ? { min: 0.75, max: 1.5, step: 0.05 } : { min: 0, max: 1, step: 0.05 };
   return (
     <label class="field row">
@@ -65,6 +65,7 @@ export function Options() {
       <Slider k="music" label={t('ui.volume_music')} />
       <Slider k="ambience" label={t('ui.volume_ambience')} />
       <Slider k="sfx" label={t('ui.volume_sfx')} />
+      <Slider k="voice" label={t('ui.volume_voice')} />
       <label class="field row">
         <span>{t('ui.language')}</span>
         <select value={locale.value} onChange={(e) => setLocale((e.target as HTMLSelectElement).value)}>

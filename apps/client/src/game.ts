@@ -137,6 +137,7 @@ export class Game {
         const hist = [...ui.dialogueHistory.value];
         if (!ui.dialogue.value || ui.dialogue.value.npc !== m.npc) hist.length = 0;
         for (const l of m.lines) hist.push({ who: 'npc', text: l });
+        if (m.lines.length) audio.play('murmur');
         ui.dialogueHistory.value = hist.slice(-40);
         ui.dialogue.value = m.ended && !m.lines.length ? null : m;
         if (m.ended && m.lines.length) setTimeout(() => ui.dialogue.value?.ended && (ui.dialogue.value = null), 4000);
@@ -1010,7 +1011,11 @@ export class Game {
     this.updateLayer(now);
     const fwd = this.engine.camera.getWorldDirection(this.tmp);
     audio.setListener(this.cam.focus.x, this.cam.focus.y, this.cam.focus.z, fwd.x, fwd.z);
-    if (Math.floor(now / 2000) !== Math.floor((now - dt * 1000) / 2000)) audio.setState({ night: this.engine.daylight < 0.3, rain: this.engine.weather.rain, wind: this.engine.weather.wind });
+    if (Math.floor(now / 2000) !== Math.floor((now - dt * 1000) / 2000)) {
+      // Town music while the party is among houses (DESIGN.md §16).
+      const town = !!sc && !!this.world && this.world.buildings.filter((b) => !b.ruined && Math.hypot(b.x - focus.x, b.z - focus.z) < 28).length >= 2;
+      audio.setState({ night: this.engine.daylight < 0.3, rain: this.engine.weather.rain, wind: this.engine.weather.wind, town });
+    }
     this.engine.render();
     this.benchmark(dt);
     this.fpsAvg = this.fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;

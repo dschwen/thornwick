@@ -16,10 +16,10 @@ export function makeHost(extra: Partial<HostOptions> = {}): GameHost {
   return new GameHost({ seed: SEED, db, scripts, dev: true, ...extra });
 }
 
-export function join(host: GameHost, conn: string, name = 'Tester'): TestClient {
+export function join(host: GameHost, conn: string, name = 'Tester', locale?: string): TestClient {
   const msgs: ServerMsg[] = [];
   host.connect(conn, { send: (m) => msgs.push(m) });
-  host.receive(conn, { t: 'hello', protocol: PROTOCOL_VERSION, name });
+  host.receive(conn, { t: 'hello', protocol: PROTOCOL_VERSION, name, ...(locale ? { locale } : {}) });
   const welcome = msgs.find((m) => m.t === 'welcome');
   if (!welcome || welcome.t !== 'welcome') throw new Error(`no welcome: ${JSON.stringify(msgs[0])}`);
   return {

@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { db } from '../content';
 import { t } from '../i18n';
+import { topicName } from './Dialogue';
 import { togglePanel, ui } from '../state/store';
 
 export function Journal() {
@@ -37,7 +38,7 @@ export function Journal() {
         </div>
       ) : (
         <div class="topics">
-          {[...j.keywords].sort().map((k) => (
+          {[...j.keywords].map((k) => topicName(k)).sort((a, b) => a.localeCompare(b)).map((k) => (
             <span class="kw">{k}</span>
           ))}
         </div>

@@ -36,6 +36,8 @@ export interface Settings {
   music: number;
   ambience: number;
   sfx: number;
+  /** Voice bus volume (DESIGN.md §16). */
+  voice: number;
   uiScale: number;
   textSize: number;
   dyslexicFont: boolean;
@@ -58,6 +60,7 @@ const DEFAULTS: Settings = {
   music: 0.5,
   ambience: 0.7,
   sfx: 0.8,
+  voice: 0.8,
   uiScale: 1,
   textSize: 1,
   dyslexicFont: false,

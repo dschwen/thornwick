@@ -180,6 +180,7 @@ export function buildBundle(root = CONTENT_ROOT): Bundle {
   const dialogue: Record<string, Record<string, string>> = {};
   const topics: Record<string, string[]> = {};
   const dlgDir = join(root, 'dialogue');
+  const translated: { locale: string; id: string; topics: string[] }[] = [];
   for (const locale of readdirSync(dlgDir).sort()) {
     dialogue[locale] = {};
     for (const f of readdirSync(join(dlgDir, locale)).sort()) {
@@ -188,7 +189,17 @@ export function buildBundle(root = CONTENT_ROOT): Bundle {
       const { json, topics: t } = compileInk(join(dlgDir, locale, f));
       dialogue[locale]![id] = json;
       if (locale === 'en') topics[id] = t;
+      else translated.push({ locale, id, topics: t });
     }
+  }
+  // A translation (DESIGN.md §12.2) must answer exactly the topics its English story
+  // does: the topic table and saved Ink state are shared between languages.
+  for (const tr of translated) {
+    const en = topics[tr.id];
+    if (!en) throw new Error(`dialogue/${tr.locale}/${tr.id}.ink has no English original`);
+    const a = [...en].sort().join(',');
+    const b = [...tr.topics].sort().join(',');
+    if (a !== b) throw new Error(`dialogue/${tr.locale}/${tr.id}.ink topics differ from English: [${b}] vs [${a}]`);
   }
 
   const locale: Record<string, Record<string, string>> = {};

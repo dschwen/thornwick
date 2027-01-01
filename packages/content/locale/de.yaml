@@ -95,6 +95,7 @@ ui:
   volume_music: Musik
   volume_ambience: Umgebung
   volume_sfx: Effekte
+  volume_voice: Stimmen
   language: Sprache
   ui_scale: Oberflächengröße
   font_dyslexic: Legasthenie-freundliche Schrift
@@ -240,3 +241,67 @@ weather:
   rain: Regen
   storm: Gewitter
   fog: Nebel
+# Topic names (DESIGN.md §12.2): shown on topic buttons and in the journal, and what a
+# typed word is matched against. Ink text marks them as [[id=Wort]].
+kw:
+  aumen: Aumen
+  bandits: Banditen
+  barrow: Hügelgrab
+  bell: Glocke
+  coal: Kohle
+  collisions: Zusammenstöße
+  come: mitkommen
+  corvin: Corvin
+  crater: Krater
+  crystal: Kristall
+  cure: Heilmittel
+  deeps: Tiefen
+  den: Bau
+  far_lantern: Fernlaterne
+  father: Vater
+  feast: Fest
+  ferry: Fähre
+  field: Feld
+  flour: Mehl
+  forge: Schmiede
+  founders: Gründer
+  gannet: Gannet
+  hammer: Hammer
+  heartsease: Herzenstrost
+  hermit: Einsiedler
+  hesk: Hesk
+  hire: anheuern
+  iron: Eisen
+  job: Arbeit
+  lake: See
+  lantern: Laterne
+  lately: neulich
+  ledger: Hauptbuch
+  lever: Hebel
+  lights: Lichter
+  market: Markt
+  monument: Denkmal
+  moonpetal: Mondblüte
+  name: Name
+  night: Nacht
+  oljaer: Oljaer
+  oven: Ofen
+  passage: Überfahrt
+  rooms: Zimmer
+  rope: Seil
+  sail: segeln
+  satchel: Umhängetasche
+  sefa: Sefa
+  shards: Schollen
+  splintering: Zersplitterung
+  starglass: Sternglas
+  stranger: Fremde
+  sun: Sonne
+  trade: Handel
+  warden: Wächter
+  wasting: Schwinden
+  well: Brunnen
+  wheat: Weizen
+  wings: Flügel
+  wolves: Wölfe
+  wyrmwind: Wyrmwind

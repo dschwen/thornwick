@@ -1,24 +1,26 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { t } from '../i18n';
+import { has, t } from '../i18n';
 import { game } from '../session';
 import { ui } from '../state/store';
 
-/** Render [[keyword]] markers as clickable highlighted topics. */
+/** A topic's name in the player's language (`kw.<id>`), or the id itself. */
+export const topicName = (id: string): string => (has(`kw.${id}`) ? t(`kw.${id}`) : id.replace(/_/g, ' '));
+
+/** Render [[keyword]] / [[keyword=shown word]] markers as clickable highlighted topics. */
 function Line({ text, ask }: { text: string; ask: (kw: string) => void }) {
-  const parts = text.split(/\[\[([a-z_]+)\]\]/g);
-  return (
-    <p>
-      {parts.map((p, i) =>
-        i % 2 === 1 ? (
-          <a class="kw" onClick={() => ask(p)}>
-            {p}
-          </a>
-        ) : (
-          p
-        ),
-      )}
-    </p>
-  );
+  const parts = text.split(/\[\[([a-z_]+)(?:=([^\]]+))?\]\]/g);
+  const out = [];
+  for (let i = 0; i < parts.length; i += 3) {
+    out.push(parts[i]);
+    const id = parts[i + 1];
+    if (id)
+      out.push(
+        <a class="kw" onClick={() => ask(id)}>
+          {parts[i + 2] ?? id}
+        </a>,
+      );
+  }
+  return <p>{out}</p>;
 }
 
 /** U7-style conversation: the NPC's lines, Ink choices, and the keyword list. */
@@ -33,7 +35,7 @@ export function Dialogue() {
   if (!g || !d) return null;
   const npc = g.cw.get(d.npc);
   const ask = (kw: string): void => {
-    ui.dialogueHistory.value = [...ui.dialogueHistory.value, { who: 'pc', text: kw }];
+    ui.dialogueHistory.value = [...ui.dialogueHistory.value, { who: 'pc', text: /^[a-z_]+$/.test(kw) ? topicName(kw) : kw }];
     g.send({ t: 'say', keyword: kw });
   };
   return (
@@ -79,13 +81,13 @@ export function Dialogue() {
           <div class="dlg-topics">
             {d.topics.map((k) => (
               <button class={k === 'bye' ? 'bye' : ''} onClick={() => (k === 'bye' ? g.send({ t: 'say', bye: true }) : ask(k))}>
-                {k === 'bye' ? t('ui.goodbye') : k}
+                {k === 'bye' ? t('ui.goodbye') : topicName(k)}
               </button>
             ))}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                const kw = typed.trim().toLowerCase().replace(/\s+/g, '_');
+                const kw = typed.trim();
                 if (kw) ask(kw);
                 setTyped('');
               }}

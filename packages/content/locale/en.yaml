@@ -95,6 +95,7 @@ ui:
   volume_music: Music
   volume_ambience: Ambience
   volume_sfx: Effects
+  volume_voice: Voices
   language: Language
   ui_scale: Interface scale
   font_dyslexic: Dyslexia-friendly font
