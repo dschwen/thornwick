@@ -7,7 +7,7 @@ import { bakeProxies, ContentBundle, mergeMarkers, CosmosDef, Hasher, INK_EXTERN
 
 export const CONTENT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const DATA_FILES = ['items', 'effects', 'talents', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions', 'routes', 'events', 'cutscenes'] as const;
+const DATA_FILES = ['items', 'effects', 'talents', 'abilities', 'classes', 'party', 'creatures', 'loot', 'shops', 'recipes', 'quests', 'factions', 'routes', 'events', 'cutscenes', 'grades'] as const;
 
 function readYaml(file: string): unknown {
   return parse(readFileSync(file, 'utf8'));
@@ -53,6 +53,8 @@ function validateRefs(b: Bundle): string[] {
   const creatures = new Set(b.creatures.map((c) => c.id));
   const abilities = new Set(b.abilities.map((a) => a.id));
   const effects = new Set(b.effects.map((e) => e.id));
+  const grades = new Set(b.grades.map((g) => g.id));
+  for (const r of [...b.regions, ...b.regionStates]) if (r.grade && !grades.has(r.grade)) errors.push(`region ${r.id}: unknown grade '${r.grade}'`);
   const item = (id: string, where: string): void => {
     if (id !== 'nothing' && !items.has(id)) errors.push(`${where}: unknown item '${id}'`);
   };

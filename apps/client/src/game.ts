@@ -429,6 +429,7 @@ export class Game {
     this.engine.indoor = world.def.kind === 'dungeon';
     this.engine.setLightSpots(world.lights);
     audio.setState({ ambience: world.def.ambience, music: world.def.music });
+    this.engine.setGrade(db.bundle.grades.find((g) => g.id === (world.def.grade ?? (world.def.kind === 'dungeon' ? 'crypt' : 'village'))));
     if (!this.explored.has(id)) {
       const n = Math.ceil(world.terrain.size / FOG_CELL);
       const saved = localStorage.getItem(`fog:${ui.world.value || 'local'}:${id}`);

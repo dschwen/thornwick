@@ -319,6 +319,8 @@ export const RegionDef = z.object({
   water: z.number().default(0),
   ambience: z.string().default('outdoor'),
   music: z.string().default('explore'),
+  /** Colour grade (data/grades.yaml); dungeons default to `crypt`, the rest to `village`. */
+  grade: z.string().optional(),
   /** For generator 'ascii': rows of cells, `cell` metres each. */
   map: z.array(z.string()).optional(),
   cell: z.number().default(2),
@@ -542,6 +544,22 @@ export const ShardProxy = z.object({
 });
 export type ShardProxy = z.infer<typeof ShardProxy>;
 
+const rgb = z.tuple([z.number(), z.number(), z.number()]);
+/** One grading setting (DESIGN.md §10.1); see data/grades.yaml. */
+export const GradeParams = z.object({
+  lift: rgb.default([0, 0, 0]),
+  gamma: rgb.default([1, 1, 1]),
+  gain: rgb.default([1, 1, 1]),
+  contrast: z.number().min(0.5).max(2).default(1),
+  saturation: z.number().min(0).max(2).default(1),
+  shadows: rgb.default([0, 0, 0]),
+  highlights: rgb.default([0, 0, 0]),
+});
+export type GradeParams = z.infer<typeof GradeParams>;
+/** A region's look: LUTs for day, golden hour and night. */
+export const GradeDef = z.object({ id, day: GradeParams, golden: GradeParams, night: GradeParams });
+export type GradeDef = z.infer<typeof GradeDef>;
+
 export const ContentBundle = z.object({
   version: z.literal(1),
   hash: z.string(),
@@ -565,6 +583,7 @@ export const ContentBundle = z.object({
   regionStates: z.array(RegionStateDef).default([]),
   events: z.array(StoryEventDef).default([]),
   cutscenes: z.array(CutsceneDef).default([]),
+  grades: z.array(GradeDef).default([]),
   /** Renamed ids: old → new, applied when loading older saves (DESIGN.md §17). */
   aliases: z.object({
     regions: z.record(z.string(), z.string()).default({}),

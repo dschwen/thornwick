@@ -10,6 +10,7 @@ seed: 23
 water: -1000
 ambience: outdoor
 music: explore
+grade: city
 island: { radius: 190, wobble: 0.06, relief: 7, plateau: 160, plateauHeight: 4, trees: 0.35, town: { seed: 5, radius: 120, lot: 19, keep: [{ x: 224, z: 224, r: 24 }] } }
 spawn: { x: 224, z: 398 }
 sites:

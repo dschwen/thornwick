@@ -1,0 +1,29 @@
+# Colour grades (DESIGN.md §10.1). Each look is baked into three 3D LUTs on the client
+# (day, golden hour, night) that the post chain blends by the sun. Regions pick a look
+# with `grade:`; dungeons default to `crypt`. Values act on display-referred colour:
+#   v = (c · gain + lift) ^ (1 / gamma), then contrast about 0.5, saturation about the
+#   luminance, and split toning (shadows tint dark tones, highlights tint bright ones).
+- id: village
+  day: { saturation: 1.1, contrast: 1.04, highlights: [0.02, 0.012, -0.01] }
+  golden: { gain: [1.08, 0.98, 0.84], saturation: 1.14, shadows: [0.02, 0.0, 0.03] }
+  night: { gain: [0.84, 0.93, 1.12], lift: [0.006, 0.01, 0.024], saturation: 0.8, shadows: [0.0, 0.01, 0.03] }
+- id: city
+  day: { saturation: 1.02, contrast: 1.06, shadows: [-0.005, 0.0, 0.012] }
+  golden: { gain: [1.06, 0.97, 0.88], saturation: 1.06 }
+  night: { gain: [0.82, 0.9, 1.1], lift: [0.005, 0.008, 0.02], saturation: 0.75 }
+- id: ruin
+  day: { saturation: 0.78, contrast: 1.08, gain: [1.02, 0.98, 0.94], shadows: [0.025, 0.012, 0.0] }
+  golden: { gain: [1.1, 0.92, 0.78], saturation: 0.9, shadows: [0.03, 0.0, 0.0] }
+  night: { gain: [0.8, 0.84, 0.98], lift: [0.008, 0.006, 0.012], saturation: 0.6 }
+- id: lantern
+  day: { saturation: 1.0, gain: [0.98, 0.99, 1.04], highlights: [0.0, 0.01, 0.025] }
+  golden: { gain: [1.04, 0.95, 1.0], saturation: 1.08, highlights: [0.02, 0.0, 0.03] }
+  night: { gain: [0.86, 0.86, 1.14], lift: [0.01, 0.006, 0.03], saturation: 0.85, highlights: [0.03, 0.0, 0.05] }
+- id: crypt
+  day: { gain: [0.9, 0.98, 1.02], lift: [0.004, 0.008, 0.01], saturation: 0.78, contrast: 1.1, shadows: [0.0, 0.015, 0.02] }
+  golden: { gain: [0.9, 0.98, 1.02], lift: [0.004, 0.008, 0.01], saturation: 0.78, contrast: 1.1 }
+  night: { gain: [0.9, 0.98, 1.02], lift: [0.004, 0.008, 0.01], saturation: 0.78, contrast: 1.1 }
+- id: temple
+  day: { gain: [1.06, 1.0, 0.86], lift: [0.01, 0.006, 0.0], saturation: 0.95, contrast: 1.05, highlights: [0.03, 0.02, 0.0] }
+  golden: { gain: [1.06, 1.0, 0.86], saturation: 0.95 }
+  night: { gain: [1.06, 1.0, 0.86], saturation: 0.95 }

@@ -11,6 +11,7 @@ water: -1000
 island: { radius: 92, wobble: 0.04, relief: 7, plateau: 40, plateauHeight: 3, trees: 0.6, ponds: [{ x: 98, z: 152, r: 5 }] }
 ambience: outdoor
 music: explore
+grade: lantern
 spawn: { x: 128, z: 210 }
 buildings:
   - { id: vey_house, x: 152, z: 118, hx: 4, hz: 3.5, door: w, wall: 0xd8d0c8, roof: 0x4a5a7a }

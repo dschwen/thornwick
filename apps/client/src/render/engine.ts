@@ -1,13 +1,15 @@
 import * as THREE from 'three/webgpu';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { CLEAR, type Weather } from '@world/shared';
-import { dot, float, mix, mrt, normalView, output, pass, renderOutput, screenUV, uniform, vec3, vec4 } from 'three/tsl';
+import { float, mix, mrt, normalView, output, pass, renderOutput, screenUV, texture3D, uniform, vec4 } from 'three/tsl';
+import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
-import type { LightSpot } from '@world/shared';
+import type { GradeDef, LightSpot } from '@world/shared';
+import { LUT_SIZE, lutsFor, type LutSet } from './lut';
 import type { Quality } from '../settings';
 import { SkyDome, type SkyColors } from './sky';
 
@@ -61,9 +63,6 @@ const CLUSTERED_LIGHTS: Record<Quality, number> = { low: 8 /* only with ?cluster
  * Owns the renderer, scene, camera, global lighting, post-processing and the light
  * budget. WebGPU where available, WebGL2 otherwise (`?webgl` forces it).
  */
-const GRADE_NIGHT_GAIN = new THREE.Color(0.86, 0.94, 1.12);
-const GRADE_NIGHT_LIFT = new THREE.Color(0.006, 0.01, 0.022);
-const GRADE_GOLDEN_GAIN = new THREE.Color(1.08, 0.98, 0.86);
 
 export class Engine {
   readonly scene = new THREE.Scene();
@@ -88,13 +87,19 @@ export class Engine {
   private spots: LightSpot[] = [];
   private lightTimer = 0;
   private readonly vignette = uniform(0.35);
-  private readonly saturation = uniform(1.08);
-  /** Colour grade (DESIGN.md §10.1): a lift/gain tint per region and time of day. */
+  /**
+   * Colour grade (DESIGN.md §10.1): the region's look as three 3D LUTs (day, golden hour,
+   * night), blended by these weights from the sun's height.
+   */
+  private luts: LutSet = lutsFor(undefined);
+  private readonly lutDay = texture3D(this.luts.day);
+  private readonly lutGolden = texture3D(this.luts.golden);
+  private readonly lutNight = texture3D(this.luts.night);
+  private readonly lutWeights = uniform(new THREE.Vector3(1, 0, 0));
+  private readonly lutTarget = new THREE.Vector3(1, 0, 0);
   /** Dialogue depth of field (high/ultra): focus distance and how much of it to blend in. */
   private readonly focusDistance = uniform(10);
   private readonly dofAmount = uniform(0);
-  private readonly gradeGain = uniform(new THREE.Color(1, 1, 1));
-  private readonly gradeLift = uniform(new THREE.Color(0, 0, 0));
 
   private constructor(readonly renderer: THREE.WebGPURenderer) {
     // Far enough for the shards across the sky (sky.ts keeps them inside it).
@@ -229,11 +234,13 @@ export class Engine {
       const lit = (color as unknown as ReturnType<typeof vec4>).add(glow);
       // Tone map + sRGB first so grading and FXAA work on display values.
       const display = renderOutput(lit);
-      const lum = dot(display.rgb, vec3(0.2126, 0.7152, 0.0722));
-      const graded = mix(vec3(lum), display.rgb, this.saturation);
+      const one = float(1);
+      const w = this.lutWeights;
+      const look = (t: typeof this.lutDay) => (lut3D(display, t, LUT_SIZE, one) as unknown as ReturnType<typeof vec4>).rgb;
+      const graded = look(this.lutDay).mul(w.x).add(look(this.lutGolden).mul(w.y)).add(look(this.lutNight).mul(w.z));
       const d = screenUV.sub(0.5).length();
       const vig = float(1).sub(d.mul(d).mul(this.vignette));
-      const final = vec4(graded.mul(this.gradeGain).add(this.gradeLift).mul(vig), float(1));
+      const final = vec4(graded.mul(vig), float(1));
       const pipeline = new THREE.RenderPipeline(this.renderer);
       pipeline.outputColorTransform = false;
       pipeline.outputNode = fxaa(final);
@@ -249,29 +256,33 @@ export class Engine {
    * moonlit blue with lifted shadows; full day neutral. Eased so changes never pop.
    */
   private grade(sun: THREE.Vector3 | null, dt: number): void {
-    const gain = this.tmpGain;
-    const lift = this.tmpLift;
-    let sat = 1.08;
-    if (!sun) {
-      gain.setRGB(0.92, 0.96, 1.05);
-      lift.setRGB(0.004, 0.006, 0.012);
-      sat = 0.82;
-    } else {
+    const w = this.lutTarget;
+    if (!sun) w.set(1, 0, 0); // underground: the look's day LUT (crypt looks are the same at every hour)
+    else {
       const e = sun.y;
       const day = THREE.MathUtils.smoothstep(e, -0.12, 0.25);
-      const golden = Math.max(0, 1 - Math.abs(e - 0.04) / 0.18);
-      gain.setRGB(1, 1, 1).lerp(GRADE_NIGHT_GAIN, 1 - day).lerp(GRADE_GOLDEN_GAIN, golden * 0.8);
-      lift.setRGB(0, 0, 0).lerp(GRADE_NIGHT_LIFT, 1 - day);
-      sat = 1.08 - 0.25 * (1 - day) + 0.06 * golden;
+      const golden = Math.max(0, 1 - Math.abs(e - 0.04) / 0.18) * 0.8;
+      w.set(day * (1 - golden), golden, (1 - day) * (1 - golden));
+      w.divideScalar(w.x + w.y + w.z || 1);
     }
     const k = 1 - Math.exp(-dt * 2);
-    (this.gradeGain.value as THREE.Color).lerp(gain, k);
-    (this.gradeLift.value as THREE.Color).lerp(lift, k);
-    this.saturation.value = (this.saturation.value as number) + (sat - (this.saturation.value as number)) * k;
+    (this.lutWeights.value as THREE.Vector3).lerp(w, k);
   }
 
-  private readonly tmpGain = new THREE.Color();
-  private readonly tmpLift = new THREE.Color();
+  /** The region's look (DESIGN.md §10.1); LUTs are baked once per look. */
+  setGrade(g: GradeDef | undefined): void {
+    const s = lutsFor(g);
+    if (s === this.luts) return;
+    this.luts = s;
+    this.lutDay.value = s.day;
+    this.lutGolden.value = s.golden;
+    this.lutNight.value = s.night;
+  }
+
+  /** Which look is active (tests). */
+  get gradeId(): string {
+    return this.luts.id;
+  }
 
   /** Focus the dialogue lens at this distance (metres), or relax it (null). */
   setFocus(distance: number | null): void {

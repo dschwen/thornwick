@@ -563,6 +563,14 @@ right-drag rotates the formation to face the drag direction (BG-style). Group mo
 - Post stack via `THREE.RenderPipeline` + TSL nodes (M7): GTAO, bloom (lanterns, spells),
   depth-of-field for dialogue close-ups, colour grading LUT per region/time of day,
   FXAA/TAA.
+  - Grading: `data/grades.yaml` defines looks (village, city, ruin, lantern, crypt,
+    temple). Each has settings for day, golden hour and night: lift, gamma, gain,
+    contrast, saturation and split toning.
+  - The client bakes each setting into a 17³ 3D LUT (`render/lut.ts`). The post chain
+    runs `lut3D` on the display-referred image with the region's three LUTs and blends
+    them by the sun's height (eased).
+  - Regions choose with `grade:`; a region state can change it (ruined Aumen turns
+    `ruin`). Dungeons default to `crypt`, the rest to `village`.
 
 ### 10.2 Lighting & shadows
 
