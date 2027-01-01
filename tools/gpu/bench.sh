@@ -4,7 +4,13 @@
 # NVIDIA_VERSION (see Dockerfile). Usage: tools/gpu/bench.sh [extra env, e.g. BENCH_PRESETS=high]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
-ver=$(dpkg-query -W -f='${Version}' 'nvidia-kernel-common-*' 2>/dev/null | head -1)
+# The userspace must match the *loaded* kernel module, which can lag the installed
+# packages (an unattended upgrade before the next reboot), so take the number from it.
+installed=$(dpkg-query -W -f='${Version}' 'nvidia-kernel-common-*' 2>/dev/null | head -1)
+loaded=$(sed -n 's/.*Kernel Module  *\([0-9][0-9.]*\).*/\1/p' /proc/driver/nvidia/version 2>/dev/null)
+ver=${loaded:+$loaded-${installed#*-}}
+ver=${ver:-$installed}
+[ -n "$loaded" ] && [ "${installed%%-*}" != "$loaded" ] && echo "note: driver $loaded is loaded, $installed installed: using $ver (a reboot loads the new one)" >&2
 flavour=$(dpkg-query -W -f='${Package}\n' 'nvidia-kernel-common-*' 2>/dev/null | head -1 | sed -n 's/.*-[0-9]*\(-server\)$/\1/p')
 branch=$(echo "$ver" | cut -d. -f1)
 docker build -q -t 3dworld-gpu-bench --build-arg NVIDIA_VERSION="$ver" --build-arg NVIDIA_BRANCH="$branch" --build-arg NVIDIA_FLAVOUR="$flavour" "$here" >/dev/null

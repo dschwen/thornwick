@@ -426,7 +426,15 @@ export class EntityViews {
       view.anim = anim;
       proxy = root;
     } else {
-      obj.add(itemMesh(e.s.def ?? ''));
+      const mesh = itemMesh(e.s.def ?? '');
+      // Small things on the ground (an apple, a coin purse) cast no shadow worth a draw.
+      mesh.traverse((m) => {
+        const g = (m as THREE.Mesh).geometry;
+        if (!g) return;
+        g.boundingSphere ?? g.computeBoundingSphere();
+        if (g.boundingSphere!.radius < 0.3) m.castShadow = false;
+      });
+      obj.add(mesh);
       proxy = new THREE.Mesh(new THREE.SphereGeometry(0.4, 6, 4), PROXY_MAT);
       proxy.position.y = 0.2;
     }
@@ -488,6 +496,9 @@ export class EntityViews {
     }
     const add = (parent: THREE.Object3D, o: THREE.Object3D): void => {
       o.userData.equip = true;
+      // A held weapon's or shield's shadow is a sliver inside its bearer's; skipping it
+      // saves a draw per shadow pass for every armed character (DESIGN.md §20).
+      if (parent === j.handR || parent === j.handL) o.traverse((m) => (m.castShadow = false));
       parent.add(o);
     };
     const main = eq.mainhand ? db.items.get(eq.mainhand) : undefined;
