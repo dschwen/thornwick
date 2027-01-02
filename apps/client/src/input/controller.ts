@@ -152,7 +152,7 @@ export class Controller {
     if (e.pointerType === 'touch') {
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.touches.size >= 2) {
-        this.gesture ??= { start: null, panning: false, at: performance.now(), zoom: 1, travel: 0 };
+        this.gesture ??= { start: null, panning: false, at: e.timeStamp, zoom: 1, travel: 0 };
         this.cancelPress();
         this.abandon();
         return;
@@ -236,7 +236,7 @@ export class Controller {
       if (this.touches.size === 0) {
         const g = this.gesture;
         this.gesture = null;
-        if (isTwoFingerTap(performance.now() - g.at, g.travel, g.zoom)) this.game.send({ t: 'pause', paused: !ui.paused.value });
+        if (isTwoFingerTap(e.timeStamp - g.at, g.travel, g.zoom)) this.game.send({ t: 'pause', paused: !ui.paused.value });
       }
       this.abandon();
       return;
