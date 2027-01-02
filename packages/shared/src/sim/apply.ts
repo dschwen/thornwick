@@ -10,6 +10,7 @@ import { closeContainer, consumeItem, setIntent } from './interact';
 import { REACH, giveItem, isWithin, moveItem, playerCanReach, reachDistance, rootOf, spawnItem } from './items';
 import { moveGroup, stopMoving } from './movement';
 import { setQuestStage } from './quests';
+import { setRegionState } from './story';
 import { exportParty, serializeSave } from './save';
 import type { Simulation } from './simulation';
 import { blockUsable, spawnCreature } from './spawn';
@@ -246,6 +247,10 @@ function applyDev(sim: Simulation, op: DevOp, player: string): void {
       if (region) revealRegion(sim, player, region);
       return;
     }
+    case 'regionState':
+      // Dev: put a region into a story state (DESIGN.md §12.5), e.g. Aumen's ruin.
+      if (typeof op.region === 'string' && typeof op.state === 'string') setRegionState(sim, op.region, op.state);
+      return;
     case 'teleport':
       if (!sim.regions.has(op.region) || !finite(op.x, op.z)) return;
       for (const [i, e] of sim.partyOf(player).entries()) {

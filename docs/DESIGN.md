@@ -1292,7 +1292,7 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 | Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
-| Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p |
+| Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p, in four scenes (village with and without fog, crypt, Aumen ruin); `bench:compare` against `bench/baseline.json`, whose comparison rules are unit-tested |
 
 ## 20. Performance budgets
 
@@ -1309,6 +1309,31 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | Time to first frame | < 5 s on broadband | 1.0–1.3 s from navigation to the first full in-game frame on the GTX 1050 Ti (menu 0.3 s, New Game to frame 0.7–0.9 s; dev server, local) ✅ |
 | Memory | < 1.5 GB GPU, < 500 MB JS heap | JS heap 65 MB ✅. GPU memory estimated from scene resources at 1080p (geometry, textures, render targets, shadow maps, impostor atlases): 145 MB high, 324 MB ultra (~600 MB at 2× pixel ratio) ✅ |
 | Network | < 10 KB/s per client steady state | 3.9 KB/s with the party moving ✅ (asserted) |
+
+**Baseline by scene (ROADMAP 9, 2027-01-02).** `tools/gpu/bench.sh` now runs four
+scenes: the village, the village with the fog of war off (`?fog=0`), the crypt, and
+Aumen in ruin (`regionState` dev op). With vsync every scene holds 60 fps on every preset
+and both backends (p95 ≤ 23 ms). Without vsync, median / p95 frame time in ms on the GTX
+1050 Ti at 1080p:
+
+| Scene | Backend | low | medium | high | ultra |
+|---|---|---|---|---|---|
+| village | WebGPU | 5.9 / 9.8 | 8.8 / 13.9 | 10.1 / 12.1 | 11.6 / 21.0 |
+| village, no fog | WebGPU | 6.1 / 9.7 | 8.5 / 13.6 | 10.1 / 12.4 | 12.7 / 24.7 |
+| crypt | WebGPU | 2.6 / 6.0 | 6.3 / 13.8 | 7.9 / 20.6 | 9.7 / 21.4 |
+| Aumen ruin | WebGPU | 3.6 / 8.1 | 9.2 / 15.3 | 10.0 / 19.4 | 13.3 / 21.7 |
+| village | WebGL2 | 3.0 / 6.3 | 6.5 / 10.2 | 8.3 / 11.9 | 9.8 / 12.3 |
+| village, no fog | WebGL2 | 3.8 / 10.4 | 6.5 / 11.9 | 8.3 / 12.1 | 9.7 / 12.9 |
+| crypt | WebGL2 | 2.2 / 3.8 | 6.7 / 7.9 | 8.7 / 10.7 | 9.8 / 11.5 |
+| Aumen ruin | WebGL2 | 3.4 / 5.2 | 7.2 / 11.7 | 9.3 / 10.4 | 10.7 / 12.2 |
+
+The fog-of-war shroud pass costs nothing measurable: on low the fog-on medians are
+within noise of fog-off (both backends), and a quiet re-run of WebGPU high gave 10.1 ms
+both ways (the first full run showed 11.8 against 9.2 while other jobs shared the CPU;
+the quiet pair replaced it). So the pass stays a separate full-screen pass. The numbers
+live in `bench/baseline.json`; `npm run bench:compare [fresh.json]` warns about any row
+more than 10 % slower in median (and p95 when uncapped). It is a soft, local check: CI
+has no GPU, and a shared desktop GPU is noisy.
 
 ## 21. Roadmap
 
@@ -1404,3 +1429,4 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-01 | Region shards hand off at region changes, not at coordinates | Regions only meet through portals and ferries, so a whole party moves at one instant. World flags and quests are small and change rarely, so every shard keeps a full copy instead of asking an owner |
 | 2027-01-02 | Fog of war explored on the server, shrouded in a screen pass | The server decides what was seen, so the map survives browsers, saves and shards and cannot be edited locally; a depth-based pass covers terrain, props, grass and water on every preset without touching their materials (many are classic materials that are faded at run time) |
 | 2027-01-02 | Players who leave a persistent world keep their record | Keywords, own flags and the explored map were lost on disconnect; a save already restored offline players, so keeping them live changes nothing else |
+| 2027-01-02 | GPU baseline checked locally, softly | CI has no GPU; frame times on a shared desktop GPU move by a few ms with other load, so a fresh run is compared at 10 % and warns instead of failing |

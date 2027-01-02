@@ -11,16 +11,35 @@ const URL_BASE = process.env.BENCH_URL ?? 'http://localhost:5173/';
 const PRESETS = (process.env.BENCH_PRESETS ?? 'low,medium,high,ultra').split(',');
 const BACKENDS = (process.env.BENCH_BACKENDS ?? 'webgpu,webgl').split(',');
 const SECONDS = Number(process.env.BENCH_SECONDS ?? 10);
+// Scenes (ROADMAP 9): the village, the crypt, and Aumen in ruin. `village-nofog` is the
+// village with the fog-of-war shroud off, to measure what the shroud pass costs.
+const SCENES = (process.env.BENCH_SCENES ?? 'village,village-nofog,crypt,aumen-ruin').split(',');
+const SCENE_SETUP = {
+  village: null,
+  'village-nofog': null,
+  crypt: { region: 'crypt' },
+  'aumen-ruin': { region: 'aumen', state: 'ruin' },
+};
 const GPU_ARGS = ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE,DefaultANGLEVulkan,WebGPUService'];
 const UNCAPPED = ['--disable-gpu-vsync', '--disable-frame-rate-limit'];
 
-async function measure(browser, backend, preset) {
+async function measure(browser, backend, preset, scene) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(`${URL_BASE}?quality=${preset}${backend === 'webgl' ? '&webgl' : ''}`);
+  await page.goto(`${URL_BASE}?quality=${preset}${backend === 'webgl' ? '&webgl' : ''}${scene.endsWith('-nofog') ? '&fog=0' : ''}`);
   await page.getByRole('button', { name: 'New Game' }).click();
-  await page.waitForFunction(() => window.__game?.()?.cw?.party?.().length === 4, null, { timeout: 120_000 });
+  await page.waitForFunction(() => (window.__game?.()?.cw?.party?.().length ?? 0) >= 1, null, { timeout: 120_000 });
+  const setup = SCENE_SETUP[scene];
+  if (setup) {
+    await page.evaluate((s) => {
+      const g = window.__game();
+      if (s.state) g.send({ t: 'dev', op: { op: 'regionState', region: s.region, state: s.state } });
+      const r = g.region(s.region);
+      g.send({ t: 'dev', op: { op: 'teleport', region: s.region, x: r.spawn.x, z: r.spawn.z } });
+    }, setup);
+    await page.waitForFunction((r) => window.__game().world?.region === r, setup.region, { timeout: 120_000 });
+  }
   await page.waitForTimeout(8000); // shaders compile, impostors bake, streaming settles
   const r = await page.evaluate(async (seconds) => {
     const g = window.__game();
@@ -76,11 +95,11 @@ const out = [];
 for (const mode of ['capped', 'uncapped']) {
   const browser = await chromium.launch({ headless: true, args: [...GPU_ARGS, ...(mode === 'uncapped' ? UNCAPPED : [])] });
   for (const backend of BACKENDS) {
-    for (const preset of PRESETS) {
-      const r = await measure(browser, backend, preset);
-      out.push({ mode, ...r });
+    for (const scene of SCENES) for (const preset of PRESETS) {
+      const r = await measure(browser, backend, preset, scene);
+      out.push({ mode, scene, ...r });
       console.log(
-        `${mode.padEnd(8)} ${String(r.backend).padEnd(6)} ${String(r.quality).padEnd(6)} ${r.fps.toFixed(1).padStart(6)} fps · median ${r.median.toFixed(2)} ms · p95 ${r.p95.toFixed(2)} · p99 ${r.p99.toFixed(2)} · ${r.draws} draws · ${(r.tris / 1e6).toFixed(2)} M tris · main median ${r.cpu?.toFixed(2)} / p95 ${r.cpu95?.toFixed(2)} ms${r.errors.length ? ` · errors: ${r.errors.join(' | ')}` : ''}`,
+        `${mode.padEnd(8)} ${scene.padEnd(13)} ${String(r.backend).padEnd(6)} ${String(r.quality).padEnd(6)} ${r.fps.toFixed(1).padStart(6)} fps · median ${r.median.toFixed(2)} ms · p95 ${r.p95.toFixed(2)} · p99 ${r.p99.toFixed(2)} · ${r.draws} draws · ${(r.tris / 1e6).toFixed(2)} M tris · main median ${r.cpu?.toFixed(2)} / p95 ${r.cpu95?.toFixed(2)} ms${r.errors.length ? ` · errors: ${r.errors.join(' | ')}` : ''}`,
       );
     }
   }

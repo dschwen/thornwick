@@ -55,6 +55,7 @@ export type DevOp =
   | { op: 'delete'; id: number }
   | { op: 'teleport'; region: string; x: number; z: number }
   | { op: 'revealMap'; region?: string }
+  | { op: 'regionState'; region: string; state: string }
   | { op: 'give'; item: string; qty: number }
   | { op: 'flag'; name: string; value: number | string | boolean }
   | { op: 'quest'; id: string; stage: number }
