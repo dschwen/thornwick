@@ -1,6 +1,9 @@
 // Edda, Müllerin von Oljaer (deutsch). Dieselben Knoten wie dialogue/en/edda.ink:
 // Knoten topic_<schlüsselwort> beantworten Schlüsselwörter; [[id=Wort]] zeigt das Wort.
 === greet ===
+{ quest("q_wheel") == 0 and flag("met_edda"):
+    „Und das [[wheel=Mühlrad]] klemmt schon wieder, zu allem Übel.“
+}
 { flag("met_edda"):
     Edda wischt sich das Mehl von den Händen. „Schon wieder da? Der Mühlstein dreht sich nicht von allein.“
 - else:
@@ -66,4 +69,21 @@ Eddas Miene verschließt sich. „Sprecht nicht vom Hügelgrab. Mutter Agathe in
 
 === topic_unknown ===
 Edda zuckt die Schultern. „Nie davon gehört.“
+-> END
+
+=== topic_wheel ===
+{ quest("q_wheel") == 100:
+    „Hört ihr, wie sie läuft! Der schönste Klang auf Oljaer.“
+    -> END
+}
+{ flag("wheel_fixed"):
+    „Ihr habt es geschafft! Hört ihr das? Sie dreht sich!“ Edda drückt euch einen Sack Mehl und eine Handvoll Münzen in die Hand. „Meine Großmutter hat die Schleusen gestellt und nie jemandem verraten, wie.“
+    ~ give("flour", 2)
+    ~ setQuest("q_wheel", 100)
+    -> END
+}
+„Die Schleusenhebel an der Westwand der Mühle. Drei Stück. Meine Großmutter sagte immer: die äußeren hoch, der mittlere runter. Oder umgekehrt? Jedes Mal setze ich den Hof unter Wasser oder das Rad läuft trocken.“
+{ quest("q_wheel") == 0:
+    ~ setQuest("q_wheel", 10)
+}
 -> END

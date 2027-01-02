@@ -10,3 +10,8 @@
   openActivity: work
   buyMul: 1.15
   stock: [{ item: healing_potion, qty: 8 }, { item: mana_potion, qty: 6 }, { item: ox_draught, qty: 3 }, { item: bread, qty: 10 }, { item: apple, qty: 10 }, { item: rope, qty: 4 }, { item: backpack, qty: 3 }, { item: long_bow, qty: 2 }, { item: chainmail, qty: 2 }, { item: iron_helm, qty: 2 }, { item: boots, qty: 3 }]
+# Marra's counter at the Cold Hearth (ROADMAP 3). Once the strike ends the refugees'
+# way, their furred cloaks are on sale too.
+- id: cold_hearth
+  openActivity: work
+  stock: [{ item: bread, qty: 10 }, { item: ale, qty: 8 }, { item: healing_potion, qty: 4 }, { item: coal, qty: 4 }, { item: furred_cloak, qty: 3, when: { flag: strike_over, value: refugees } }]

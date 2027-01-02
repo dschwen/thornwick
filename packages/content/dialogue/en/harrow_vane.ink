@@ -15,7 +15,7 @@
 -> END
 
 === topic_job ===
-"I keep the guild in profit and the shard in order. Lately both are harder. The [[deep_cut]] is half lost to a crew who think they can mine without paying dues."
+"I keep the guild in profit and the shard in order. Lately both are harder. The refugees have blocked the quarry road with their [[strike]]. The [[deep_cut]] is half lost to a crew who think they can mine without paying dues."
 -> END
 
 === topic_guild ===
@@ -64,4 +64,45 @@
 
 === topic_bye ===
 "Close the door. Heat costs money."
+-> END
+
+=== topic_strike ===
+{ quest("q_strike") == 0:
+    ~ setQuest("q_strike", 10)
+}
+{ flag("strike_over"):
+    { flag("strike_over") == "refugees":
+        "The Aumen folk are working the south face. At guild rates, as you made me promise." A pause. "They are better masons than ours. Don't repeat that."
+    - else:
+        "The road is open. The guild remembers its friends."
+    }
+    -> END
+}
+{ flag("strike_side") == "refugees":
+    "You stand with them?" He steeples his fingers.
+    { quest("q_deep_cut") == 100 or check("presence", 14):
+        "Very well. The breakaway crew left me short of hands, and I am not a fool. Guild rates, a season's trial. Tell Orrin."
+        ~ setFlag("strike_over", "refugees")
+        ~ addRep("miners_guild", 1)
+    - else:
+        "Then you have nothing I need. Good day."
+    }
+    -> END
+}
+{ flag("strike_side") == "guild":
+    "Talk Orrin round. I want the road open."
+    -> END
+}
+"Those Aumen vagrants have shut the quarry road. Talk them out of it, and the guild will remember. Or take their side and see how far that gets you." He waits. "Will you [[break]] the strike for me?"
+-> END
+
+=== topic_break ===
+{ flag("strike_side"):
+    "You have chosen already."
+    -> END
+}
+"Good. Orrin is their voice. Make him see sense."
+~ setFlag("strike_side", "guild")
+~ addRep("miners_guild", 2)
+~ addRep("drift_folk", -1)
 -> END

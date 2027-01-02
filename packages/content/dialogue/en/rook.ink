@@ -4,6 +4,9 @@
 }
 { flag("met_rook"):
     "Welcome back to the Wandering Lantern! Ale's cold, gossip's warm."
+    { quest("q_fishing") == 0:
+        "And the fishing [[contest]]'s on, if you've the patience."
+    }
 - else:
     A lean man polishing a mug grins at you. "Travellers! Welcome to the Wandering Lantern, finest — and only — inn in [[oljaer]]. Name's Rook." Somewhere under the floorboards, something squeaks. He winces. "Pay that no mind. Or — actually — ask me about the [[cellar]]."
     ~ setFlag("met_rook", true)
@@ -161,4 +164,28 @@
 - else:
     Rook sets a mug down in front of you without a word. "On the house." He polishes it for a while. "The crack under the cellar's stopped glowing. Folk say that's good. Folk say a lot of things."
 }
+-> END
+
+=== topic_contest ===
+{ quest("q_fishing") == 100:
+    "You've had your prize. Leave some fish for the rest of us."
+    -> END
+}
+{ quest("q_fishing") == 20:
+    { has("ghost_carp", 1):
+        Rook's eyes go round. "A ghost carp. A real one. Nobody's landed one of those in ten years!" He rings the bar bell. "First prize, and drinks on the house!"
+        ~ give("gold", 30)
+    - else:
+        "Two fine trout! Second prize. A ghost carp would have taken first. They only bite at night."
+    }
+    ~ setQuest("q_fishing", 100)
+    -> END
+}
+{ quest("q_fishing") == 10:
+    "Two trout to enter. The pond's east of the well. Night's best, if you want the big ones."
+    -> END
+}
+"Every spring, the Wandering Lantern's fishing contest. Bring me two trout from the pond and you're entered. Here, take a rod."
+~ give("fishing_rod", 1)
+~ setQuest("q_fishing", 10)
 -> END

@@ -4,6 +4,9 @@
 }
 { flag("met_ithren"):
     "Ah. The ones who follow lights."
+    { quest("q_gear") == 0:
+        "If you have a moment, the lens [[gear]] has split again. And nobody has walked the lamp [[round]] since my knees gave out."
+    }
 - else:
     A stooped old man with ink on his fingers and a brass spyglass on a cord looks up from a ledger of star-charts. "Ithren. I keep the [[lantern]] — the tower, and the stone, and the records of the ones who built them. You've come a long way. I can see the Oljaer dust on your boots."
     ~ setFlag("met_ithren", true)
@@ -89,4 +92,43 @@
     Ithren stands at the foot of the tower, grey to the bone. "The stones are full. The orbits settle. I buried Corvin on the green, beside his wife." He looks at you for a long moment. "The sky is saved. I will write that down, because it is true. I will write the rest down too."
 }
 ~ setFlag("epi_told", true)
+-> END
+
+=== topic_gear ===
+{ quest("q_gear") == 100:
+    "She turns as sweet as the day she was built."
+    -> END
+}
+{ has("lens_gear", 1):
+    He fits the new gear with fussy, loving care, and the great lens grinds round a full turn. "Perfect. Better than the original, and don't tell the original I said so."
+    ~ take("lens_gear", 1)
+    ~ setFlag("lens_fixed", true)
+    ~ setQuest("q_gear", 100)
+    -> END
+}
+{ quest("q_gear") == 10:
+    "Two pieces of brass and an iron ingot, cast at a proper forge. Oljaer's smith has one."
+    -> END
+}
+"The brass drive gear on the lens has split clean through. I have the scrap, but no forge. Cast me a new one: this brass, and an iron ingot, at any smithy's forge."
+~ give("brass_scrap", 2)
+~ setQuest("q_gear", 10)
+-> END
+
+=== topic_round ===
+{ quest("q_round") == 100:
+    "The lamps have never been so bright. Thank you."
+    -> END
+}
+{ flag("round_done"):
+    "All four, and on time. The folk will sleep easier." He presses coins into your hand.
+    ~ setQuest("q_round", 100)
+    -> END
+}
+{ quest("q_round") == 10:
+    "Four lamps, between eight in the evening and two in the morning, Far Lantern time. Light them in any order."
+    -> END
+}
+"Four lamps round the green and the path: two by the tower, one down the south path, one by the Vey house. They need lighting between eight in the evening and two in the morning. My knees won't do the round any more."
+~ setQuest("q_round", 10)
 -> END

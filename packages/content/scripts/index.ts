@@ -323,6 +323,106 @@ const crystalVesk: ScriptFn = (ctx, { player, target }) => {
   return true;
 };
 
+/**
+ * The mill's sluice (q_wheel, ROADMAP 3): three levers, each up or down. The wheel turns
+ * with the first and third up and the middle one down; each pull says what the water does.
+ */
+const sluice: ScriptFn = (ctx, { player, target }) => {
+  if (!player || target === undefined) return false;
+  const n = [1, 2, 3].find((i) => ctx.authored(`sluice${i}`) === target);
+  if (!n) return false;
+  if (ctx.flag('wheel_fixed')) {
+    ctx.message(player, 'msg.wheel_turning');
+    return true;
+  }
+  const key = `sluice_${n}`;
+  ctx.setFlag(key, !ctx.flag(key));
+  const [a, b, c] = [1, 2, 3].map((i) => !!ctx.flag(`sluice_${i}`));
+  if (a && !b && c) {
+    ctx.setFlag('wheel_fixed', true);
+    ctx.message(null, 'msg.wheel_turns');
+    const pos = ctx.position(target);
+    if (pos) ctx.fx(pos.region, 'dust', pos.x, pos.z, 1);
+  } else ctx.message(player, [a, b, c].filter(Boolean).length === 0 ? 'msg.sluice_dry' : b ? 'msg.sluice_spill' : 'msg.sluice_trickle');
+  return true;
+};
+
+/** Cast a line at Oljaer's pond (q_fishing): a perch, a trout, a rare ghost carp at night. */
+const fish: ScriptFn = (ctx, { player, actor }) => {
+  if (!player || actor === undefined) return false;
+  if (!ctx.has(player, 'fishing_rod')) {
+    ctx.message(player, 'msg.fish_no_rod');
+    return true;
+  }
+  const r = ctx.rng();
+  const night = ctx.hourIn('oljaer') >= 20 || ctx.hourIn('oljaer') < 5;
+  const catchOf = night && r < 0.2 ? 'ghost_carp' : r < 0.55 ? 'trout' : r < 0.85 ? 'perch' : null;
+  if (catchOf) {
+    ctx.give(actor, catchOf, 1);
+    ctx.message(player, 'msg.fish_caught', { item: catchOf });
+  } else ctx.message(player, 'msg.fish_nothing');
+  return true;
+};
+
+/** Under the Rubble (q_trapped): the clock starts when Nell raises the alarm. */
+const trappedStart: ScriptFn = (ctx) => {
+  if (ctx.flag('trapped_start') === undefined) ctx.setFlag('trapped_start', ctx.minutes);
+  ctx.setQuest('q_trapped', 10);
+  return true;
+};
+
+/** Clear one heap; the last one cleared in time frees the family. */
+const digRubble: ScriptFn = (ctx, { player, target }) => {
+  if (!player || target === undefined) return false;
+  if (ctx.quest('q_trapped') !== 10) {
+    ctx.message(player, 'msg.rubble_look');
+    return true;
+  }
+  const pos = ctx.position(target);
+  if (pos) ctx.fx(pos.region, 'dust', pos.x, pos.z, 1.2);
+  ctx.destroy(target);
+  const left = [1, 2, 3].filter((i) => ctx.authored(`rubble${i}`) !== null).length;
+  if (left > 0) {
+    ctx.message(player, 'msg.rubble_dug', { n: left });
+    return true;
+  }
+  ctx.setFlag('family_saved', true);
+  ctx.message(null, 'msg.family_saved');
+  for (const [dx, dz] of [[0, 0], [1.2, 0.6]]) ctx.spawnCreature('refugee', 'aumen', 219 + dx, 379 + dz);
+  return true;
+};
+
+/** Two hours gone and the family still under the stones (story event trapped_timeout). */
+const trappedTimeout: ScriptFn = (ctx) => {
+  if (ctx.flag('family_saved') || ctx.quest('q_trapped') !== 10) return true;
+  ctx.setQuest('q_trapped', 90);
+  ctx.message(null, 'msg.family_lost');
+  return true;
+};
+
+/** The night round (q_round): each lamp between 20:00 and 02:00 Far Lantern time. */
+const lightLamp: ScriptFn = (ctx, { player, target }) => {
+  if (!player || target === undefined) return false;
+  const n = [1, 2, 3, 4].find((i) => ctx.authored(`lamp_post${i}`) === target);
+  if (!n) return false;
+  const h = ctx.hourIn('far_lantern');
+  if (!(h >= 20 || h < 2)) {
+    ctx.message(player, 'msg.lamp_daylight');
+    return true;
+  }
+  if (ctx.quest('q_round') !== 10) {
+    ctx.message(player, 'msg.lamp_look');
+    return true;
+  }
+  ctx.setFlag(`lamp_${n}`, true);
+  const pos = ctx.position(target);
+  if (pos) ctx.fx(pos.region, 'bless', pos.x, pos.z, 0.6);
+  const lit = [1, 2, 3, 4].filter((i) => ctx.flag(`lamp_${i}`)).length;
+  if (lit === 4) ctx.setFlag('round_done', true);
+  ctx.message(player, lit === 4 ? 'msg.round_done' : 'msg.lamp_lit', { n: lit });
+  return true;
+};
+
 /** The bad ending's last beat (story event sky_fails_3). */
 const lanternFallen: ScriptFn = (ctx) => {
   ctx.setQuest('q_epilogue', 30);
@@ -355,6 +455,12 @@ export const handlers: Record<string, ScriptFn> = {
   enter_vault: enterVault,
   sefa_vault_escape: sefaVaultEscape,
   crystal_vesk_tor: crystalVesk,
+  sluice,
+  fish,
+  trapped_start: trappedStart,
+  dig_rubble: digRubble,
+  trapped_timeout: trappedTimeout,
+  light_lamp: lightLamp,
   crystal_oljaer: crystal('oljaer', 20),
   crystal_aumen: crystal('aumen', 30),
   read,

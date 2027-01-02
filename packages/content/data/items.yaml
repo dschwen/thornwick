@@ -60,3 +60,12 @@
 - { id: sefa_satchel, kind: misc, weight: 1, bulk: 1, value: 0, use: satchel_use, look: { shape: pouch, color: 0x6a3a8a } }
 # The breakaway crew's tally book (q_deep_cut, ROADMAP 2).
 - { id: crew_ledger, kind: quest, weight: 0.5, bulk: 1, value: 0, look: { shape: book, color: 0x5a6a7a } }
+# Side quests (ROADMAP 3)
+- { id: fishing_rod, kind: tool, weight: 1, bulk: 2, value: 6, look: { shape: staff, color: 0x8a6a3a } }
+- { id: perch, kind: food, weight: 0.4, bulk: 0.5, value: 2, stackable: true, look: { shape: bread, color: 0x7a8a5a }, consumable: { heal: "2" } }
+- { id: trout, kind: food, weight: 0.6, bulk: 0.6, value: 4, stackable: true, look: { shape: bread, color: 0x9a8a7a }, consumable: { heal: 1d4 } }
+- { id: ghost_carp, kind: food, weight: 1.2, bulk: 1, value: 25, stackable: true, look: { shape: bread, color: 0xd8e0e8 }, consumable: { heal: 2d4 } }
+- { id: brass_scrap, kind: reagent, weight: 0.5, bulk: 0.5, value: 3, stackable: true, look: { shape: ore, color: 0xc8a050 } }
+- { id: lens_gear, kind: quest, weight: 1, bulk: 1, value: 0, look: { shape: coins, color: 0xc8a050 } }
+- { id: bel_locket, kind: quest, weight: 0.1, bulk: 0.1, value: 0, look: { shape: key, color: 0xd8c070 } }
+- { id: furred_cloak, kind: armor, slot: body, weight: 3, bulk: 3, value: 40, look: { shape: robe, color: 0x8a7a6a }, armor: { defense: 1 } }

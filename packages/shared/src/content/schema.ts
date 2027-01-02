@@ -158,12 +158,36 @@ export const PartyMemberDef = z.object({
 });
 export type PartyMemberDef = z.infer<typeof PartyMemberDef>;
 
+/**
+ * A story condition (ROADMAP 3) on a bark, a schedule entry or a line of shop stock: a
+ * world flag (set, or equal to `value`), and/or a quest at `stage` or further (or
+ * `complete`). `not` inverts it.
+ */
+export const Condition = z.object({
+  flag: z.string().optional(),
+  value: z.union([z.number(), z.boolean(), z.string()]).optional(),
+  quest: z.string().optional(),
+  stage: z.number().int().optional(),
+  complete: z.boolean().optional(),
+  not: z.boolean().default(false),
+});
+export type Condition = z.infer<typeof Condition>;
+
 export const ScheduleEntryDef = z.object({
   hour: z.number().int().min(0).max(23),
   place: z.string(),
   activity: z.string(),
   roam: z.number().min(0).default(0),
+  /**
+   * Only while this holds (ROADMAP 3). When any entry's condition holds, the NPC keeps
+   * the conditional entries only: a whole second routine, e.g. after a disaster.
+   */
+  when: Condition.optional(),
 });
+
+/** An ambient line: a locale key, or one that is only said while `when` holds. */
+export const BarkLine = z.union([z.string(), z.object({ text: z.string(), when: Condition })]);
+export type BarkLine = z.infer<typeof BarkLine>;
 
 export const CreatureDef = z.object({
   id,
@@ -193,7 +217,7 @@ export const CreatureDef = z.object({
   schedule: z.array(ScheduleEntryDef).default([]),
   dialogue: z.string().optional(),
   shop: id.optional(),
-  barks: z.record(z.string(), z.array(z.string())).default({}),
+  barks: z.record(z.string(), z.array(BarkLine)).default({}),
   /**
    * One of the written companions (ROADMAP 5): found in the world and recruited in
    * dialogue. Its id matches its entry in party.yaml (the company start).
@@ -232,7 +256,7 @@ export const ShopDef = z.object({
   sellMul: z.number().default(0.4),
   /** A smith: mends worn weapons and armour for a fee (DESIGN.md §8.4). */
   repairs: z.boolean().default(false),
-  stock: z.array(z.object({ item: id, qty: z.number().int() })),
+  stock: z.array(z.object({ item: id, qty: z.number().int(), when: Condition.optional() })),
 });
 export type ShopDef = z.infer<typeof ShopDef>;
 
@@ -252,6 +276,8 @@ const Objective = z.discriminatedUnion('type', [
 
 export const QuestDef = z.object({
   id,
+  /** The main thread (the journal's first tab); every other quest is a side quest (ROADMAP 3). */
+  main: z.boolean().default(false),
   stages: z.array(
     z.object({
       id: z.number().int(),
@@ -265,7 +291,11 @@ export const QuestDef = z.object({
 });
 export type QuestDef = z.infer<typeof QuestDef>;
 
-export const FactionDef = z.object({ id, hostile: z.array(id).default([]) });
+/**
+ * A faction. `reputation` (ROADMAP 3) names the world flag that keeps the party's
+ * standing with it (a number; Ink reads it with `rep()` and moves it with `addRep()`).
+ */
+export const FactionDef = z.object({ id, hostile: z.array(id).default([]), reputation: z.string().optional() });
 export type FactionDef = z.infer<typeof FactionDef>;
 
 const Placement = z.object({

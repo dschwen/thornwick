@@ -16,7 +16,7 @@
 -> END
 
 === topic_job ===
-„Ich halte die Gilde im Gewinn und die Scherbe in Ordnung. Beides ist schwerer geworden. Der [[deep_cut=Tiefe Schnitt]] ist halb verloren an eine Rotte, die meint, man könne ohne Abgaben schürfen.“
+„Ich halte die Gilde im Gewinn und die Scherbe in Ordnung. Beides ist schwerer geworden. Die Flüchtlinge sperren mit ihrem [[strike=Streik]] die Steinbruchstraße. Der [[deep_cut=Tiefe Schnitt]] ist halb verloren an eine Rotte, die meint, man könne ohne Abgaben schürfen.“
 -> END
 
 === topic_guild ===
@@ -65,4 +65,45 @@
 
 === topic_bye ===
 „Tür zu. Wärme kostet Geld.“
+-> END
+
+=== topic_strike ===
+{ quest("q_strike") == 0:
+    ~ setQuest("q_strike", 10)
+}
+{ flag("strike_over"):
+    { flag("strike_over") == "refugees":
+        „Die Leute aus Aumen arbeiten an der Südwand. Zu Gildensätzen, wie ihr mir abgerungen habt.“ Eine Pause. „Sie sind bessere Steinmetze als unsere. Sagt das nicht weiter.“
+    - else:
+        „Die Straße ist frei. Die Gilde vergisst ihre Freunde nicht.“
+    }
+    -> END
+}
+{ flag("strike_side") == "refugees":
+    „Ihr steht auf ihrer Seite?“ Er legt die Fingerspitzen aneinander.
+    { quest("q_deep_cut") == 100 or check("presence", 14):
+        „Nun gut. Die abtrünnige Rotte hat mir Hände gekostet, und ich bin kein Narr. Gildensätze, eine Saison auf Probe. Sagt es Orrin.“
+        ~ setFlag("strike_over", "refugees")
+        ~ addRep("miners_guild", 1)
+    - else:
+        „Dann habt ihr nichts, was ich brauche. Guten Tag.“
+    }
+    -> END
+}
+{ flag("strike_side") == "guild":
+    „Bringt Orrin zur Vernunft. Ich will die Straße frei.“
+    -> END
+}
+„Dieses Aumener Volk hat die Steinbruchstraße gesperrt. Redet es ihnen aus, und die Gilde wird es euch danken. Oder stellt euch auf ihre Seite und seht, wie weit ihr kommt.“ Er wartet. „Wollt ihr den Streik für mich [[break=brechen]]?“
+-> END
+
+=== topic_break ===
+{ flag("strike_side"):
+    „Ihr habt euch schon entschieden.“
+    -> END
+}
+„Gut. Orrin spricht für sie. Bringt ihn zur Vernunft.“
+~ setFlag("strike_side", "guild")
+~ addRep("miners_guild", 2)
+~ addRep("drift_folk", -1)
 -> END

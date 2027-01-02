@@ -3,6 +3,7 @@ import type { Entity } from '../ecs';
 import type { Vec2 } from '../math';
 import { isMoving, requestMove } from './movement';
 import type { Simulation } from './simulation';
+import { conditionHolds } from './story';
 
 /**
  * Resolve a schedule place: a site id, a building id (its interior), a building
@@ -43,7 +44,7 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
     const t = sim.world.get(e, 'transform')!;
     if (actor.dead || actor.talkingTo) continue;
     const intent = sim.world.get(e, 'intent');
-    if (intent?.type === 'attack') continue;
+    if (intent?.type === 'attack' || intent?.type === 'follow') continue;
     // A trip begun while nobody watched (§8.5): arrive once it would be over, or, if
     // the region woke first, walk the rest of the way from where the NPC stands.
     if (s.arriveAt !== undefined && s.anchor) {
@@ -63,8 +64,18 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
       continue;
     }
     const hour = hourIn(t.region);
-    let idx = s.entries.length - 1;
-    for (let i = 0; i < s.entries.length; i++) if (s.entries[i]!.hour <= hour) idx = i;
+    // Conditional entries (ROADMAP 3) replace the plain routine while any of them holds.
+    const alt = s.entries.some((x) => x.when && conditionHolds(sim, x.when));
+    const usable = (x: (typeof s.entries)[number]): boolean => (alt ? !!x.when && conditionHolds(sim, x.when) : !x.when);
+    let idx = -1;
+    let last = -1;
+    for (let i = 0; i < s.entries.length; i++) {
+      if (!usable(s.entries[i]!)) continue;
+      last = i;
+      if (s.entries[i]!.hour <= hour) idx = i;
+    }
+    if (idx < 0) idx = last;
+    if (idx < 0) continue;
     const entry = s.entries[idx]!;
     if (idx !== s.active) {
       s.active = idx;
@@ -103,8 +114,14 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
     const actor = sim.world.get(e, 'actor')!;
     const t = sim.world.get(e, 'transform')!;
     if (actor.dead || actor.talkingTo || !active.has(t.region) || sim.time < tk.nextBark) continue;
-    const lines = tk.barks[actor.activity] ?? tk.barks.any;
-    if (!lines?.length) continue;
+    // Lines under a condition (ROADMAP 3) are said only while it holds; a held one is
+    // preferred, so a deed the party did gets talked about.
+    const all = tk.barks[actor.activity] ?? tk.barks.any;
+    if (!all?.length) continue;
+    const live = all.filter((l) => typeof l === 'string' || conditionHolds(sim, l.when));
+    const deeds = live.filter((l) => typeof l !== 'string');
+    const lines = (deeds.length && sim.rng.next() < 0.6 ? deeds : live).map((l) => (typeof l === 'string' ? l : l.text));
+    if (!lines.length) continue;
     const nearPc = hashOf(sim, t)?.query(t.x, t.z, 9).some((o) => sim.world.get(o, 'actor')?.kind === 'pc');
     if (!nearPc) continue;
     tk.nextBark = sim.time + 25 + sim.rng.next() * 35;

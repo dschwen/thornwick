@@ -93,6 +93,8 @@ ui:
   keywords: Known topics
   completed: Completed
   active: Active
+  main_quests: Story
+  side_quests: Side quests
   buy: Buy
   sell: Sell
   price: Price
@@ -254,6 +256,9 @@ region:
   aumen: Aumen
   far_lantern: Far Lantern
 usable:
+  rubble_heap: Heap of rubble
+  lamp_post: Lamp post
+  fishing_spot: Fishing spot
   door: Door
   gate: Iron gate
   chest: Chest
@@ -371,6 +376,22 @@ effect:
   rallied: Rallied
   chilled: Chilled
 item:
+  fishing_rod: Fishing rod
+  fishing_rod.desc: A willow rod with a horsehair line. Use the fishing spot at the pond with it in your pack.
+  perch: Perch
+  perch.desc: Small, striped and bony. Edible.
+  trout: Trout
+  trout.desc: A fine brown trout.
+  ghost_carp: Ghost carp
+  ghost_carp.desc: Pale as milk and longer than your arm. They only bite at night.
+  brass_scrap: Brass scrap
+  brass_scrap.desc: The split pieces of the Lantern lens's drive gear.
+  lens_gear: Lens gear
+  lens_gear.desc: A new brass drive gear for the Lantern's great lens.
+  bel_locket: Tarnished locket
+  bel_locket.desc: A small brass locket, a lock of dark hair inside. Scratched on the back, "B.H."
+  furred_cloak: Furred cloak
+  furred_cloak.desc: A heavy cloak lined with fleece, stitched by the Aumen folk on Vesk Tor.
   crew_ledger: The crew's tally book
   crew_ledger.desc: A greasy notebook of ore weights, none of them paid to the guild.
   sefa_satchel: Sefa's satchel
@@ -482,6 +503,10 @@ item:
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
+  lamb: Lamb
+  nell: Nell
+  orrin: Orrin
+  bel: Bel Harrow
   ysra: Ysra
   dunmore: Dunmore
   harrow_vane: Harrow Vane
@@ -536,6 +561,49 @@ creature:
   cellar_rat: cellar rat
   rat_matriarch: the rat matriarch
 quest:
+  q_lamb: The Lost Lamb
+  q_lamb.10: Tam's lamb got out at dusk and is somewhere near the wolf woods, east of the village. If I find her she'll follow me home.
+  q_lamb.20: The lamb is following me. Bring her back to Tam.
+  q_lamb.100: The lamb is home in Tam's field.
+  q_wheel: The Miller's Wheel
+  q_wheel.10: "Edda's mill wheel is stuck. Three sluice levers on the mill's west wall: her grandmother said the ends up and the middle down, or the other way round."
+  q_wheel.20: The wheel is turning. Edda will want to know.
+  q_wheel.100: The mill wheel turns again, and Edda has flour to spare.
+  q_fishing: The Fishing Contest
+  q_fishing.10: Rook's fishing contest. Two trout from the pond east of the well to enter. A ghost carp, which only bites at night, takes first prize.
+  q_fishing.20: I have two trout. Time to show Rook.
+  q_fishing.100: I have my prize from the Wandering Lantern's contest.
+  q_trapped: Under the Rubble
+  q_trapped.10: A family is trapped under a fallen house east of Aumen's plaza. Three heaps of rubble, and two hours before the dust smothers them.
+  q_trapped.20: The family is out. Nell is at the camp.
+  q_trapped.90: I was too late. The family under the rubble did not survive.
+  q_trapped.100: The Orrels are alive, and back with Nell.
+  q_looters: The Burnt Quarter
+  q_looters.10: A looter gang is stripping the burnt streets east of the plaza. Odric will pay to have them cleared out.
+  q_looters.20: The looters are dealt with. Back to Odric.
+  q_looters.100: The burnt quarter is quiet again.
+  q_missing: "Tovin's List"
+  q_missing.10: Tovin keeps a list of the missing. Bel Harrow, a rope-walk girl, was last seen at the camp. Someone there may know.
+  q_missing.20: Nell says Bel went back to the crater for her mother's locket. I should look near the rim.
+  q_missing.30: I found a locket scratched "B.H." near the crater. But where is Bel?
+  q_missing.40: Bel is alive, on Vesk Tor. Tovin will want the locket, and the news.
+  q_missing.100: One name off Tovin's list.
+  q_gear: The Lens Gear
+  q_gear.10: The Lantern lens's brass gear has split. Cast a new one at a forge from Ithren's brass scrap and an iron ingot.
+  q_gear.20: I have the new lens gear. Ithren will fit it.
+  q_gear.100: The great lens turns again.
+  q_round: The Night Round
+  q_round.10: Light Far Lantern's four lamps between eight in the evening and two in the morning, Far Lantern time.
+  q_round.20: All four lamps are lit. Ithren will want to know.
+  q_round.100: I have walked the lamplighter's round.
+  q_strike: The Strike
+  q_strike.10: Aumen's refugees have blocked Vesk Tor's quarry road. Harrow Vane wants it cleared; Orrin wants work at guild rates. I must choose a side.
+  q_strike.20: I have chosen a side in the strike. Now to end it, one way or the other.
+  q_strike.100: The strike on Vesk Tor is over.
+  q_nest: The Crawler Nest
+  q_nest.10: Tesk wants five ice crawlers killed in the Deep Cut's middle level.
+  q_nest.20: The nest is thinned out. Tesk is at the mine head.
+  q_nest.100: The Deep Cut is quieter, for a season.
   q_vesk: The Cold Stop
   q_vesk.10: "Odric's ledger has the thief booked on the Skua to Vesk Tor, paid ahead and not yet sailed. Captain Ysra flies there from Aumen's docks. Maybe, for once, I can get there first."
   q_vesk.20: Vesk Tor's heart-stone is locked in the Miners' Guild vault. Someone on this shard must have seen a stranger near it.
@@ -639,6 +707,13 @@ sign:
 dlg:
   unknown: "\"I don't know anything about that.\""
 bark:
+  nell:
+    idle1: Has anyone seen the Orrels?
+  orrin:
+    idle1: The road stays shut.
+    won: Guild rates! Guild rates, lads!
+  bel:
+    idle1: Rope, rope, always more rope.
   ysra:
     work1: Wings up in an hour. Coats on.
   dunmore:
@@ -674,6 +749,11 @@ bark:
     idle1: The whole east quarter. Just gone.
     idle2: There were lights down in the hole last night.
     idle3: Is the sky going to fall again?
+    saved: The Orrels are out! Someone dug them out!
+    looters: The burnt streets are safe again, they say.
+    queue1: Is it the morning ferry yet?
+    queue2: Step back, there's a line.
+    soup1: Thin soup, but hot.
   brisk:
     idle1: Quiet sky. I hate a quiet sky.
   hesk:
@@ -702,6 +782,7 @@ bark:
     work1: The stone won't turn itself…
     work2: Where's that wheat when you need it?
     social1: Another ale, Rook!
+    wheel: Hear that wheel? Music, that is.
   brannoc:
     work1: "*clang* *clang*"
     work2: Hotter… hotter…
@@ -711,11 +792,13 @@ bark:
   tam:
     work1: Blasted storm.
     work2: Wolves again last night…
+    lamb: That lamb of mine follows me everywhere now. Thanks to you.
   agathe:
     pray1: Light keep us…
   rook:
     work1: Ale! Bread! Gossip!
     work2: Who's paying for this round?
+    rats: You're the ones who cleared my cellar! Drinks are on me, one each.
   wennick:
     idle1: The crows are restless.
     idle2: Hmph.
@@ -785,6 +868,24 @@ talent:
   scholar: Scholar
   scholar.desc: +2 lore.
 msg:
+  rep_up: "Your standing with {faction} rises."
+  rep_down: "Your standing with {faction} falls."
+  sluice_dry: The sluice gates are shut. The race is dry and the wheel stands still.
+  sluice_spill: Water thunders through the middle sluice and floods the yard. The wheel doesn't move.
+  sluice_trickle: A trickle runs down the race. The wheel creaks and stops.
+  wheel_turns: With a groan and a splash, the mill wheel begins to turn.
+  wheel_turning: The wheel turns steadily. Best leave it be.
+  fish_no_rod: You need a fishing rod.
+  fish_caught: "Something bites! You land a {item}."
+  fish_nothing: Nothing bites.
+  rubble_look: A heap of broken stone and timber.
+  rubble_dug: "You heave the stones aside. Knocking from below. {n} more to go."
+  family_saved: The last beam comes away, and dusty hands reach up out of the dark. The family is out, alive.
+  family_lost: The knocking under the rubble has stopped.
+  lamp_daylight: The lamp is for the night. Come back after eight.
+  lamp_look: An iron lamp post with a glass hood.
+  lamp_lit: "The lamp catches and glows. {n} of four."
+  round_done: The fourth lamp glows. Far Lantern's night round is done.
   deep_cut_enter: Cold air breathes up the shaft. Somewhere far below, something skitters on ice.
   vault_sealed: The iron door is locked fast. Ketter watches you try it.
   sefa_in_vault: "Violet light floods the vault. At the heart-stone, a hooded woman spins round, the satchel blazing in her hands."

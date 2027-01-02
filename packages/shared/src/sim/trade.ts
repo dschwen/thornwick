@@ -1,6 +1,7 @@
 import type { Entity } from '../ecs';
 import { canFit, conditionOf, defOf, giveItem, goldOf, playerCanReach, rootOf, takeItems, countItems, wears } from './items';
 import type { Simulation } from './simulation';
+import { conditionHolds } from './story';
 
 /** Key in a shop's stock record holding the game day it last restocked. */
 const RESTOCK_KEY = '~day';
@@ -14,12 +15,14 @@ function stockOf(sim: Simulation, shopId: string): Record<string, number> {
   let s = sim.shopStock[shopId];
   if (!s) {
     s = { [RESTOCK_KEY]: day };
-    for (const it of sim.db.shops.get(shopId)?.stock ?? []) s[it.item] = it.qty;
+    for (const it of sim.db.shops.get(shopId)?.stock ?? []) if (conditionHolds(sim, it.when)) s[it.item] = it.qty;
     sim.shopStock[shopId] = s;
   } else if ((s[RESTOCK_KEY] ?? -1) < day) {
-    for (const it of sim.db.shops.get(shopId)?.stock ?? []) s[it.item] = Math.max(s[it.item] ?? 0, it.qty);
+    for (const it of sim.db.shops.get(shopId)?.stock ?? []) if (conditionHolds(sim, it.when)) s[it.item] = Math.max(s[it.item] ?? 0, it.qty);
     s[RESTOCK_KEY] = day;
   }
+  // A line whose condition (ROADMAP 3) holds for the first time appears at once.
+  for (const it of sim.db.shops.get(shopId)?.stock ?? []) if (it.when && s[it.item] === undefined && conditionHolds(sim, it.when)) s[it.item] = it.qty;
   return s;
 }
 

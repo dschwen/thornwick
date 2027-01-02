@@ -7,3 +7,6 @@
 - { id: guild, hostile: [player] }
 # Sefa, when the party takes the light from her by force (ROADMAP 1).
 - { id: rogue, hostile: [player] }
+# Standing only (ROADMAP 3): nobody fights for these. The strike on Vesk Tor moves them.
+- { id: miners_guild, hostile: [], reputation: rep_guild }
+- { id: drift_folk, hostile: [], reputation: rep_refugees }

@@ -3,3 +3,5 @@
 - { id: smelt_iron, station: forge, inputs: [{ item: iron_ore, qty: 2 }, { item: coal, qty: 1 }], outputs: [{ item: iron_ingot, qty: 1 }] }
 - { id: forge_long_sword, station: forge, inputs: [{ item: iron_ingot, qty: 2 }], outputs: [{ item: long_sword, qty: 1 }] }
 - { id: brew_potion, station: altar, inputs: [{ item: moonpetal, qty: 1 }, { item: water_flask, qty: 1 }], outputs: [{ item: healing_potion, qty: 1 }, { item: empty_flask, qty: 1 }] }
+# The Lantern's lens gear (q_gear, ROADMAP 3).
+- { id: cast_lens_gear, station: forge, inputs: [{ item: brass_scrap, qty: 2 }, { item: iron_ingot, qty: 1 }], outputs: [{ item: lens_gear, qty: 1 }] }

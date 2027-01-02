@@ -25,9 +25,27 @@
 -> END
 
 === topic_crawlers ===
-„Eiskriecher. Bleiche Dinger, nur Beine. Ihr Biss wird schlecht in einem. Nehmt etwas gegen Gift mit.“
+„Eiskriecher. Bleiche Dinger, nur Beine. Ihr Biss wird schlecht in einem. Nehmt etwas gegen Gift mit. Dünnt ihr [[nest=Nest]] aus, und es soll euer Schaden nicht sein.“
 -> END
 
 === topic_bye ===
 „Lass die Lampe brennen.“
+-> END
+
+=== topic_nest ===
+{ quest("q_nest") == 100:
+    „Still wie in einer Kapelle da unten. Fast.“
+    -> END
+}
+{ quest("q_nest") == 20:
+    „Fünf Stück? Das hält sie eine Saison lang unten.“ Er zählt Münzen aus einer Blechdose. „Von einem dankbaren alten Mann.“
+    ~ setQuest("q_nest", 100)
+    -> END
+}
+{ quest("q_nest") == 10:
+    „Fünf mindestens. Die mittlere Sohle.“
+    -> END
+}
+„Sie brüten in der mittleren Sohle. Tötet fünf, und der Rest zieht sich eine Weile in die kalten Flöze zurück.“
+~ setQuest("q_nest", 10)
 -> END

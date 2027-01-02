@@ -76,3 +76,9 @@
     - { flag: ending_fallen, value: true }
     - { script: lantern_fallen }
     - { message: msg.sky_fails_3 }
+
+# Under the Rubble (q_trapped, ROADMAP 3): two hours from the alarm, the air runs out.
+- id: trapped_timeout
+  when: { flag: trapped_start }
+  delay: 120
+  actions: [{ script: trapped_timeout }]

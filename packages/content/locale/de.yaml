@@ -93,6 +93,8 @@ ui:
   keywords: Bekannte Themen
   completed: Erledigt
   active: Aktiv
+  main_quests: Geschichte
+  side_quests: Nebenaufgaben
   buy: Kaufen
   sell: Verkaufen
   price: Preis
@@ -231,6 +233,14 @@ region:
   aumen_temple: "Der Tempel der Gründer"
   aumen: Aumen
 item:
+  fishing_rod: Angel
+  perch: Barsch
+  trout: Forelle
+  ghost_carp: Geisterkarpfen
+  brass_scrap: Messingschrott
+  lens_gear: Linsenzahnrad
+  bel_locket: Angelaufenes Medaillon
+  furred_cloak: Pelzumhang
   crew_ledger: Das Zählbuch der Abtrünnigen
   crew_ledger.desc: Ein speckiges Heft voller Erzgewichte, für keines davon wurde die Gilde bezahlt.
   sefa_satchel: Sefas Tasche
@@ -249,6 +259,7 @@ item:
   leather_armor: Lederrüstung
   wooden_shield: Holzschild
 creature:
+  lamb: Lamm
   vesk_miner: Bergmann
   sefa_caught: Vermummte Diebin
   sefa_fury: Sefa
@@ -269,6 +280,14 @@ creature:
   skeleton: Skelett
   hollow_warden: der Hohle Wächter
 msg:
+  rep_up: "Dein Ansehen bei {faction} steigt."
+  rep_down: "Dein Ansehen bei {faction} sinkt."
+  wheel_turns: Mit einem Ächzen und Platschen beginnt sich das Mühlrad zu drehen.
+  fish_caught: "Etwas beißt! Du ziehst einen {item} heraus."
+  fish_nothing: Nichts beißt.
+  family_saved: Der letzte Balken gibt nach, und staubige Hände greifen aus dem Dunkel. Die Familie ist draußen, lebendig.
+  family_lost: Das Klopfen unter dem Schutt hat aufgehört.
+  round_done: Die vierte Laterne leuchtet. Die Nachtrunde von Fernlaterne ist vollbracht.
   deep_cut_enter: Kalte Luft steigt den Schacht herauf. Weit unten huscht etwas über Eis.
   vault_sealed: Die Eisentür ist fest verschlossen. Ketter sieht dir dabei zu.
   sefa_in_vault: "Violettes Licht flutet das Gewölbe. Am Herzstein fährt eine vermummte Frau herum, die Tasche lodernd in den Händen."
@@ -324,6 +343,10 @@ weather:
 # Topic names (DESIGN.md §12.2): shown on topic buttons and in the journal, and what a
 # typed word is matched against. Ink text marks them as [[id=Wort]].
 kw:
+  wheel: Mühlrad
+  strike: Streik
+  break: brechen
+  nest: Nest
   vesk_tor: Vesk Tor
   skua: Skua
   vault: Gewölbe

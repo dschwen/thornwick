@@ -16,7 +16,7 @@
     - { hour: 19, place: tavern_bar, activity: socialize, roam: 2 }
     - { hour: 22, place: miller_bed, activity: sleep }
   barks:
-    work: [bark.edda.work1, bark.edda.work2]
+    work: [bark.edda.work1, bark.edda.work2, { text: bark.edda.wheel, when: { flag: wheel_fixed } }]
     socialize: [bark.edda.social1]
 - id: brannoc
   kind: npc
@@ -73,7 +73,7 @@
     - { hour: 19, place: tavern_bar, activity: socialize, roam: 2 }
     - { hour: 22, place: farmer_bed, activity: sleep }
   barks:
-    work: [bark.tam.work1, bark.tam.work2]
+    work: [bark.tam.work1, bark.tam.work2, { text: bark.tam.lamb, when: { quest: q_lamb, complete: true } }]
 - id: agathe
   kind: npc
   model: human
@@ -109,7 +109,7 @@
     - { hour: 14, place: tavern_yard, activity: socialize, roam: 2 }
     - { hour: 16, place: tavern_bar, activity: work, roam: 2 }
   barks:
-    work: [bark.rook.work1, bark.rook.work2]
+    work: [bark.rook.work1, bark.rook.work2, { text: bark.rook.rats, when: { quest: q_rats, complete: true } }]
 - id: wennick
   kind: npc
   model: human
@@ -464,8 +464,15 @@
   speed: 1.6
   schedule:
     - { hour: 0, place: camp, activity: idle, roam: 6 }
+    # Once the Bound Rock is understood (q_ruin done), Aumen's camp finds a routine
+    # (ROADMAP 3): the ferry queue in the morning, the soup line at noon, the camp after.
+    - { hour: 7, place: queue, activity: queue, roam: 2, when: { quest: q_ruin, complete: true } }
+    - { hour: 11, place: soup, activity: eat, roam: 1, when: { quest: q_ruin, complete: true } }
+    - { hour: 14, place: camp, activity: idle, roam: 6, when: { quest: q_ruin, complete: true } }
   barks:
-    idle: [bark.refugee.idle1, bark.refugee.idle2, bark.refugee.idle3]
+    idle: [bark.refugee.idle1, bark.refugee.idle2, bark.refugee.idle3, { text: bark.refugee.saved, when: { flag: family_saved } }, { text: bark.refugee.looters, when: { quest: q_looters, complete: true } }]
+    queue: [bark.refugee.queue1, bark.refugee.queue2]
+    eat: [bark.refugee.soup1]
 - id: deep_crawler
   kind: monster
   model: wolf
@@ -783,6 +790,7 @@
   model: human
   color: 0xa86a4a
   faction: villager
+  shop: cold_hearth
   level: 2
   attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
   hp: 14
@@ -845,3 +853,60 @@
   aggroRadius: 30
   yieldAt: 0.8
   onYield: sefa_vault_escape
+# Side quests (ROADMAP 3)
+- id: lamb
+  kind: npc
+  model: wolf
+  color: 0xece6da
+  size: 0.45
+  faction: villager
+  level: 1
+  attrs: { might: 10, finesse: 10, vigor: 10, intellect: 10, spirit: 10, presence: 10 }
+  hp: 12
+  speed: 2.0
+  dialogue: lamb
+  schedule:
+    - { hour: 0, place: lamb_woods, activity: idle, roam: 3 }
+    - { hour: 0, place: field, activity: idle, roam: 4, when: { quest: q_lamb, complete: true } }
+- id: nell
+  kind: npc
+  model: human
+  color: 0x7a5a4a
+  faction: villager
+  level: 1
+  attrs: { might: 10, finesse: 10, vigor: 10, intellect: 10, spirit: 10, presence: 10 }
+  hp: 12
+  speed: 2.0
+  dialogue: nell
+  schedule:
+    - { hour: 0, place: camp, activity: idle, roam: 3 }
+  barks:
+    idle: [bark.nell.idle1]
+- id: orrin
+  kind: npc
+  model: human
+  color: 0x6a5a4a
+  faction: villager
+  level: 2
+  attrs: { might: 10, finesse: 10, vigor: 10, intellect: 10, spirit: 10, presence: 10 }
+  hp: 12
+  speed: 2.0
+  dialogue: orrin
+  schedule:
+    - { hour: 0, place: camp, activity: idle, roam: 4 }
+  barks:
+    idle: [bark.orrin.idle1, { text: bark.orrin.won, when: { flag: strike_over, value: refugees } }]
+- id: bel
+  kind: npc
+  model: human
+  color: 0x9a6a5a
+  faction: villager
+  level: 1
+  attrs: { might: 10, finesse: 10, vigor: 10, intellect: 10, spirit: 10, presence: 10 }
+  hp: 12
+  speed: 2.0
+  dialogue: bel
+  schedule:
+    - { hour: 0, place: camp, activity: idle, roam: 3 }
+  barks:
+    idle: [bark.bel.idle1]

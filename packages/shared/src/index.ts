@@ -38,4 +38,4 @@ export * from './world/cosmos';
 export * from './sim/voyage';
 export * from './world/proxy';
 export { awardXp, learnTalent, trainSkill, skillCap } from './sim/combat';
-export { activeRegionDef, regionStates, setRegionState, storySystem } from './sim/story';
+export { activeRegionDef, conditionHolds, regionStates, setRegionState, storySystem } from './sim/story';

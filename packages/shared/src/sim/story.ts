@@ -1,5 +1,5 @@
 import { applyFelled } from '../world/felling';
-import type { RegionDef, StoryEventDef } from '../content/schema';
+import type { RegionDef, StoryEventDef, Condition } from '../content/schema';
 import type { ContentDB } from '../content/db';
 import type { Entity } from '../ecs';
 import { buildRegion } from '../world/worldgen';
@@ -39,6 +39,21 @@ export function storySystem(sim: Simulation): void {
     sim.cosmos.syncFlags(sim.flags);
     for (const p of sim.players.values()) p.journalDirty = true;
   }
+}
+
+/** Whether a story condition holds (ROADMAP 3): barks, schedules and shop stock use it. */
+export function conditionHolds(sim: Simulation, c: Condition | undefined): boolean {
+  if (!c) return true;
+  let ok = true;
+  if (c.flag !== undefined) {
+    const v = sim.flags[c.flag];
+    ok = c.value !== undefined ? v === c.value : v !== undefined && v !== false && v !== 0 && v !== '';
+  }
+  if (ok && c.quest !== undefined) {
+    const q = sim.quests.get(c.quest);
+    ok = !!q && (c.complete ? q.complete : q.stage >= (c.stage ?? 1) || q.complete);
+  }
+  return c.not ? !ok : ok;
 }
 
 function holds(sim: Simulation, ev: StoryEventDef): boolean {

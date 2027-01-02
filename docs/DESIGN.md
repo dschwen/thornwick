@@ -886,6 +886,39 @@ A pure, swappable module (`packages/shared/src/rules/`, M5):
 - Quests as data: stages, conditions, rewards; the journal auto-writes entries from stage
   text. No mandatory quest markers. Hints come from dialogue and the journal (Ultima spirit),
   with an accessibility option to show markers.
+- Quests are `main` (the Story tab) or side quests (the Side quests tab). Finished quests of
+  either kind sit under Completed, folded to their title until clicked.
+- **Story conditions** (ROADMAP 3). A `when` condition is a flag (set, or equal to
+  `value`), and/or a quest at `stage` or further (or `complete`), and `not` inverts it. It
+  can gate a bark line, a schedule entry or a line of shop stock; `conditionHolds` in
+  `sim/story.ts` checks it.
+  - A line whose condition holds is said 60 % of the time, so NPCs talk about a deed the
+    party has done.
+  - While any conditional schedule entry holds, the NPC follows only those entries, which
+    makes a whole second routine. For example, Aumen's survivors queue at the dock in the
+    morning and line up for soup at noon once `q_ruin` is done.
+  - Conditional stock appears as soon as its condition holds.
+- **Faction reputation.** A faction can name a `reputation` flag. Ink reads it with
+  `rep(faction)` and moves it with `addRep(faction, n)`; each change is announced. Vesk Tor's
+  strike moves `rep_guild` and `rep_refugees`.
+- **Escorts.** Ink `follow(def, on)` makes the nearest creature of that def follow the party
+  leader, or stop and go back to its routine. `near(def, m)` checks whether one is close to
+  the speaker.
+- **Side quests** (ROADMAP 3), two or three per settlement, each with a headless run in
+  `sidequests.test.ts`:
+
+  | Where | Quest | Shape |
+  |---|---|---|
+  | Oljaer | The Lost Lamb (Tam) | Escort the lamb home from the wolf woods |
+  | Oljaer | The Miller's Wheel (Edda) | Lever puzzle: three sluices; the outer two up and the middle one down |
+  | Oljaer | The Fishing Contest (Rook) | Fish the pond for two trout; a ghost carp, which bites only at night, wins first prize |
+  | Aumen (ruin) | Under the Rubble (Nell) | Timed: clear three rubble heaps within two hours (story event `trapped_timeout`) |
+  | Aumen (ruin) | The Burnt Quarter (Odric) | Kill three looters in the burnt streets |
+  | Aumen (ruin) | Tovin's List | A chain: a witness, a locket by the crater, and Bel alive on Vesk Tor |
+  | Far Lantern | The Lens Gear (Ithren) | Crafting: cast a brass gear at a forge |
+  | Far Lantern | The Night Round (Ithren) | Light four lamps between 20:00 and 02:00 local time |
+  | Vesk Tor | The Strike (Orrin / Vane) | Pick a side: reputation moves, and the refugee outcome adds furred cloaks to Marra's stock |
+  | Vesk Tor | The Crawler Nest (Tesk) | Kill five ice crawlers in the Deep Cut |
 
 ### 11.6 Interaction verbs
 
@@ -1386,6 +1419,7 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 | Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3); two-finger pinch and pan steps, ground metres per pixel; fog grids (bits, base64, resized regions refused) and sight (radius, walls) |
 | Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; a newcomer starting with the leader they built; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard; the creation screen building a leader by point-buy, Brenna joining in dialogue, a level-up badge opening a talent choice and a skill point, and a companion parting ways; the confront fight at the Lantern until Sefa flees; booting into Vesk Tor with its own fog grid and going down the Deep Cut |
+| Side quests | Vitest (headless host) | each of the ten side quests played to its end; the lamb following the leader home; both outcomes of the rubble timer; story conditions (flag, value, stage, complete, not); a deed bark said only once the deed is done; Aumen's survivors switching routine after `q_ruin`; conditional shop stock appearing; reputation moving with the strike |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p, in four scenes (village with and without fog, crypt, Aumen ruin); `bench:compare` against `bench/baseline.json`, whose comparison rules are unit-tested |
 
@@ -1531,3 +1565,4 @@ has no GPU, and a shared desktop GPU is noisy.
 | 2027-01-02 | Sefa yields instead of dying; the bad ending ends the game | The story needs her alive for every ending, so a fight's end is data (`yieldAt`), not a scripted boss phase. Letting her finish destroys the shard the finale lives on, so that world offers only a reload |
 | 2027-01-02 | Enemy behaviour by role, not by script | Six roles cover the creatures so far and the AI reads `role` from data, so new creatures need no code; bosses keep their own scripted phases |
 | 2027-01-02 | Climate is per region, weather stays per world | One seeded weather slot for the whole drift keeps every host and client in agreement; a cold region reads the same slot as snow, so Vesk Tor gets its own weather without any new state |
+| 2027-01-02 | Story conditions on barks, schedules and stock; a held conditional schedule replaces the whole routine | One condition type in data covers NPCs reacting to deeds without new Ink or scripts. Replacing the whole routine lets a disaster change someone's day, instead of patching one hour at a time |

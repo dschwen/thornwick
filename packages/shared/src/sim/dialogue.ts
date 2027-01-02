@@ -55,6 +55,10 @@ export const INK_EXTERNALS = [
   'recruit(cls)',
   'approve(companion, amount)',
   'inParty(companion)',
+  'rep(faction)',
+  'addRep(faction, amount)',
+  'near(creature, metres)',
+  'follow(creature, on)',
 ] as const;
 
 /** A companion whose approval falls to this leaves the party (ROADMAP 5). */
@@ -118,6 +122,55 @@ function bindExternals(sim: Simulation, s: DialogueSession): void {
   bind('kills', (creature: string) => sim.kills[String(creature)] ?? 0);
   bind('approve', (companion: string, amount: number) => approve(sim, player, String(companion), Number(amount) || 0));
   bind('inParty', (companion: string) => sim.partyOf(player).some((e) => sim.world.get(e, 'actor')?.def === String(companion)));
+  // Faction reputation (ROADMAP 3): a number in the world flag the faction names.
+  bind('rep', (faction: string) => {
+    const f = sim.db.factions.get(String(faction))?.reputation;
+    return f ? Number(sim.flags[f] ?? 0) || 0 : 0;
+  });
+  bind('addRep', (faction: string, amount: number) => {
+    const f = sim.db.factions.get(String(faction))?.reputation;
+    if (!f) return;
+    const v = (Number(sim.flags[f] ?? 0) || 0) + (Number(amount) || 0);
+    sim.setFlag(f, v);
+    sim.message(player, v >= 0 ? 'msg.rep_up' : 'msg.rep_down', { faction: String(faction) });
+  });
+  // Whether a creature of this def is within `metres` of the speaker (an escort home).
+  bind('near', (creature: string, metres: number) => {
+    const at = sim.world.get(s.npc, 'transform');
+    if (!at) return false;
+    for (const e of sim.world.query('actor', 'transform')) {
+      if (sim.world.get(e, 'actor')!.def !== String(creature) || sim.world.get(e, 'actor')!.dead) continue;
+      const t = sim.world.get(e, 'transform')!;
+      if (t.region === at.region && Math.hypot(t.x - at.x, t.z - at.z) <= (Number(metres) || 0)) return true;
+    }
+    return false;
+  });
+  // The nearest creature of this def (within 30 m of the leader) follows the leader, an
+  // escort; or stops following and goes back to its routine.
+  bind('follow', (creature: string, on: boolean) => {
+    const lead = sim.leaderOf(player);
+    const at = lead !== undefined && lead !== null ? sim.world.get(lead, 'transform') : undefined;
+    if (!at) return;
+    let best: Entity | null = null;
+    let bd = 30;
+    for (const e of sim.world.query('actor', 'transform')) {
+      const a = sim.world.get(e, 'actor')!;
+      const t = sim.world.get(e, 'transform')!;
+      if (a.def !== String(creature) || a.dead || a.kind === 'pc' || t.region !== at.region) continue;
+      const d = Math.hypot(t.x - at.x, t.z - at.z);
+      if (d < bd) [best, bd] = [e, d];
+    }
+    if (best === null) return;
+    if (on) {
+      sim.world.add(best, 'intent', { type: 'follow', target: lead!, point: null, ability: null, item: null, player: null, manual: false, repathAt: 0 });
+      sim.world.get(best, 'actor')!.activity = 'following';
+    } else {
+      sim.world.remove(best, 'intent');
+      const sched = sim.world.get(best, 'schedule');
+      if (sched) sched.active = -1;
+    }
+    sim.markDirty(best);
+  });
   // The speaker joins the party (DESIGN.md §11.1); false when it is already full.
   bind('recruit', (cls: string) => {
     const r = recruit(sim, player, s.npc, String(cls));

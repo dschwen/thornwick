@@ -12,8 +12,13 @@
 „Marra. Ich führe den Herd, seit mein Mann in den [[deep_cut=Tiefen Schnitt]] hinabgestiegen und nicht wieder heraufgekommen ist.“
 -> END
 
+=== topic_trade ===
+„Schauen wir, was im Regal steht.“
+~ shop()
+-> END
+
 === topic_job ===
-„Wirtin. Ich füttere Bergleute und höre ihnen zu. Das ist alles.“
+„Wirtin. Ich füttere Bergleute und höre ihnen zu. Das ist alles. Wenn ihr [[trade=handeln]] wollt: Brot, Bier und was die Fähre bringt.“
 -> END
 
 === topic_deep_cut ===

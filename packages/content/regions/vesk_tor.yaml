@@ -43,6 +43,9 @@ sites:
   - { id: quarry, x: 160, z: 92 }
   - { id: mine_head, x: 156, z: 76 }
   - { id: camp, x: 152, z: 254 }
+  # The Aumen folk settle into a routine too once q_ruin is done (ROADMAP 3).
+  - { id: queue, x: 160, z: 274 }
+  - { id: soup, x: 151, z: 250 }
   - { id: rows, x: 132, z: 178 }
   - { id: road_north, x: 160, z: 40 }
 lights:
@@ -62,6 +65,8 @@ placements:
   - { id: dunmore, type: creature, def: dunmore, x: 158, z: 277 }
   # the refugees' camp by the docks
   - { id: pip, type: creature, def: pip, x: 151, z: 251 }
+  - { id: orrin, type: creature, def: orrin, x: 154, z: 256 }
+  - { id: bel, type: creature, def: bel, x: 149, z: 248 }
   - { id: vesk_refugee1, type: creature, def: refugee, x: 148, z: 255 }
   - { id: vesk_refugee2, type: creature, def: refugee, x: 155, z: 249 }
   - { id: vesk_campfire, type: usable, usable: misc, def: campfire, x: 153, z: 253, blocks: true, radius: 0.6 }

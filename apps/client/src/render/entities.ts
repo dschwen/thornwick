@@ -359,6 +359,24 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       // A conjured wall cell (ROADMAP 4): a block of clear blue ice.
       mesh(new THREE.BoxGeometry(1, 2.1, 0.8), 0x9ad8ff, root, 0, 1.05, 0, { roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.75 });
       break;
+    // Side-quest props (ROADMAP 3).
+    case 'rubble_heap':
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4;
+        mesh(new THREE.DodecahedronGeometry(0.28 + (i % 3) * 0.1), i % 2 ? 0x8a8278 : 0x6e665c, root, Math.cos(a) * 0.45 * (i % 3), 0.2 + (i % 2) * 0.15, Math.sin(a) * 0.45 * (i % 3));
+      }
+      mesh(new THREE.BoxGeometry(1.6, 0.12, 0.14).rotateY(0.6).rotateZ(0.25), 0x5a4026, root, 0, 0.45, 0);
+      break;
+    case 'lamp_post':
+      mesh(new THREE.CylinderGeometry(0.05, 0.07, 2.4, 6), 0x2e2e32, root, 0, 1.2, 0, { metalness: 0.7 });
+      mesh(new THREE.BoxGeometry(0.26, 0.32, 0.26), 0xf0d890, root, 0, 2.5, 0, { emissive: new THREE.Color(0xffd070), emissiveIntensity: 0.6 });
+      mesh(new THREE.ConeGeometry(0.22, 0.16, 4).rotateY(Math.PI / 4), 0x2e2e32, root, 0, 2.74, 0, { metalness: 0.7 });
+      break;
+    case 'fishing_spot':
+      mesh(new THREE.BoxGeometry(1.2, 0.08, 0.7), 0x7a5a36, root, 0, 0.15, 0);
+      mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 5), 0x5a4026, root, 0.5, 0.1, 0.3);
+      mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5, 5), 0x5a4026, root, -0.5, 0.1, 0.3);
+      break;
     default:
       mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), kind === 'station' ? 0x7a6a5a : 0x8a7a6a, root, 0, 0.3, 0);
   }

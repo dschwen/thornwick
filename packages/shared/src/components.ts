@@ -1,4 +1,4 @@
-import type { Slot } from './content/schema';
+import type { BarkLine, Condition, Slot } from './content/schema';
 import type { Entity } from './ecs';
 import type { Vec2 } from './math';
 import type { Attrs } from './rules/rules';
@@ -88,6 +88,8 @@ export interface ScheduleEntry {
   place: string;
   activity: string;
   roam: number;
+  /** Only while this holds (ROADMAP 3). */
+  when?: Condition;
 }
 
 export interface Schedule {
@@ -210,7 +212,7 @@ export interface Talker {
   /** Serialised Ink state (visit counts, variables). */
   inkState: string | null;
   shop: string | null;
-  barks: Record<string, string[]>;
+  barks: Record<string, BarkLine[]>;
   nextBark: number;
 }
 

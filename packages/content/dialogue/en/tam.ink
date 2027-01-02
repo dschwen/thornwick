@@ -4,6 +4,9 @@
 }
 { flag("met_tam"):
     "Ho there."
+    { quest("q_lamb") == 0:
+        He shades his eyes towards the woods. "You've not seen a [[lamb]] about? She got out at dusk."
+    }
 - else:
     A sunburnt farmer leans on his rake. "Name's Tam. If you're here to help, grab a rake. If you're here to rob me, there's nothing left — the [[wolves]] got it."
     ~ setFlag("met_tam", true)
@@ -83,4 +86,23 @@
 - else:
     Tam leans on his rake. "Heard the old wizard died. Heard his girl ran off into the drift with nothing." He spits. "The sky's steady, I'll give you that. Doesn't feel like a thing to cheer, somehow."
 }
+-> END
+
+=== topic_lamb ===
+{ quest("q_lamb") == 100:
+    "She's in the field, fat as butter. Thank you."
+    -> END
+}
+{ quest("q_lamb") >= 10 and near("lamb", 14):
+    The lamb butts Tam's knee and he scoops her up, laughing. "There you are, you daft thing! And not a tooth mark on you." He sets her down in the field. "I owe you."
+    ~ follow("lamb", false)
+    ~ setQuest("q_lamb", 100)
+    -> END
+}
+{ quest("q_lamb") >= 10:
+    "East, by the wolf woods, last I heard her. Bring her home before the wolves do."
+    -> END
+}
+"My best ewe's lamb got out at dusk and she's out by the wolf woods, bleating her head off. I can't leave the field. If you find her, she'll follow you home."
+~ setQuest("q_lamb", 10)
 -> END

@@ -55,6 +55,8 @@ sites:
   - { id: wolf_den, x: 185, z: 78 }
   - { id: bandit_camp, x: 72, z: 76 }
   - { id: dock, x: 128, z: 232 }
+  # where Tam's lamb wandered off to, at the edge of the wolf woods (q_lamb)
+  - { id: lamb_woods, x: 176, z: 96 }
 lights:
   - { x: 130.5, z: 146.5 }
   - { x: 130.5, z: 125.5 }
@@ -64,6 +66,12 @@ lights:
   - { x: 125.5, z: 235.5 }
   - { x: 124, z: 153.5, y: 1.0, color: 0xff7a2a, always: true }
 placements:
+  # Side quests (ROADMAP 3): the lost lamb, the mill's sluice levers, the fishing spot.
+  - { id: lost_lamb, type: creature, def: lamb, x: 176, z: 96 }
+  - { id: sluice1, type: usable, usable: lever, def: lever, x: 122.5, z: 108, script: sluice, blocks: true }
+  - { id: sluice2, type: usable, usable: lever, def: lever, x: 122.5, z: 110, script: sluice, blocks: true }
+  - { id: sluice3, type: usable, usable: lever, def: lever, x: 122.5, z: 112, script: sluice, blocks: true }
+  - { id: fishing_spot, type: usable, usable: misc, def: fishing_spot, x: 162, z: 151.5, script: fish, blocks: true, radius: 0.5 }
   # the sky-pier on the southern edge, where the Wyrmwind moors
   - { id: sky_pier, type: usable, usable: misc, def: pier, x: 128, z: 236.5 }
   - { id: wyrmwind, type: usable, usable: sign, def: skyship, x: 129.8, z: 237.6, text: sign.wyrmwind }

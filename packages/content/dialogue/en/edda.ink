@@ -1,5 +1,8 @@
 // Edda, miller of Oljaer. Knots named topic_<keyword> answer keywords.
 === greet ===
+{ quest("q_wheel") == 0 and flag("met_edda"):
+    "And the [[wheel]]'s stuck again, on top of everything."
+}
 { flag("met_edda"):
     Edda wipes flour from her hands. "Back again? The millstone doesn't turn itself."
 - else:
@@ -65,4 +68,21 @@ Edda's face closes. "Don't speak of the barrow. Mother Agathe at the chapel know
 
 === topic_unknown ===
 Edda shrugs. "Never heard of it."
+-> END
+
+=== topic_wheel ===
+{ quest("q_wheel") == 100:
+    "Listen to her go! Best sound in Oljaer."
+    -> END
+}
+{ flag("wheel_fixed"):
+    "You did it! Hear that? She's turning!" Edda presses a sack of flour and a handful of coins on you. "My grandmother set those sluices, and she never told a soul how."
+    ~ give("flour", 2)
+    ~ setQuest("q_wheel", 100)
+    -> END
+}
+"The sluice levers, along the west wall. Three of them. My grandmother always said: the ends up, the middle down. Or was it the other way round? Every time I try, I flood the yard or starve the wheel."
+{ quest("q_wheel") == 0:
+    ~ setQuest("q_wheel", 10)
+}
 -> END

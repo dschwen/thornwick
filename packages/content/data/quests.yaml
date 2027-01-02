@@ -62,6 +62,7 @@
     - { id: 30 }
     - { id: 100, complete: true, reward: { xp: 150 } }
 - id: q_shadow
+  main: true
   # The main thread (DESIGN.md §12.4): someone is draining the shards' crystals,
   # always a step ahead. Each shard: find its crystal, then the witnesses.
   stages:
@@ -78,11 +79,13 @@
     - { id: 95, complete: true, reward: { xp: 800 } }
     - { id: 100, complete: true, reward: { xp: 800 } }
 - id: q_cure
+  main: true
   # The finale (DESIGN.md §12.4): heal Corvin without crystal power, and put back what was taken.
   stages:
     - { id: 10 }
     - { id: 100, complete: true, reward: { xp: 1200, gold: 300 } }
 - id: q_ruin
+  main: true
   # After the Anvil fell on Aumen (story event aumen_struck): the tunnels the impact laid
   # open, and the temple in the shard's belly where the founders wrote down their binding.
   stages:
@@ -92,6 +95,7 @@
     - { id: 40, objective: { type: flag, flag: ruin_told }, next: 100 }
     - { id: 100, complete: true, reward: { xp: 700, gold: 120 } }
 - id: q_epilogue
+  main: true
   # After the ending (ROADMAP 1): a walk through the changed world. 10 after the cure,
   # 20 after the fight at the Lantern; both end when Ithren has heard how it went.
   # 30 is the bad ending: Far Lantern has fallen.
@@ -101,6 +105,7 @@
     - { id: 30, complete: true }
     - { id: 100, complete: true, reward: { xp: 300 } }
 - id: q_vesk
+  main: true
   # A stop on the thief's trail (ROADMAP 2): Odric's ledger has her booked to Vesk Tor.
   # For once the party can get there first.
   stages:
@@ -114,4 +119,67 @@
     - { id: 10, objective: { type: have, item: crew_ledger }, next: 20 }
     - { id: 20 }
     - { id: 100, complete: true, reward: { xp: 250 } }
-
+# Side quests (ROADMAP 3), two or three per settlement.
+- id: q_lamb
+  # Oljaer: Tam's lamb got out at dusk and is bleating by the wolf woods.
+  stages:
+    - { id: 10, objective: { type: flag, flag: lamb_found }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 80, gold: 10 } }
+- id: q_wheel
+  # Oljaer: the mill wheel is stuck; three sluice levers, one right setting.
+  stages:
+    - { id: 10, objective: { type: flag, flag: wheel_fixed }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 100, gold: 20 } }
+- id: q_fishing
+  # Oljaer: Rook's fishing contest at the pond. Two trout to enter; a ghost carp wins.
+  stages:
+    - { id: 10, objective: { type: have, item: trout, qty: 2 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 60, gold: 15 } }
+- id: q_trapped
+  # Aumen after the fall: a family under a fallen house; two hours to dig them out.
+  stages:
+    - { id: 10, objective: { type: flag, flag: family_saved }, next: 20 }
+    - { id: 20 }
+    - { id: 90, complete: true }
+    - { id: 100, complete: true, reward: { xp: 200 } }
+- id: q_looters
+  # Aumen after the fall: a looter gang in the burnt quarter.
+  stages:
+    - { id: 10, objective: { type: kill, creature: looter, count: 3 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 180, gold: 60 } }
+- id: q_missing
+  # Aumen after the fall: Tovin's list of the missing. A witness, a token, a survivor.
+  stages:
+    - { id: 10, objective: { type: flag, flag: w_nell_bel }, next: 20 }
+    - { id: 20, objective: { type: have, item: bel_locket }, next: 30 }
+    - { id: 30, objective: { type: flag, flag: bel_found }, next: 40 }
+    - { id: 40 }
+    - { id: 100, complete: true, reward: { xp: 220, gold: 40 } }
+- id: q_gear
+  # Far Lantern: the lens's brass drive gear has split; cast a new one at a forge.
+  stages:
+    - { id: 10, objective: { type: have, item: lens_gear }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 150 } }
+- id: q_round
+  # Far Lantern: the lamplighter's night round, four lamps between dusk and the small hours.
+  stages:
+    - { id: 10, objective: { type: flag, flag: round_done }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 90, gold: 20 } }
+- id: q_strike
+  # Vesk Tor: the refugees block the quarry road; the guild wants it cleared. Pick a side.
+  stages:
+    - { id: 10, objective: { type: flag, flag: strike_side }, next: 20 }
+    - { id: 20, objective: { type: flag, flag: strike_over }, next: 100 }
+    - { id: 100, complete: true, reward: { xp: 250 } }
+- id: q_nest
+  # Vesk Tor: Tesk wants the ice crawlers in the Deep Cut's middle level dealt with.
+  stages:
+    - { id: 10, objective: { type: kill, creature: ice_crawler, count: 5 }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 200, gold: 50 } }

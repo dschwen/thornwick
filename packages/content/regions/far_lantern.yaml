@@ -34,6 +34,11 @@ lights:
   - { x: 125.5, z: 207.5 }
   - { x: 145.5, z: 121.5 }
 placements:
+  # The lamplighter's night round (q_round, ROADMAP 3).
+  - { id: lamp_post1, type: usable, usable: misc, def: lamp_post, x: 121, z: 137, script: light_lamp, blocks: true, radius: 0.3 }
+  - { id: lamp_post2, type: usable, usable: misc, def: lamp_post, x: 135, z: 137, script: light_lamp, blocks: true, radius: 0.3 }
+  - { id: lamp_post3, type: usable, usable: misc, def: lamp_post, x: 126, z: 178, script: light_lamp, blocks: true, radius: 0.3 }
+  - { id: lamp_post4, type: usable, usable: misc, def: lamp_post, x: 146, z: 128, script: light_lamp, blocks: true, radius: 0.3 }
   - { id: npc_selka, type: creature, def: selka, x: 116, z: 125 }
   # the sky-pier on the southern edge
   - { id: lantern_pier, type: usable, usable: misc, def: pier, x: 128, z: 214.5 }

@@ -34,6 +34,10 @@ sites:
   - { id: camp, x: 222, z: 380 }
   # Saffa keeps her stall going at the camp.
   - { id: market, x: 228, z: 382 }
+  # Routines after q_ruin (ROADMAP 3): the ferry queue and the soup line.
+  - { id: queue, x: 224, z: 394 }
+  - { id: soup, x: 226, z: 376 }
+  - { id: fallen_house, x: 251, z: 236 }
   - { id: road_north, x: 224, z: 70 }
   - { id: road_east, x: 380, z: 224 }
   - { id: road_west, x: 68, z: 224 }
@@ -43,6 +47,17 @@ lights:
   - { x: 292, z: 176, y: -4, color: 0x8f7aff, always: true }
   - { x: 226.5, z: 300.5 }
 placements:
+  # Side quests (ROADMAP 3): a family under the rubble, the looters, Tovin's missing.
+  - { id: nell, type: creature, def: nell, x: 217, z: 381 }
+  - { id: rubble1, type: usable, usable: misc, def: rubble_heap, x: 249.5, z: 235.5, script: dig_rubble, blocks: true, radius: 0.9 }
+  - { id: rubble2, type: usable, usable: misc, def: rubble_heap, x: 252.5, z: 237.5, script: dig_rubble, blocks: true, radius: 0.9 }
+  - { id: rubble3, type: usable, usable: misc, def: rubble_heap, x: 250.5, z: 239.5, script: dig_rubble, blocks: true, radius: 0.9 }
+  - { id: looter1, type: creature, def: looter, x: 262, z: 214 }
+  - { id: looter2, type: creature, def: looter, x: 266, z: 218 }
+  - { id: looter3, type: creature, def: looter, x: 258, z: 219 }
+  - { id: slinger1, type: creature, def: looter_slinger, x: 270, z: 223 }
+  - { id: slinger2, type: creature, def: looter_slinger, x: 262, z: 226 }
+  - { id: bel_locket, type: item, def: bel_locket, x: 279.5, z: 214.5 }
   # Corin searches the docks camp for his sister (ROADMAP 5)
   - { id: npc_corin_camp, type: creature, def: corin, x: 229, z: 394 }
   # The docks held: the refugees' camp is here.

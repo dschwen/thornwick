@@ -24,9 +24,27 @@
 -> END
 
 === topic_crawlers ===
-"Ice crawlers. Pale things, all legs. Their bite goes bad in you. Bring something for poison."
+"Ice crawlers. Pale things, all legs. Their bite goes bad in you. Bring something for poison. Thin out their [[nest]] and I'll make it worth your while."
 -> END
 
 === topic_bye ===
 "Keep your lamp lit."
+-> END
+
+=== topic_nest ===
+{ quest("q_nest") == 100:
+    "Quiet as a chapel down there now. Almost."
+    -> END
+}
+{ quest("q_nest") == 20:
+    "Five of them? That'll keep them down a season." He counts out coins from a tin. "From a grateful old man."
+    ~ setQuest("q_nest", 100)
+    -> END
+}
+{ quest("q_nest") == 10:
+    "Five of them, at least. The middle level."
+    -> END
+}
+"They breed in the middle level. Kill five and the rest will go back down the cold seams for a while."
+~ setQuest("q_nest", 10)
 -> END

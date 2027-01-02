@@ -1,4 +1,7 @@
 === greet ===
+{ flag("aumen_ruined") and quest("q_looters") == 0 and flag("met_odric"):
+    "And now [[looters]] in the burnt quarter, picking over the dead."
+}
 { flag("met_odric"):
     "Back at the docks? The Kestrel sails whenever you've the fare."
 - else:
@@ -67,4 +70,24 @@
 
 === topic_vesk_tor ===
 "The miners' shard, out on the wide orbit. Ore comes in from there every week, and lately folk go out. Ask [[ysra]]."
+-> END
+
+=== topic_looters ===
+{ not flag("aumen_ruined"):
+    "Looters? Not in my city."
+    -> END
+}
+{ quest("q_looters") == 100:
+    "The quarter's quiet. Folk have started going back for their things."
+    -> END
+}
+{ quest("q_looters") == 20:
+    "They're gone? Then the quarter's ours again." He pays out of the ledger box. "The city thanks you. What's left of it."
+    ~ setQuest("q_looters", 100)
+    -> END
+}
+"A gang, east of the plaza in the burnt streets, near the crater. Stripping the houses before the owners can get back. Some of them throw fire. Clear them out and the ledger box will pay."
+{ quest("q_looters") == 0:
+    ~ setQuest("q_looters", 10)
+}
 -> END

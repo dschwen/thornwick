@@ -11,8 +11,13 @@
 "Marra. I've kept the Hearth since my husband went down the [[deep_cut]] and didn't come up."
 -> END
 
+=== topic_trade ===
+"Let's see what's on the shelf."
+~ shop()
+-> END
+
 === topic_job ===
-"Innkeeper. I feed miners and I listen to them. That's the whole of it."
+"Innkeeper. I feed miners and I listen to them. That's the whole of it. If you want to [[trade]], I've bread and ale and what the ferry brings."
 -> END
 
 === topic_deep_cut ===

@@ -195,6 +195,7 @@
       .journal { position: absolute; left: 10px; top: 56px; width: 420px; max-height: 70vh; overflow-y: auto; }
       .quest { padding: 6px 0; border-bottom: 1px solid rgba(214, 178, 112, 0.2); }
       .quest p { margin: 3px 0; } .quest p.old { color: var(--dim); } .quest.done h3 { color: var(--dim); text-decoration: line-through; }
+      .quest.done h3 { cursor: pointer; margin: 0; } .quest.folded { padding: 3px 0; } .quest .fold { font-size: 0.8em; }
       .topics { display: flex; flex-wrap: wrap; gap: 6px; } .topics .kw { text-decoration: none; background: rgba(0, 0, 0, 0.3); padding: 1px 8px; border-radius: 10px; }
       .map-panel { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); }
       .map-panel canvas { display: block; width: min(512px, 70vh); height: min(512px, 70vh); border-radius: 4px; cursor: crosshair; image-rendering: pixelated; }

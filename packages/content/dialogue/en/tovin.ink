@@ -1,6 +1,9 @@
 === greet ===
 { pflag("met_tovin"):
     "Still here. Still counting."
+    { quest("q_missing") == 0:
+        "The [[list]] gets longer, not shorter."
+    }
 - else:
     A thin man in a scorched archivist's coat sits on a crate with a ledger on his knees, writing down names. "Tovin. I kept the city records. Now I keep a list of who got out." He doesn't look up. "Something fell on us out of a clear sky. Ask anyone. Ask the [[crater]]."
     ~ setPflag("met_tovin", true)
@@ -55,3 +58,25 @@
 === topic_unknown ===
 "Not in any record I kept."
 -> END
+
+=== topic_list ===
+{ quest("q_missing") == 100:
+    "One name off the list. You can't know what that means."
+    -> END
+}
+{ quest("q_missing") >= 40 or (quest("q_missing") >= 20 and has("bel_locket", 1) and flag("bel_found")):
+    You give him the locket, and tell him where Bel is. Tovin opens it with shaking fingers, and draws a line through one name, carefully, with a ruler. "Alive. On Vesk Tor." He looks up, and for the first time he is smiling. "One off the list."
+    ~ take("bel_locket", 1)
+    ~ setQuest("q_missing", 100)
+    -> END
+}
+{ quest("q_missing") > 0:
+    "Bel Harrow. Ask at the camp. Someone must have seen her."
+    -> END
+}
+"Sixty-one names that nobody has seen since the fall. I can't look for them and keep the list too." He taps one. "Bel Harrow, rope-walk girl. Her friends are in the camp. Ask them about [[bel]]."
+~ setQuest("q_missing", 10)
+-> END
+
+=== topic_bel ===
+-> topic_list
