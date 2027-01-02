@@ -4,6 +4,7 @@ import type { Vec2 } from '../math';
 import { isMoving, requestMove } from './movement';
 import type { Simulation } from './simulation';
 import { conditionHolds } from './story';
+import { busyTrading } from './trade';
 
 /**
  * Resolve a schedule place: a site id, a building id (its interior), a building
@@ -77,6 +78,8 @@ export function scheduleSystem(sim: Simulation, active: Set<string>): void {
     if (idx < 0) idx = last;
     if (idx < 0) continue;
     const entry = s.entries[idx]!;
+    // With a customer at the counter, a merchant keeps to the spot until the shop's hours end.
+    if (busyTrading(sim, e, entry.activity)) continue;
     if (idx !== s.active) {
       s.active = idx;
       s.anchor = resolvePlace(sim, t.region, entry.place);

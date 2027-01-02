@@ -48,6 +48,11 @@ export interface PlayerState {
   tactical: boolean;
   pauseVote: boolean;
   dialogue: DialogueSession | null;
+  /**
+   * The shop this player has open. Its merchant waits while the party stays in reach, the
+   * shop stays open, and `until` (sim time) has not passed.
+   */
+  trade?: { merchant: Entity; shop: string; until: number };
   formation: Formation;
   god: boolean;
   inCombat: boolean;

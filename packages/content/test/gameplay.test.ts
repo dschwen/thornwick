@@ -244,6 +244,38 @@ describe('world interaction', () => {
     expect(countItems(sim, party, 'rope')).toBe(1);
   });
 
+  it('a merchant waits at the counter while the shop is open, then goes back to the routine', () => {
+    const host = makeHost();
+    const c = join(host, 'a');
+    const sim = host.sim;
+    dev(c, { op: 'advanceTime', minutes: 70 });
+    run(host, 1);
+    const rook = authored(sim, 'npc_rook');
+    expect(until(host, () => sim.world.get(rook, 'actor')!.activity === 'work' && dist(sim, rook, authored(sim, 'guest_bed')) < 8, 120)).toBe(true);
+    talkTo(host, c, 'npc_rook');
+    c.cmd({ t: 'say', keyword: 'trade' });
+    run(host, 0.1);
+    expect(c.last('shop')!.open).toBe(true);
+    c.cmd({ t: 'say', keyword: 'bye' });
+    run(host, 0.1);
+    expect(sim.world.get(rook, 'actor')!.talkingTo).toBeNull();
+    // At work he roams behind the bar, but not with a customer at the counter.
+    const at = { ...sim.world.get(rook, 'transform')! };
+    const moved = (): number => {
+      const q = sim.world.get(rook, 'transform')!;
+      return Math.hypot(q.x - at.x, q.z - at.z);
+    };
+    run(host, 90);
+    expect(moved()).toBeLessThan(0.3);
+    const party = sim.partyOf(c.playerId);
+    c.cmd({ t: 'buy', shop: 'rook_tavern', item: 'rope', qty: 1, actor: party[0]! });
+    run(host, 0.1);
+    expect(countItems(sim, party, 'rope')).toBe(1);
+    // At two the shop shuts and he goes out to the yard, customer or not.
+    dev(c, { op: 'advanceTime', minutes: Math.max(1, 14 * 60 + 5 - (sim.minutes % (24 * 60))) });
+    expect(until(host, () => moved() > 1, 60)).toBe(true);
+  });
+
   it('rests in a bed when no enemies are near', () => {
     const host = makeHost();
     const c = join(host, 'a');

@@ -363,9 +363,11 @@ export function endDialogue(sim: Simulation, player: string, finalLines: string[
   const actor = sim.world.get(s.npc, 'actor');
   if (actor) {
     actor.talkingTo = null;
-    actor.activity = 'idle';
     const sched = sim.world.get(s.npc, 'schedule');
-    if (sched) sched.active = -1; // resume routine
+    // Talked into trading, a merchant stays at work behind the counter (trade.ts busyTrading).
+    const trading = p.trade?.merchant === s.npc && !!sched && sched.active >= 0;
+    actor.activity = trading ? sched!.entries[sched!.active]!.activity : 'idle';
+    if (sched && !trading) sched.active = -1; // resume routine
     sim.markDirty(s.npc);
   }
   publish(sim, s, finalLines, true);

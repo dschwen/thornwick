@@ -70,6 +70,39 @@ export function openShop(sim: Simulation, player: string, merchant: Entity, shop
     stock: Object.entries(stock).filter(([item]) => item !== RESTOCK_KEY).map(([item, qty]) => ({ item, qty, price: priceOf(sim, shopId, item, true) })),
   });
   if (!open) sim.message(player, 'msg.shop_closed');
+  // The merchant waits at the counter while the party is in reach (schedule.ts).
+  const p = sim.player(player);
+  if (p && open) p.trade = { merchant, shop: shopId, until: sim.time + SHOP_WAIT };
+}
+
+/** Sim seconds a merchant waits for a customer with the shop open. */
+export const SHOP_WAIT = 180;
+/** A customer this close (m) is still at the counter; farther, the merchant goes back to work. */
+export const SHOP_STAY = 6;
+
+function customerNear(sim: Simulation, player: string, merchant: Entity): boolean {
+  const m = sim.posOf(merchant);
+  if (!m) return false;
+  return sim.partyOf(player).some((e) => {
+    const q = sim.posOf(e);
+    return !!q && q.region === m.region && Math.hypot(q.x - m.x, q.z - m.z) <= SHOP_STAY;
+  });
+}
+
+/**
+ * Whether a player is trading with this merchant, given the activity the hour calls for.
+ * It ends when the party walks off, the shop's hours end, or the wait runs out.
+ */
+export function busyTrading(sim: Simulation, merchant: Entity, activityNow: string): boolean {
+  let busy = false;
+  for (const [id, p] of sim.players) {
+    const t = p.trade;
+    if (t?.merchant !== merchant) continue;
+    const open = activityNow === sim.db.shops.get(t.shop)?.openActivity;
+    if (sim.time > t.until || !open || !customerNear(sim, id, merchant)) p.trade = undefined;
+    else busy = true;
+  }
+  return busy;
 }
 
 function merchantOf(sim: Simulation, shopId: string): Entity | null {
