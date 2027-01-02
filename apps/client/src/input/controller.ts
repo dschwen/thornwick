@@ -41,7 +41,7 @@ export class Controller {
    */
   private gesture: { start: Point | null; panning: boolean; at: number; zoom: number; travel: number } | null = null;
   /** A single finger that may become a long press (ROADMAP 7). */
-  private press: { x: number; y: number; at: number; timer: ReturnType<typeof setTimeout> | null; fired: boolean } | null = null;
+  private press: { x: number; y: number; at: number; ts: number; timer: ReturnType<typeof setTimeout> | null; fired: boolean } | null = null;
 
   constructor(private readonly game: Game, private readonly el: HTMLElement) {
     this.pad = new GamepadInput(game, this);
@@ -159,7 +159,7 @@ export class Controller {
       }
       if (this.gesture) return;
       // Held still for LONG_PRESS_MS, one finger is a right click (ROADMAP 7).
-      const press = { x: e.clientX, y: e.clientY, at: performance.now(), timer: null as ReturnType<typeof setTimeout> | null, fired: false };
+      const press = { x: e.clientX, y: e.clientY, at: performance.now(), ts: e.timeStamp, timer: null as ReturnType<typeof setTimeout> | null, fired: false };
       press.timer = setTimeout(() => this.longPress(press), LONG_PRESS_MS);
       this.press = press;
     }
@@ -242,9 +242,13 @@ export class Controller {
       return;
     }
     if (e.pointerType === 'touch' && this.press) {
+      // A busy main thread can run the timer before a quick lift is handled: the event
+      // times say whether the finger was really held.
+      const held = e.timeStamp - this.press.ts >= LONG_PRESS_MS;
       const fired = this.press.fired;
       this.cancelPress();
-      if (fired) {
+      if (fired && !held) ui.context.value = null;
+      else if (fired) {
         // The menu is open; lifting the finger must not also click what is under it.
         this.abandon();
         return;
