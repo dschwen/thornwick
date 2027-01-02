@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Thornwick</title>
     <style>
       :root {
@@ -142,6 +142,30 @@
       .toast { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--gold); border-radius: 6px; padding: 7px 16px; max-width: 70vw; text-align: center; }
       .tooltip { position: fixed; background: var(--panel); border: 1px solid var(--edge); padding: 3px 8px; border-radius: 4px; font-size: 0.85em; white-space: nowrap; }
       .tooltip.hostile { border-color: var(--bad); color: #ffc8b8; }
+      /* Phones and tablets (ROADMAP 7): 44 px targets, safe areas, a swipeable party row and a
+         bottom action bar, landscape first. */
+      .hud-top { top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); }
+      .drag-ghost { position: fixed; z-index: 90; pointer-events: none; opacity: 0.85; transform: scale(1.15); }
+      .rotate-hint { display: none; }
+      @media (pointer: coarse) {
+        button, .mini, select, .ctx-menu button, .tabs button, .panel-head .close { min-height: 44px; min-width: 44px; }
+        .hud-buttons button { width: 44px; height: 44px; }
+        .item { touch-action: none; min-width: 44px; min-height: 44px; }
+        .party-bar { left: calc(6px + env(safe-area-inset-left)); bottom: calc(6px + env(safe-area-inset-bottom)); transform: none; max-width: 56vw; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+        .portrait { flex: 0 0 auto; width: 88px; scroll-snap-align: start; }
+        .portrait select.ai { display: none; }
+        .ability-bar { left: auto; right: calc(6px + env(safe-area-inset-right)); bottom: calc(6px + env(safe-area-inset-bottom)); transform: none; max-width: 42vw; overflow-x: auto; }
+        .ability { flex: 0 0 auto; width: 56px; height: 52px; }
+        .log { left: calc(6px + env(safe-area-inset-left)); bottom: calc(150px + env(safe-area-inset-bottom)); width: min(360px, 56vw); }
+        .log-lines { max-height: 90px; }
+        .ui-panel.journal, .ui-panel.inventory { max-height: calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; }
+      }
+      @media (pointer: coarse) and (orientation: portrait) {
+        .rotate-hint { display: block; position: absolute; top: calc(56px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 5px 12px; font-size: 0.85em; color: var(--dim); }
+        .party-bar { max-width: calc(100vw - 12px); }
+        .ability-bar { bottom: calc(140px + env(safe-area-inset-bottom)); max-width: calc(100vw - 12px); }
+        .log { bottom: calc(210px + env(safe-area-inset-bottom)); }
+      }
       .ctx-menu { position: fixed; display: flex; flex-direction: column; gap: 3px; min-width: 150px; padding: 6px; z-index: 50; }
       .ctx-title { color: var(--gold); padding: 2px 4px 4px; border-bottom: 1px solid var(--edge); margin-bottom: 2px; }
       .ctx-menu button { text-align: left; }

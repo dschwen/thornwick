@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 /**
  * End-to-end tests against a running dev stack (DESIGN.md §18.3).
@@ -19,4 +19,13 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
   },
+  projects: [
+    { name: 'desktop', testIgnore: /mobile\.spec\.ts/ },
+    // A Pixel-class phone held sideways (ROADMAP 7): touch, a coarse pointer, a small screen.
+    {
+      name: 'mobile',
+      testMatch: /mobile\.spec\.ts/,
+      use: { ...devices['Pixel 5 landscape'], launchOptions: { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } },
+    },
+  ],
 });

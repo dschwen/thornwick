@@ -7,7 +7,7 @@ import type { ClientEntity } from '../state/clientWorld';
 import type { Game } from '../game';
 import { audio } from '../audio/audio';
 import { GamepadInput } from './gamepad';
-import { groundPerPixel, twoFingerStep, type Point } from './touch';
+import { groundPerPixel, isTwoFingerTap, LONG_PRESS_MS, LONG_PRESS_SLOP, longPressDue, twoFingerStep, type Point } from './touch';
 
 const DRAG_PX = 6;
 /** The point between two fingers must get this far from where it started before the map pans. */
@@ -17,8 +17,9 @@ const TOUCH_PAN_PX = 20;
  * Mouse & keyboard → commands (DESIGN.md §11.1).
  *  Left click: select own / default action on others (talk, take, open, attack) / move.
  *  Left drag: box select.  Right click: context menu.  Right drag: move with facing.
- *  Touch: a tap is a left click, one finger drags a selection box, two fingers pinch to
- *  zoom and drag to pan the map.
+ *  Touch: a tap is a left click, one finger drags a selection box, a long press opens the
+ *  context menu, two fingers pinch to zoom and drag to pan the map, and a quick two-finger
+ *  tap pauses or resumes (ROADMAP 7).
  */
 export class Controller {
   private readonly raycaster = new THREE.Raycaster();
@@ -38,7 +39,9 @@ export class Controller {
    * fingers started, and whether it has gone far enough to pan. Each finger's move comes as
    * its own event, so the midpoint wobbles during a pinch: only its net travel counts.
    */
-  private gesture: { start: Point | null; panning: boolean } | null = null;
+  private gesture: { start: Point | null; panning: boolean; at: number; zoom: number; travel: number } | null = null;
+  /** A single finger that may become a long press (ROADMAP 7). */
+  private press: { x: number; y: number; at: number; timer: ReturnType<typeof setTimeout> | null; fired: boolean } | null = null;
 
   constructor(private readonly game: Game, private readonly el: HTMLElement) {
     this.pad = new GamepadInput(game, this);
@@ -106,8 +109,10 @@ export class Controller {
     const g = this.gesture!;
     const step = twoFingerStep(prev[0], prev[1], next[0], next[1]);
     if (step.zoom !== 1) this.game.cam.zoom(step.zoom);
+    g.zoom *= step.zoom;
     g.start ??= { x: (prev[0].x + prev[1].x) / 2, y: (prev[0].y + prev[1].y) / 2 };
     const travel = Math.hypot((next[0].x + next[1].x) / 2 - g.start.x, (next[0].y + next[1].y) / 2 - g.start.y);
+    g.travel = Math.max(g.travel, travel);
     if (!g.panning && travel < TOUCH_PAN_PX) return;
     g.panning = true;
     const cam = this.game.engine.camera;
@@ -119,17 +124,44 @@ export class Controller {
 
   private readonly tmpDir = new THREE.Vector3();
 
+  private cancelPress(): void {
+    if (this.press?.timer) clearTimeout(this.press.timer);
+    this.press = null;
+  }
+
+  /** A long press: the context menu for what is under the finger, as a right click gives. */
+  private longPress(p: NonNullable<Controller['press']>): void {
+    p.timer = null;
+    if (this.press !== p || this.gesture || !longPressDue(p.at, performance.now(), 0)) return;
+    p.fired = true;
+    this.abandon();
+    navigator.vibrate?.(18);
+    if (ui.targeting.value) {
+      ui.targeting.value = null;
+      this.game.overlays.hideAoe();
+      return;
+    }
+    const hit = this.pickAt(p.x, p.y);
+    if (hit.entity) this.contextMenu(hit.entity, p.x, p.y);
+    else if (hit.ground) this.treeMenu(hit.ground, p.x, p.y);
+  }
+
   private readonly onDown = (e: PointerEvent): void => {
     ui.context.value = null;
     audio.start();
     if (e.pointerType === 'touch') {
       this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.touches.size >= 2) {
-        this.gesture ??= { start: null, panning: false };
+        this.gesture ??= { start: null, panning: false, at: performance.now(), zoom: 1, travel: 0 };
+        this.cancelPress();
         this.abandon();
         return;
       }
       if (this.gesture) return;
+      // Held still for LONG_PRESS_MS, one finger is a right click (ROADMAP 7).
+      const press = { x: e.clientX, y: e.clientY, at: performance.now(), timer: null as ReturnType<typeof setTimeout> | null, fired: false };
+      press.timer = setTimeout(() => this.longPress(press), LONG_PRESS_MS);
+      this.press = press;
     }
     if (e.button === 1) {
       this.down = { x: e.clientX, y: e.clientY, button: 1, shift: false };
@@ -145,6 +177,7 @@ export class Controller {
       const prev = [...this.touches.values()].slice(0, 2).map((p) => ({ ...p })) as [Point, Point];
       finger.x = e.clientX;
       finger.y = e.clientY;
+      if (this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) >= LONG_PRESS_SLOP) this.cancelPress();
       if (this.gesture) {
         if (this.touches.size >= 2) this.twoFinger(prev, [...this.touches.values()].slice(0, 2) as [Point, Point]);
         return;
@@ -190,6 +223,7 @@ export class Controller {
   }
 
   private readonly onCancel = (e: PointerEvent): void => {
+    this.cancelPress();
     this.touches.delete(e.pointerId);
     if (this.touches.size === 0) this.gesture = null;
     this.abandon();
@@ -197,10 +231,24 @@ export class Controller {
 
   private readonly onUp = (e: PointerEvent): void => {
     if (e.pointerType === 'touch' && this.touches.delete(e.pointerId) && this.gesture) {
-      // Lifting the fingers after a pinch or pan does nothing else, not even a tap.
-      if (this.touches.size === 0) this.gesture = null;
+      // Lifting the fingers after a pinch or pan does nothing else, not even a tap; a quick
+      // still two-finger tap toggles pause (ROADMAP 7).
+      if (this.touches.size === 0) {
+        const g = this.gesture;
+        this.gesture = null;
+        if (isTwoFingerTap(performance.now() - g.at, g.travel, g.zoom)) this.game.send({ t: 'pause', paused: !ui.paused.value });
+      }
       this.abandon();
       return;
+    }
+    if (e.pointerType === 'touch' && this.press) {
+      const fired = this.press.fired;
+      this.cancelPress();
+      if (fired) {
+        // The menu is open; lifting the finger must not also click what is under it.
+        this.abandon();
+        return;
+      }
     }
     const d = this.down;
     this.down = null;

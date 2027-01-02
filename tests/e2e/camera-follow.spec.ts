@@ -92,3 +92,50 @@ test('the view follows the last character moved, recentres, and takes pinch and 
   expect(await game(page, (g) => g.cam.tracking)).toBe(true);
   await expect.poll(() => offFollowed(page), { timeout: 10_000 }).toBeLessThan(1.5);
 });
+
+test('a long press opens the context menu and a two-finger tap pauses (ROADMAP 7)', async ({ page }) => {
+  await startNewGame(page, 'Thumb');
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', pts: [number, number][]) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  // Where the leader stands on screen: project its chest through the camera.
+  const leaderOnScreen = () =>
+    page.evaluate(() => {
+      type M = { elements: number[] };
+      const g = (window as unknown as {
+        __game(): { cw: { party(): { s: { x: number; z: number } }[] }; world: { terrain: { heightAt(x: number, z: number): number } }; engine: { camera: { matrixWorldInverse: M; projectionMatrix: M } } };
+      }).__game();
+      const s = g.cw.party()[0]!.s;
+      const v = [s.x, g.world.terrain.heightAt(s.x, s.z) + 1.1, s.z, 1];
+      const mul = (m: number[], p: number[]) => [0, 1, 2, 3].map((r) => m[r]! * p[0]! + m[4 + r]! * p[1]! + m[8 + r]! * p[2]! + m[12 + r]! * p[3]!);
+      const c = mul(g.engine.camera.projectionMatrix.elements, mul(g.engine.camera.matrixWorldInverse.elements, v));
+      const canvas = document.querySelector('canvas')!.getBoundingClientRect();
+      return [canvas.left + ((c[0]! / c[3]! + 1) / 2) * canvas.width, canvas.top + ((1 - c[1]! / c[3]!) / 2) * canvas.height] as [number, number];
+    });
+  // A short tap does not open the menu.
+  await expect(page.locator('.ctx-menu')).toHaveCount(0);
+  let at = await leaderOnScreen();
+  await touch('touchStart', [at]);
+  await page.waitForTimeout(120);
+  await touch('touchEnd', []);
+  await page.waitForTimeout(700);
+  await expect(page.locator('.ctx-menu')).toHaveCount(0);
+  // Held still, it does, and lifting the finger leaves it open.
+  at = await leaderOnScreen();
+  await touch('touchStart', [at]);
+  await expect(page.locator('.ctx-menu')).toBeVisible({ timeout: 5_000 });
+  await touch('touchEnd', []);
+  await page.waitForTimeout(400);
+  await expect(page.locator('.ctx-menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Two fingers tapped together pause the game, and again resume it.
+  const pausedNow = async () => (await page.locator('.hud-top .paused').count()) > 0;
+  const before = await pausedNow();
+  await touch('touchStart', [[560, 420], [700, 420]]);
+  await touch('touchEnd', []);
+  await expect.poll(pausedNow, { timeout: 10_000 }).toBe(!before);
+  await touch('touchStart', [[560, 420], [700, 420]]);
+  await touch('touchEnd', []);
+  await expect.poll(pausedNow, { timeout: 10_000 }).toBe(before);
+});

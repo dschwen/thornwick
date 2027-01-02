@@ -95,6 +95,7 @@ ui:
   active: Active
   main_quests: Story
   side_quests: Side quests
+  rotate_hint: Turn the device sideways for the best view
   buy: Buy
   sell: Sell
   price: Price

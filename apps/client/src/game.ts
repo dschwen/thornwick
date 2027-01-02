@@ -24,6 +24,7 @@ import { FogView } from './render/shroud';
 import { VoyageFlight } from './render/voyage';
 import { writeSave } from './saves';
 import { autoPauseOptions, settings, type Quality } from './settings';
+import { isMobile, qualityCeiling, startingQuality } from './mobile';
 import { ClientWorld, type ClientEntity } from './state/clientWorld';
 import { log, toast, togglePanel, ui } from './state/store';
 
@@ -670,7 +671,7 @@ export class Game {
 
   applyQuality(): void {
     const q = settings.value.quality;
-    const chosen: Quality = q === 'auto' ? ((localStorage.getItem('autoQuality') as Quality | null) ?? (this.engine.backendName === 'WebGPU' ? 'high' : 'medium')) : q;
+    const chosen: Quality = q === 'auto' ? ((localStorage.getItem('autoQuality') as Quality | null) ?? startingQuality(this.engine.backendName, isMobile())) : q;
     const url = new URLSearchParams(location.search).get('quality') as Quality | null;
     const final = url ?? chosen;
     if (final !== this.engine.quality || !ui.quality.value) {
@@ -704,6 +705,9 @@ export class Game {
     if (fps < 24) i = 0;
     else if (fps < 40) i = Math.max(0, i - 1);
     else if (fps > 90 && i < 3 && this.engine.backendName === 'WebGPU') i++;
+    // A phone or tablet may earn medium, never more (ROADMAP 7).
+    else if (fps > 50 && isMobile() && i === 0) i = 1;
+    i = Math.min(i, order.indexOf(qualityCeiling(isMobile())));
     localStorage.setItem('autoQuality', order[i]!);
     this.benchFrames = [];
     this.applyQuality();

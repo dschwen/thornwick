@@ -5,6 +5,7 @@ import { clearUseWith, useWithPending } from '../game';
 import { game as session } from '../session';
 import { togglePanel, ui, type ContextAction } from '../state/store';
 import type { ClientEntity } from '../state/clientWorld';
+import { touchItemDrag } from './drag';
 
 
 const ICON: Record<string, string> = {
@@ -34,6 +35,15 @@ function ItemSlot({ e, onUse, menu }: { e: ClientEntity; onUse: (e: ClientEntity
       draggable
       title={`${itemName(e.s.def ?? '')} — ${t(`item.${e.s.def}.desc`)}${def ? `\n${t('ui.weight')}: ${def.weight}` : ''}${conditionText(e)}`}
       onDragStart={(ev) => ev.dataTransfer?.setData('text/plain', String(e.id))}
+      data-item={e.id}
+      onPointerDown={(ev) =>
+        touchItemDrag(
+          ev,
+          ev.currentTarget as HTMLElement,
+          (to) => session.value?.send({ t: 'moveItem', item: e.id, to: to as never }),
+          (x, y) => menu(e, x, y),
+        )
+      }
       onDblClick={() => onUse(e)}
       onContextMenu={(ev) => {
         ev.preventDefault();
@@ -51,6 +61,8 @@ function ItemSlot({ e, onUse, menu }: { e: ClientEntity; onUse: (e: ClientEntity
 /** Drop handling shared by every item area. */
 function dropTo(to: { container: number } | { equip: Slot; actor: number } | { ground: number }) {
   return {
+    // Touch drops (ROADMAP 7) find their target through this attribute.
+    'data-drop': JSON.stringify(to),
     onDragOver: (ev: DragEvent) => ev.preventDefault(),
     onDrop: (ev: DragEvent) => {
       ev.preventDefault();

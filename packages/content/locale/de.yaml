@@ -95,6 +95,7 @@ ui:
   active: Aktiv
   main_quests: Geschichte
   side_quests: Nebenaufgaben
+  rotate_hint: Gerät quer halten für die beste Sicht
   buy: Kaufen
   sell: Verkaufen
   price: Preis

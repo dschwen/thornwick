@@ -1,3 +1,4 @@
+import { isMobile } from '../mobile';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AiPreset } from '@world/shared';
 import { db } from '../content';
@@ -19,6 +20,7 @@ export function HudTop() {
   const region = t(`region.${ui.region.value}`);
   return (
     <div class="hud-top">
+      <div class="rotate-hint">{t('ui.rotate_hint')}</div>
       <div class="chip">{clock(ui.minutes.value)}</div>
       {g?.world?.def.kind !== 'dungeon' && (
         <div class="chip" title={t(`weather.${ui.weather.value}`)}>
@@ -82,6 +84,7 @@ export function PartyBar() {
               g.recenter(p.id);
               g.openInventory(p.id);
             }}
+            data-drop={JSON.stringify({ container: p.id })}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               const item = Number(e.dataTransfer?.getData('text/plain'));
@@ -187,7 +190,8 @@ const KIND_FILTERS: LogLine['kind'][] = ['info', 'combat', 'quest', 'say', 'loot
 
 export function Log() {
   const [hidden, setHidden] = useState<Set<LogLine['kind']>>(new Set());
-  const [open, setOpen] = useState(true);
+  // On a phone the log starts folded away (ROADMAP 7).
+  const [open, setOpen] = useState(!isMobile());
   const lines = ui.log.value.filter((l) => !hidden.has(l.kind)).slice(-60);
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
