@@ -131,11 +131,21 @@ test('a long press opens the context menu and a two-finger tap pauses (ROADMAP 7
 
   // Two fingers tapped together pause the game, and again resume it.
   const pausedNow = async () => (await page.locator('.hud-top .paused').count()) > 0;
+  // (Synthetic pointer events: under software rendering a CDP touchEnd arrives a second
+  // after its touchStart, which is no longer a tap.)
+  const twoFingerTap = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('canvas')!;
+      const ev = (type: string, id: number, x: number) =>
+        new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 11, clientX: x, clientY: 420, bubbles: true, button: 0 });
+      canvas.dispatchEvent(ev('pointerdown', 11, 560));
+      canvas.dispatchEvent(ev('pointerdown', 12, 700));
+      canvas.dispatchEvent(ev('pointerup', 11, 560));
+      canvas.dispatchEvent(ev('pointerup', 12, 700));
+    });
   const before = await pausedNow();
-  await touch('touchStart', [[560, 420], [700, 420]]);
-  await touch('touchEnd', []);
+  await twoFingerTap();
   await expect.poll(pausedNow, { timeout: 10_000 }).toBe(!before);
-  await touch('touchStart', [[560, 420], [700, 420]]);
-  await touch('touchEnd', []);
+  await twoFingerTap();
   await expect.poll(pausedNow, { timeout: 10_000 }).toBe(before);
 });
