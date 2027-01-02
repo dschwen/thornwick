@@ -1,4 +1,5 @@
 import type { Settings } from '../settings';
+import { BOSS_MOTIFS, chordHz, degreeHz, themeFor, type Theme } from './themes';
 
 /**
  * Procedural Web Audio (DESIGN.md §13): every sound is synthesised, so the game
@@ -18,8 +19,12 @@ export class Audio {
   private readonly recorded = new Map<string, AudioBuffer>();
   private noise!: AudioBuffer;
   private stems: Record<'pad' | 'melody' | 'drums' | 'drone', GainNode> | null = null;
-  private ambLayers: Record<'wind' | 'birds' | 'crickets' | 'drips' | 'rain', GainNode> | null = null;
-  private state: { combat: boolean; ambience: string; night: boolean; music: string; rain: number; wind: number; town: boolean } = { combat: false, ambience: 'outdoor', night: false, music: 'explore', rain: 0, wind: 0.2, town: false };
+  private ambLayers: Record<'wind' | 'birds' | 'crickets' | 'drips' | 'rain' | 'harbour' | 'forge' | 'crowd' | 'icewind', GainNode> | null = null;
+  private state: { combat: boolean; ambience: string; night: boolean; music: string; rain: number; wind: number; town: boolean; boss: string | null } = { combat: false, ambience: 'outdoor', night: false, music: 'explore', rain: 0, wind: 0.2, town: false, boss: null };
+  /** The region's musical theme (ROADMAP 6): mode, tempo, instruments. */
+  private theme: Theme = themeFor({ id: '' });
+  /** Extra ambience layer levels (ROADMAP 6), set from the focus each couple of seconds. */
+  private extra = { harbour: 0, forge: 0, crowd: 0, icewind: 0 };
   private nextNote = 0;
   private step = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -72,6 +77,21 @@ export class Audio {
     return [...this.recorded.keys()].sort();
   }
 
+  /** Switch the generative stems to a region's theme (ROADMAP 6); takes effect next bar. */
+  setTheme(theme: Theme): void {
+    this.theme = theme;
+  }
+
+  themeId(): string {
+    return this.theme.id;
+  }
+
+  /** Levels for the harbour, forge, crowd and ice-wind layers (see `ambienceMix`). */
+  setAmbience(mix: { harbour: number; forge: number; crowd: number; icewind: number }): void {
+    this.extra = mix;
+    this.setState({});
+  }
+
   /** The musical state (DESIGN.md §16): combat, tension (crypts, tense regions), town, or explore. */
   musicMode(): 'combat' | 'tension' | 'town' | 'explore' {
     const s = this.state;
@@ -117,7 +137,8 @@ export class Audio {
     const crypt = this.state.ambience === 'crypt';
     // Stem mix per musical state, crossfaded (DESIGN.md §16).
     const mode = this.musicMode();
-    const mix = { explore: [0.5, 0.3, 0, 0], town: [0.3, 0.45, 0.18, 0], tension: [0.18, 0.08, 0, 0.42], combat: [0.35, 0.35, 0.55, 0.4] }[mode];
+    const d = this.theme.drums;
+    const mix = { explore: [0.5, 0.3, 0.2 * d, 0], town: [0.3, 0.45, 0.18 + 0.2 * d, 0], tension: [0.18, 0.08, 0, 0.42], combat: [0.35, 0.35, 0.55, 0.4] }[mode];
     const fast = mode === 'combat' ? 0.4 : 2;
     this.stems.pad.gain.setTargetAtTime(mix[0]!, t, 1.5);
     this.stems.melody.gain.setTargetAtTime(mix[1]!, t, 1.5);
@@ -128,6 +149,10 @@ export class Audio {
     this.ambLayers.birds.gain.setTargetAtTime(!crypt && !this.state.night && this.state.rain < 0.2 ? 0.5 : 0, t, 3);
     this.ambLayers.crickets.gain.setTargetAtTime(!crypt && this.state.night ? 0.35 : 0, t, 3);
     this.ambLayers.drips.gain.setTargetAtTime(crypt ? 0.6 : 0, t, 2);
+    this.ambLayers.harbour.gain.setTargetAtTime(crypt ? 0 : this.extra.harbour, t, 2);
+    this.ambLayers.forge.gain.setTargetAtTime(this.extra.forge, t, 1);
+    this.ambLayers.crowd.gain.setTargetAtTime(crypt ? 0 : this.extra.crowd, t, 3);
+    this.ambLayers.icewind.gain.setTargetAtTime(crypt ? 0 : this.extra.icewind, t, 2);
   }
 
   // ------------------------------------------------------------------ SFX
@@ -194,7 +219,7 @@ export class Audio {
       // A little pitch spread so repeats do not sound identical.
       src.playbackRate.value = 0.94 + Math.random() * 0.12;
       const g = this.ctx.createGain();
-      g.gain.value = 0.7;
+      g.gain.value = name.startsWith('step_') ? 0.22 : 0.7;
       src.connect(g).connect(o);
       src.start(t);
       return;
@@ -291,6 +316,68 @@ export class Audio {
         this.tone(this.sfx, 'sine', 42, 18, t, 5, 0.8);
         this.tone(this.sfx, 'triangle', 80, 30, t + 0.1, 2.5, 0.35);
         break;
+      // Footsteps by surface (ROADMAP 6): quiet, short, pitched apart.
+      case 'step_grass':
+        this.hiss(o, t, 0.07, 0.12, 'bandpass', 1300, 700, 0.8);
+        break;
+      case 'step_stone':
+        this.tone(o, 'sine', 220, 120, t, 0.04, 0.12);
+        this.hiss(o, t, 0.03, 0.1, 'highpass', 3000, 2400);
+        break;
+      case 'step_wood':
+        this.tone(o, 'triangle', 180, 110, t, 0.07, 0.16);
+        this.hiss(o, t, 0.04, 0.06, 'bandpass', 900, 600, 2);
+        break;
+      case 'step_snow':
+        this.hiss(o, t, 0.12, 0.14, 'lowpass', 2400, 900, 0.6);
+        this.hiss(o, t + 0.03, 0.06, 0.06, 'highpass', 5000, 4000);
+        break;
+      case 'step_water':
+        this.hiss(o, t, 0.16, 0.16, 'bandpass', 700, 2200, 1.5);
+        this.tone(o, 'sine', 600, 1100, t + 0.02, 0.06, 0.06);
+        break;
+      // Story stingers (ROADMAP 6).
+      case 'stinger_quest':
+        [392, 494, 587, 784].forEach((f, i) => this.tone(this.sfx, 'triangle', f, f, t + i * 0.11, 0.9 - i * 0.1, 0.18));
+        this.tone(this.sfx, 'sine', 196, 196, t, 1.4, 0.15);
+        break;
+      case 'stinger_reveal':
+        [110, 116.5, 164.8].forEach((f) => this.tone(this.sfx, 'sawtooth', f, f * 0.98, t, 2.6, 0.08));
+        this.hiss(this.sfx, t, 2.4, 0.12, 'bandpass', 400, 2400, 3);
+        this.tone(this.sfx, 'sine', 880, 830, t + 0.6, 1.8, 0.08);
+        break;
+      // Ability sounds (ROADMAP 6), when no recorded effect is loaded.
+      case 'frost':
+        this.hiss(o, t, 0.5, 0.3, 'highpass', 6000, 3000, 2);
+        [1760, 2217, 2637].forEach((f, i) => this.tone(o, 'sine', f, f * 1.02, t + i * 0.05, 0.4, 0.06));
+        break;
+      case 'spark':
+        for (let i = 0; i < 5; i++) this.hiss(o, t + i * 0.03 + Math.random() * 0.02, 0.025, 0.4, 'highpass', 4000, 3000);
+        this.tone(o, 'square', 120, 60, t, 0.2, 0.12);
+        break;
+      case 'blink':
+        this.tone(o, 'sine', 1800, 200, t, 0.18, 0.25);
+        this.tone(o, 'sine', 200, 1800, t + 0.18, 0.18, 0.2);
+        break;
+      case 'shout':
+        for (let i = 0; i < 3; i++) this.tone(o, 'sawtooth', 160 + i * 7, 120, t, 0.5, 0.08);
+        this.hiss(o, t, 0.4, 0.12, 'bandpass', 900, 600, 3);
+        break;
+      case 'bash':
+        this.tone(o, 'sine', 90, 35, t, 0.25, 0.9);
+        this.tone(o, 'triangle', 520, 300, t, 0.15, 0.2);
+        break;
+      case 'fire':
+        this.hiss(o, t, 0.6, 0.5, 'lowpass', 2600, 300, 0.8);
+        this.tone(o, 'sine', 70, 40, t, 0.5, 0.4);
+        break;
+      case 'venom':
+        this.hiss(o, t, 0.3, 0.25, 'bandpass', 3000, 1200, 4);
+        this.tone(o, 'sine', 300, 180, t + 0.05, 0.25, 0.1);
+        break;
+      case 'holy':
+        [523, 784, 1046, 1568].forEach((f) => this.tone(o, 'sine', f, f, t, 1.1, 0.07));
+        break;
       case 'alert':
         this.tone(this.sfx, 'triangle', 660, 440, t, 0.25, 0.3);
         this.tone(this.sfx, 'triangle', 660, 440, t + 0.18, 0.25, 0.3);
@@ -322,7 +409,33 @@ export class Audio {
       g.connect(this.amb);
       return g;
     };
-    this.ambLayers = { wind: mk(), birds: mk(), crickets: mk(), drips: mk(), rain: mk() };
+    this.ambLayers = { wind: mk(), birds: mk(), crickets: mk(), drips: mk(), rain: mk(), harbour: mk(), forge: mk(), crowd: mk(), icewind: mk() };
+    // Harbour: slow swells of low noise, water against the pier.
+    const swell = this.loopNoise(this.ambLayers.harbour, 'lowpass', 380, 0.5);
+    const sl = ctx.createOscillator();
+    sl.frequency.value = 0.18;
+    const sg = ctx.createGain();
+    sg.gain.value = 160;
+    sl.connect(sg).connect(swell.frequency);
+    sl.start();
+    // Crowd murmur: band-passed noise in the voice range, gently wobbling.
+    const crowd = this.loopNoise(this.ambLayers.crowd, 'bandpass', 520, 1.6);
+    const cl = ctx.createOscillator();
+    cl.frequency.value = 0.9;
+    const cg = ctx.createGain();
+    cg.gain.value = 140;
+    cl.connect(cg).connect(crowd.frequency);
+    cl.start();
+    // Wind in the ice: a thin, high whistle over the ordinary wind.
+    const ice = this.loopNoise(this.ambLayers.icewind, 'bandpass', 1900, 9);
+    const il = ctx.createOscillator();
+    il.frequency.value = 0.05;
+    const ig = ctx.createGain();
+    ig.gain.value = 700;
+    il.connect(ig).connect(ice.frequency);
+    il.start();
+    // The forge's roar; the hammer is in the ambience tick.
+    this.loopNoise(this.ambLayers.forge, 'lowpass', 240, 0.9);
     // Rain: high-passed noise plus a softer low band for the patter on leaves.
     this.loopNoise(this.ambLayers.rain, 'highpass', 1400, 0.4);
     this.loopNoise(this.ambLayers.rain, 'bandpass', 600, 0.6);
@@ -349,6 +462,15 @@ export class Audio {
       for (let i = 0; i < 3; i++) this.tone(this.ambLayers.crickets, 'square', f, f, t + i * 0.045, 0.02, 0.03);
     }
     if (Math.random() < 0.12) this.tone(this.ambLayers.drips, 'sine', 1400 + Math.random() * 900, 400, t, 0.12, 0.25);
+    // A gull over the harbour; the smith's hammer ringing on the anvil.
+    if (this.extra.harbour > 0.05 && Math.random() < 0.03) {
+      const f = 1500 + Math.random() * 500;
+      this.tone(this.ambLayers.harbour, 'sine', f, f * 0.7, t, 0.25, 0.2);
+      this.tone(this.ambLayers.harbour, 'sine', f * 0.9, f * 0.65, t + 0.3, 0.3, 0.16);
+    }
+    if (this.extra.forge > 0.05 && Math.random() < 0.18) {
+      for (const [k, m] of [[0, 1], [0.004, 2.76], [0.002, 5.4]] as const) this.tone(this.ambLayers.forge, 'sine', 1240 * m, 1240 * m, t + k, 0.35 / m, 0.25 / m);
+    }
   }
 
   // ------------------------------------------------------------------ music
@@ -381,38 +503,45 @@ export class Audio {
     this.setState({});
   }
 
-  /** D dorian progression: Dm – C – G – Am, one chord per bar of 8 steps. */
+  /** The region's theme (ROADMAP 6): its progression, one chord per bar of 8 steps. */
   private schedule(): void {
     if (!this.ctx || !this.stems) return;
     this.ambienceTick();
-    const chords = [[146.8, 174.6, 220.0], [130.8, 164.8, 196.0], [98.0, 123.5, 146.8], [110.0, 130.8, 164.8]];
-    const scale = [293.7, 329.6, 349.2, 392.0, 440.0, 493.9, 523.3, 587.3];
-    const stepLen = this.state.combat ? 0.18 : 0.32;
+    const th = this.theme;
+    const motif = this.state.combat && this.state.boss ? BOSS_MOTIFS[this.state.boss] : undefined;
+    const stepLen = this.state.combat ? Math.min(0.2, th.step * 0.6) : th.step;
     while (this.nextNote < this.ctx.currentTime + 0.3) {
       const t = this.nextNote;
-      const bar = Math.floor(this.step / 8) % chords.length;
+      const bar = Math.floor(this.step / 8) % th.progression.length;
       const beat = this.step % 8;
+      const degree = th.progression[bar]!;
       if (beat === 0) {
-        for (const hz of chords[bar]!) {
+        for (const hz of chordHz(th, degree)) {
           const o = this.ctx.createOscillator();
-          o.type = 'triangle';
+          o.type = th.pad;
           o.frequency.value = hz;
           const g = this.ctx.createGain();
           g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime(0.09, t + 0.6);
+          g.gain.exponentialRampToValueAtTime(th.pad === 'sawtooth' ? 0.04 : 0.09, t + 0.6);
           g.gain.exponentialRampToValueAtTime(0.0001, t + stepLen * 8 + 0.4);
           o.connect(g).connect(this.stems.pad);
           o.start(t);
           o.stop(t + stepLen * 8 + 0.5);
         }
       }
-      // Melody: sparse, chord-aware random walk (seeded by step for variety, not repetition).
-      if (Math.random() < (this.state.combat ? 0.7 : 0.4)) {
-        const root = scale.indexOf(chords[bar]![0]! * 2);
-        const idx = Math.max(0, Math.min(scale.length - 1, (root >= 0 ? root : 0) + [0, 2, 4, 1, 3][Math.floor(Math.random() * 5)]!));
-        this.tone(this.stems.melody, 'sine', scale[idx]!, scale[idx]!, t, stepLen * 1.8, 0.12);
+      if (motif) {
+        // A boss in the fight (ROADMAP 6): its motif replaces the melody.
+        const n = motif.notes[this.step % motif.notes.length];
+        if (n !== null && n !== undefined) {
+          const hz = th.root * 2 * 2 ** (n / 12);
+          this.tone(this.stems.melody, motif.wave, hz, hz, t, stepLen * 1.6, 0.14);
+        }
+      } else if (Math.random() < (this.state.combat ? 0.7 : th.density)) {
+        // Melody: a sparse, chord-aware random walk in the theme's mode, an octave up.
+        const hz = degreeHz(th, degree + [0, 2, 4, 1, 3][Math.floor(Math.random() * 5)]!, 1);
+        this.tone(this.stems.melody, th.lead, hz, hz, t, stepLen * 1.8, 0.12);
       }
-      if (beat % 4 === 0) this.tone(this.stems.drums, 'sine', 110, 40, t, 0.25, 0.9);
+      if (beat % 4 === 0) this.tone(this.stems.drums, 'sine', motif ? 80 : 110, 40, t, 0.25, 0.9);
       if (beat % 4 === 2) this.hiss(this.stems.drums, t, 0.12, 0.35, 'bandpass', 1800, 900, 1);
       if (this.state.combat && beat % 2 === 1) this.hiss(this.stems.drums, t, 0.04, 0.2, 'highpass', 7000, 6000);
       this.nextNote += stepLen;

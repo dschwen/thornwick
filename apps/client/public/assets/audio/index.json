@@ -41,6 +41,90 @@
       "type": "audio/ogg; codecs=opus",
       "seconds": 0.5,
       "bytes": 4040
+    },
+    {
+      "name": "step_grass",
+      "file": "step_grass.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.16,
+      "bytes": 1757
+    },
+    {
+      "name": "step_stone",
+      "file": "step_stone.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.14,
+      "bytes": 1536
+    },
+    {
+      "name": "step_wood",
+      "file": "step_wood.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.2,
+      "bytes": 1974
+    },
+    {
+      "name": "step_snow",
+      "file": "step_snow.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.24,
+      "bytes": 2349
+    },
+    {
+      "name": "step_water",
+      "file": "step_water.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.3,
+      "bytes": 2774
+    },
+    {
+      "name": "frost",
+      "file": "frost.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.8,
+      "bytes": 6888
+    },
+    {
+      "name": "spark",
+      "file": "spark.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.5,
+      "bytes": 4414
+    },
+    {
+      "name": "blink",
+      "file": "blink.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.42,
+      "bytes": 3864
+    },
+    {
+      "name": "shout",
+      "file": "shout.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.6,
+      "bytes": 5296
+    },
+    {
+      "name": "bash",
+      "file": "bash.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.6,
+      "bytes": 5260
+    },
+    {
+      "name": "fire",
+      "file": "fire.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.9,
+      "bytes": 7776
+    },
+    {
+      "name": "venom",
+      "file": "venom.ogg",
+      "type": "audio/ogg; codecs=opus",
+      "seconds": 0.5,
+      "bytes": 4431
     }
   ]
 }

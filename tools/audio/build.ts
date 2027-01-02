@@ -157,6 +157,104 @@ export const SOUNDS: Record<string, () => Float32Array> = {
         return (f1(buzz) * 1.2 + f2(buzz) * 0.8) * syll * Math.min(1, (0.5 - t) / 0.1);
       };
     }, 16),
+
+  // ---- ROADMAP 6: footsteps by surface.
+  // Grass: a soft brush of mid noise.
+  step_grass: () =>
+    render(0.16, (n) => {
+      const bp = biquad('bandpass', 1100, 0.9);
+      return (t) => bp(n()) * env(t, 0.008, 0.035);
+    }, 21),
+  // Stone: a hard heel click and a gritty scuff.
+  step_stone: () =>
+    render(0.14, (n) => {
+      const hp = biquad('highpass', 2800, 0.8);
+      return (t) => Math.sin(2 * Math.PI * (230 * t - 300 * t * t)) * env(t, 0.001, 0.015) + hp(n()) * env(t, 0.001, 0.02) * 0.8;
+    }, 22),
+  // Wood: a hollow knock with a short boom under it.
+  step_wood: () =>
+    render(0.2, (n) => {
+      const bp = biquad('bandpass', 650, 3);
+      return (t) => Math.sin(2 * Math.PI * 170 * t) * env(t, 0.002, 0.04) + bp(n()) * env(t, 0.001, 0.03) * 1.2;
+    }, 23),
+  // Snow: a crunch, grainy noise gated in quick bursts.
+  step_snow: () =>
+    render(0.24, (n) => {
+      const lp = biquad('lowpass', 2600, 0.7);
+      return (t) => lp(n()) * (n() > 0.2 ? 1 : 0.2) * env(t, 0.01, 0.07);
+    }, 24),
+  // Water: a splash rising in pitch, with a drop or two.
+  step_water: () =>
+    render(0.3, (n) => {
+      let bp = biquad('bandpass', 700, 1.5);
+      return (t, i) => {
+        if (i % 480 === 0) bp = biquad('bandpass', 700 + t * 6000, 1.5);
+        return bp(n()) * env(t, 0.01, 0.08) + Math.sin(2 * Math.PI * (700 + 2000 * t) * t) * env(Math.max(0, t - 0.05), 0.002, 0.03) * 0.3;
+      };
+    }, 25),
+
+  // ---- ROADMAP 6: ability sounds for the new abilities.
+  // Frost: glassy partials over a cold hiss.
+  frost: () =>
+    render(0.8, (n) => {
+      const hp = biquad('highpass', 5000, 1.2);
+      return (t) => {
+        let v = hp(n()) * env(t, 0.02, 0.25) * 0.6;
+        for (const [f, a] of [[1760, 0.5], [2217, 0.35], [2637, 0.3], [3520, 0.2]] as const) v += a * Math.sin(2 * Math.PI * f * t) * env(t, 0.005, 0.3);
+        return v;
+      };
+    }, 31),
+  // Chain spark: crackling clicks and a buzz.
+  spark: () =>
+    render(0.5, (n) => {
+      const hp = biquad('highpass', 3500, 0.9);
+      return (t) => {
+        const crackle = n() > 0.93 ? 1 : 0;
+        const buzz = Math.sign(Math.sin(2 * Math.PI * 110 * t)) * 0.15;
+        return (hp(n()) * crackle * 3 + buzz) * env(t, 0.003, 0.18);
+      };
+    }, 32),
+  // Blink: a fast sweep down and back up.
+  blink: () =>
+    render(0.42, () => {
+      let phase = 0;
+      return (t) => {
+        const f = t < 0.2 ? 1800 - 8000 * t : 200 + 8000 * (t - 0.2);
+        phase += (2 * Math.PI * f) / RATE;
+        return Math.sin(phase) * Math.min(1, t / 0.01) * Math.min(1, (0.42 - t) / 0.05);
+      };
+    }, 33),
+  // Shout (taunt, rally): a rough voiced bark through a wide formant.
+  shout: () =>
+    render(0.6, (n) => {
+      const f1 = biquad('bandpass', 700, 2);
+      const f2 = biquad('bandpass', 1200, 3);
+      let phase = 0;
+      return (t) => {
+        phase += (150 - 40 * t) / RATE;
+        const buzz = (phase % 1) * 2 - 1 + n() * 0.2;
+        return (f1(buzz) + f2(buzz) * 0.7) * env(t, 0.03, 0.25);
+      };
+    }, 34),
+  // Shield bash: a dull boom and a metallic ring.
+  bash: () =>
+    render(0.6, (n) => {
+      const lp = biquad('lowpass', 500, 0.8);
+      return (t) => Math.sin(2 * Math.PI * (90 * t - 50 * t * t)) * env(t, 0.002, 0.1) + lp(n()) * env(t, 0.001, 0.05) + 0.25 * Math.sin(2 * Math.PI * 520 * t) * env(t, 0.002, 0.2);
+    }, 35),
+  // Fire: a whoosh into a crackling roar.
+  fire: () =>
+    render(0.9, (n) => {
+      const lp = biquad('lowpass', 1800, 0.7);
+      const hp = biquad('highpass', 4000, 1);
+      return (t) => lp(n()) * Math.min(1, t / 0.12) * env(t, 0.12, 0.35) + hp(n()) * (n() > 0.96 ? 2 : 0) * env(t, 0.1, 0.4);
+    }, 36),
+  // Venom: a hiss with a wet, gurgling edge.
+  venom: () =>
+    render(0.5, (n) => {
+      const bp = biquad('bandpass', 2800, 4);
+      return (t) => bp(n()) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 23 * t)) * env(t, 0.01, 0.16);
+    }, 37),
 };
 
 // ---------------------------------------------------------------- Ogg / Opus

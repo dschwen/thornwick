@@ -91,6 +91,8 @@ export const AbilityDef = z.object({
   id,
   kind: z.enum(['martial', 'spell']),
   target: z.enum(['enemy', 'ally', 'self', 'point']),
+  /** The sound when used (ROADMAP 6); default `spell` or `swing` by kind. */
+  sound: z.string().optional(),
   range: z.number().min(0),
   radius: z.number().min(0).default(0),
   cost: z.number().int().min(0).default(0),

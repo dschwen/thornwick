@@ -1330,12 +1330,44 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
   party fights, *tension* in crypts and regions marked `music: tension`, *town* while
   two or more houses stand within 28 m of the focus, and *explore* otherwise. Each state
   has its own stem mix, crossfaded over 0.4–3 s.
+- **Place and state** (ROADMAP 6; `audio/themes.ts`, pure and unit-tested):
+  - **Region themes.** Each region has a mode, root, tempo, progression, pad and lead waves,
+    melody density and a drum level for the generative stems:
+
+    | Region | Theme | Sound |
+    |---|---|---|
+    | Oljaer | pastoral | ionian, unhurried |
+    | Aumen | lively | mixolydian, quick, drums |
+    | Aumen after the fall, fallen Far Lantern | mournful | aeolian, slow, thin |
+    | Far Lantern | airy | lydian, high, open |
+    | Vesk Tor | cold | aeolian, low root, long gaps |
+    | Crypts and mines | deep | phrygian, sawtooth pad |
+
+    Chords are triads on scale degrees. A new theme takes effect at the next bar.
+  - **Boss motifs.** In combat with the Hollow Warden or Sefa within 40 m, her or its
+    motif (a fixed eight-step line) replaces the random melody.
+  - **Footsteps by surface.** Creatures walking within 14 m of the focus step once per
+    stride (0.75 m). The surface is:
+    - stone underground;
+    - wood inside a building footprint or on an upper nav level;
+    - water in a pond or brook (cold ponds are ice, so stone);
+    - otherwise the splat: snow, then rock or path as stone, else grass.
+  - **Story stingers.** A finished quest (distinct from the stage chime), level up, and a
+    reveal phrase opening every cutscene, in addition to the shot sounds the cutscenes name.
+  - **Ambience layers** on top of wind, birds, crickets, drips and rain:
+    - harbour swell with gulls within 45 m of a dock or pier;
+    - forge roar and anvil within 16 m of a forge;
+    - crowd murmur in towns (quieter at night, none in ruins);
+    - wind whistling in the ice on cold shards.
+  - **Ability sounds.** An ability may name a `sound`: frost, spark, blink, shout, bash,
+    fire, venom or holy. All but holy, and the five footsteps, are also recorded effects.
 - Assets: Opus in WebM/Ogg, with AAC fallback for Safari if needed.
   - `npm run audio` (`tools/audio/build.ts`) synthesises the recorded effects offline:
-    chop, push, coins, bell, door, and the voice murmur under NPC lines.
+    chop, push, coins, bell, door, the voice murmur under NPC lines, five footsteps and seven
+    ability sounds.
   - They are encoded with libopus (`opusscript`, WASM) at 64 kbps and muxed into Ogg
-    (RFC 7845, own page writer with CRC): about 57 KB in all, written to
-    `assets/audio/` with an `index.json`.
+    (RFC 7845, own page writer with CRC): written to
+    `assets/audio/` with an `index.json` (18 sounds, about 140 KB).
   - The client decodes what `canPlayType` accepts and plays those buffers (with a
     little pitch spread). Every other sound, and every sound in a browser that cannot
     decode Opus, comes from the live synth.
@@ -1419,6 +1451,7 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 | Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3); two-finger pinch and pan steps, ground metres per pixel; fog grids (bits, base64, resized regions refused) and sight (radius, walls) |
 | Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; a newcomer starting with the leader they built; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard; the creation screen building a leader by point-buy, Brenna joining in dialogue, a level-up badge opening a talent choice and a skill point, and a companion parting ways; the confront fight at the Lantern until Sefa flees; booting into Vesk Tor with its own fog grid and going down the Deep Cut |
+| Audio | Vitest | surfaces under a step (house, pond, brook, meadow, path, snow, ice, crypt) and stride pacing; a distinct theme per settlement and a mournful Aumen after the fall; triads in key; boss motifs for real creatures; ambience layers by place; every synth case listed and every listed sound synthesised; every name played by the client, the sim's sound events, abilities, footsteps, stingers and cutscene shots has a synth or recorded source |
 | Side quests | Vitest (headless host) | each of the ten side quests played to its end; the lamb following the leader home; both outcomes of the rubble timer; story conditions (flag, value, stage, complete, not); a deed bark said only once the deed is done; Aumen's survivors switching routine after `q_ruin`; conditional shop stock appearing; reputation moving with the strike |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p, in four scenes (village with and without fog, crypt, Aumen ruin); `bench:compare` against `bench/baseline.json`, whose comparison rules are unit-tested |
@@ -1566,3 +1599,4 @@ has no GPU, and a shared desktop GPU is noisy.
 | 2027-01-02 | Enemy behaviour by role, not by script | Six roles cover the creatures so far and the AI reads `role` from data, so new creatures need no code; bosses keep their own scripted phases |
 | 2027-01-02 | Climate is per region, weather stays per world | One seeded weather slot for the whole drift keeps every host and client in agreement; a cold region reads the same slot as snow, so Vesk Tor gets its own weather without any new state |
 | 2027-01-02 | Story conditions on barks, schedules and stock; a held conditional schedule replaces the whole routine | One condition type in data covers NPCs reacting to deeds without new Ink or scripts. Replacing the whole routine lets a disaster change someone's day, instead of patching one hour at a time |
+| 2027-01-02 | Region themes and surfaces live in a pure module | What the audio says about a place is data and small functions (`themes.ts`), tested without Web Audio. `audio.ts` stays the only code that touches an AudioContext |

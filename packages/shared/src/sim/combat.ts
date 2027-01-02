@@ -577,7 +577,7 @@ export function performAbility(sim: Simulation, e: Entity, abilityId: string, ta
   const caster = sim.world.get(e, 'owner')?.playerId;
   if (caster) sim.emit({ k: 'spelldone', to: caster, id: e });
   sim.emit({ k: 'fx', region: at.region, fx: ab.fx, from: [at.x, at.z], to: [tp.x, tp.z], radius: ab.radius });
-  sim.emit({ k: 'sound', region: at.region, s: ab.kind === 'spell' ? 'spell' : 'swing', x: at.x, z: at.z });
+  sim.emit({ k: 'sound', region: at.region, s: ab.sound ?? (ab.kind === 'spell' ? 'spell' : 'swing'), x: at.x, z: at.z });
 
   // Movement abilities (ROADMAP 4): blink to the point, leap back from the nearest foe.
   if (ab.blink) {

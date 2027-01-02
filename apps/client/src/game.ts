@@ -3,6 +3,7 @@ import { markFarCaster } from './render/layers';
 import * as THREE from 'three/webgpu';
 import { activeRegionDef, applyFelled, buildRegion, PROTOCOL_VERSION, type CutsceneShot, type LeaderBuild, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
 import { audio } from './audio/audio';
+import { ambienceMix, bossIn, FOOTSTEP, STINGERS, strideSeconds, surfaceAt as groundSurface, themeFor } from './audio/themes';
 import { bundle, db } from './content';
 import { itemName, locale, t, tl } from './i18n';
 import { Controller } from './input/controller';
@@ -175,7 +176,9 @@ export class Game {
         if (m.flags.ending_fallen && (!wasFallen || !hadFlags)) ui.ending.value = 'fallen';
         this.applyFlags(m.flags);
         crystals.restored = Object.keys(m.flags).some((k) => k.startsWith('crystal_') && k.endsWith('_restored'));
-        if (m.quests.some((q) => before.get(q.id) !== q.stage) && before.size) audio.play('quest');
+        // A quest finished gets its stinger (ROADMAP 6); any other stage change the chime.
+        const moved = m.quests.filter((q) => before.get(q.id) !== q.stage);
+        if (moved.length && before.size) audio.play(moved.some((q) => q.complete) ? STINGERS.questDone : 'quest');
         return;
       }
       case 'cutscene': {
@@ -187,6 +190,8 @@ export class Game {
           return typeof v === 'number' && ev ? v + ev.delay : null;
         });
         ui.cutscene.value = { text: null, speaker: null, black: 1, flash: 0, skippable: def.skippable };
+        // The reveal stinger opens every cutscene (ROADMAP 6).
+        audio.play(STINGERS.reveal);
         // Solo: the world waits while you watch.
         if (ui.mode.value === 'local') this.send({ t: 'pause', paused: true });
         return;
@@ -239,6 +244,70 @@ export class Game {
    * New replicated flags: the cosmos follows story events and restored crystals, and a
    * region that changed state is rebuilt (after any cutscene) from its new definition.
    */
+  /** Distance walked since each creature's last footstep, by entity id (ROADMAP 6). */
+  private readonly strides = new Map<number, { x: number; z: number; t: number }>();
+
+  /** Footsteps by surface for creatures walking near the view focus (ROADMAP 6). */
+  private footsteps(dt: number): void {
+    const w = this.world;
+    if (!w || this.voyage || ui.cutscene.value) return;
+    const f = this.cam.focus;
+    const seen = new Set<number>();
+    for (const e of this.cw.entities.values()) {
+      const st = e.s;
+      if (st.t !== 'actor' || st.dead || st.x === undefined || st.z === undefined || st.region !== w.region) continue;
+      if (Math.hypot(st.x - f.x, st.z - f.z) > 14) continue;
+      seen.add(e.id);
+      const prev = this.strides.get(e.id);
+      if (!prev) {
+        this.strides.set(e.id, { x: st.x, z: st.z, t: 0 });
+        continue;
+      }
+      const d = Math.hypot(st.x - prev.x, st.z - prev.z);
+      prev.x = st.x;
+      prev.z = st.z;
+      if (d > 3) continue; // a teleport, not a step
+      const speed = d / Math.max(dt, 1e-3);
+      prev.t += dt;
+      if (speed < 0.3 || prev.t < strideSeconds(speed)) continue;
+      prev.t = 0;
+      // An upper floor (a loft, a gallery) is boards whatever the ground below.
+      audio.play(FOOTSTEP[(st.lv ?? 0) > 0 ? 'wood' : groundSurface(w, st.x, st.z)], st.x, st.z);
+    }
+    for (const id of this.strides.keys()) if (!seen.has(id)) this.strides.delete(id);
+  }
+
+  /** The boss whose motif plays, if one stands within 40 m of the focus (ROADMAP 6). */
+  private bossNear(f: { x: number; z: number }): string | null {
+    const defs: string[] = [];
+    for (const e of this.cw.entities.values()) if (!e.s.dead && e.s.def && Math.hypot((e.s.x ?? 1e9) - f.x, (e.s.z ?? 1e9) - f.z) < 40) defs.push(e.s.def);
+    return bossIn(defs);
+  }
+
+  /** Harbour, forge, crowd and ice-wind levels at the focus (ROADMAP 6). */
+  private ambienceAt(f: { x: number; z: number }, town: boolean): ReturnType<typeof ambienceMix> {
+    const w = this.world!;
+    let dock = Infinity;
+    let forge = Infinity;
+    for (const s of w.sites) if (s.id === 'dock' || s.id.endsWith('_dock')) dock = Math.min(dock, Math.hypot(s.x - f.x, s.z - f.z));
+    for (const e of this.cw.entities.values()) {
+      const d = Math.hypot((e.s.x ?? 1e9) - f.x, (e.s.z ?? 1e9) - f.z);
+      if (e.s.def === 'pier' || e.s.def === 'skyship') dock = Math.min(dock, d);
+      else if (e.s.def === 'forge') forge = Math.min(forge, d);
+    }
+    const state = (w.def as { state?: string }).state;
+    return ambienceMix({
+      outdoor: w.def.kind !== 'dungeon' && !this.insideBuilding,
+      climate: w.def.climate,
+      town,
+      ruined: state === 'ruin' || state === 'fallen',
+      dock,
+      forge,
+      night: this.engine.daylight < 0.3,
+      wind: this.engine.weather.wind,
+    });
+  }
+
   private applyFlags(flags: Record<string, unknown>): void {
     const changed = new Set<string>();
     for (const k of new Set([...Object.keys(flags), ...Object.keys(this.flags)]))
@@ -468,6 +537,7 @@ export class Game {
     this.engine.indoor = world.def.kind === 'dungeon';
     this.engine.setLightSpots(world.lights);
     audio.setState({ ambience: world.def.ambience, music: world.def.music });
+    audio.setTheme(themeFor(world.def, (world.def as { state?: string }).state ?? null));
     this.engine.setGrade(db.bundle.grades.find((g) => g.id === (world.def.grade ?? (world.def.kind === 'dungeon' ? 'crypt' : 'village'))));
     this.fog.setWorld(world);
   }
@@ -1066,8 +1136,10 @@ export class Game {
     if (Math.floor(now / 2000) !== Math.floor((now - dt * 1000) / 2000)) {
       // Town music while the party is among houses (DESIGN.md §16).
       const town = !!sc && !!this.world && this.world.buildings.filter((b) => !b.ruined && Math.hypot(b.x - focus.x, b.z - focus.z) < 28).length >= 2;
-      audio.setState({ night: this.engine.daylight < 0.3, rain: this.engine.weather.rain, wind: this.engine.weather.wind, town });
+      audio.setState({ night: this.engine.daylight < 0.3, rain: this.engine.weather.rain, wind: this.engine.weather.wind, town, boss: ui.combat.value ? this.bossNear(focus) : null });
+      if (this.world) audio.setAmbience(this.ambienceAt(focus, town));
     }
+    this.footsteps(dt);
     this.engine.render();
     this.benchmark(dt);
     this.fpsAvg = this.fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
