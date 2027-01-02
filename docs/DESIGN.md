@@ -794,6 +794,42 @@ benchmark at first launch.
   the round. Within the round, actions take their weapon's or ability's segments.
 - Deterministic resolution in `rules/` using the sim's seeded RNG; all rolls logged to a
   combat log the UI displays.
+- **Status effects** (ROADMAP 4) are data in `effects.yaml`. Beside the modifiers
+  (attack, defense, damage, Might, speed, regen) an effect can carry **stun** (the
+  fighter loses its actions, and its next action waits for the stun to end), **fear**
+  (it runs from whoever frightened it), **taunt** (it fights whoever taunted it) and
+  **harmful** (what Cleanse removes, and what monsters don't re-apply on a target that
+  already has it). Each active effect remembers its source. The effects: poisoned,
+  burning and bleeding (damage over time), stunned, snared, chilled and frostbitten
+  (slow), feared, taunted, and the good ones: blessed, warded, evasive, sheltered. A
+  coloured ring at the fighter's feet shows the strongest status.
+- **Enemy roles.** Each creature has a `role` and the AI plays it:
+  - *brute* (default): closes in on the nearest foe, or on whoever hit it last.
+  - *caster*: keeps 4 m away, casts when a spell is ready and the target in range,
+    holds its ground while spells cool down.
+  - *flanker*: goes for the soft target. Targets are scored by distance, armour
+    (defense) and missing HP, so the mage behind the warrior wins over the warrior.
+  - *skirmisher*: below 35 % HP runs for 6 s, then returns.
+  - *support*: heals or wards a hurt ally within 10 m before it attacks.
+  - *swarm*: when one is struck, its packmates within 10 m join the fight.
+  Any role lets a cast finish, obeys a taunt, and leashes home past 30 m.
+  Creatures also carry `tags` (undead), which abilities can target with `only`.
+- **Abilities that shape the field:** `blink` (teleport to a point), `leap` (jump back
+  from the nearest foe), `chain` (jumps to more foes within 5 m), `wall` (raises a line of
+  ice blocks, usables that block movement, which melt after `wallSeconds`; a cell anyone
+  stands on is left open), `cleanse`, and point-targeted area effects (taunt, turn undead,
+  firebomb). The class kits gain three each: warrior taunt, shield bash and second wind;
+  ranger poison arrow, snare and disengage; priest cleanse, turn undead and sanctuary;
+  mage chain spark, blink and ice wall. Monster abilities: frost bolt, mend, dark ward,
+  venom bite and firebomb.
+- **Terrain:** outdoors, an attacker standing 1.5 m or more above its target gets +1 to
+  hit. A ranged attack whose line passes a blocked cell (a wall, a rock, a crate) near
+  the target does half damage: the target is in cover.
+- **Bestiary** (ROADMAP 4): bone priest (support, crypt), looter and looter slinger
+  (skirmisher and flanker), ice crawler (swarm), rime shade (caster), and the Miners'
+  Guild's enforcer (brute with shield bash), sapper (flanker with firebombs) and medic
+  (support). These last five are for Vesk Tor (ROADMAP 2). Existing creatures got roles:
+  wolves and rats swarm, bandits skirmish, bandit archers flank, skeleton archers cast.
 
 ### 11.3 Rules module
 
@@ -1300,7 +1336,7 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 |---|---|---|
 | Unit | Vitest | noise determinism, A* correctness, ECS queries, quantized glTF attributes converted to WebGPU vertex formats |
 | Design traceability | Vitest | every numbered section of this document is cited by a test that exercises it (exemptions listed with reasons); the dependency rule of §4; §18's targets, services, profiles and make targets |
-| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; plain-JSON components and dirty-only deltas; 600 fuzzed bad commands dropped without a crash; dormant regions standing still; rules odds, purity and xp levels; drop, give and take; blockers on the dynamic nav layer, doors that will not close on someone, wide gates, every formation shape and facing, crowd separation; the story's witness, day/night and Warden conditions; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair |
+| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; plain-JSON components and dirty-only deltas; 600 fuzzed bad commands dropped without a crash; dormant regions standing still; rules odds, purity and xp levels; drop, give and take; blockers on the dynamic nav layer, doors that will not close on someone, wide gates, every formation shape and facing, crowd separation; the story's witness, day/night and Warden conditions; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair; status effects (poison ticks, stun, fear, taunt, cleanse), enemy roles on fixed seeds (caster kiting, skirmisher retreat, support healing, swarm calls, flanker targeting), blink, leap, chain and ice walls, high ground and cover, and a role fight that ends in the same state twice |
 | Host/protocol | Vitest with stub links | welcome → full → delta; disconnect cleanup; version mismatch |
 | Content | Vitest | bundle rebuild hash, every placement/schedule place reachable, buildings enterable, dialogue has required topics, locked gate seals the warden room |
 | Gameplay | Vitest, headless host | own leader and companions: point-buy refusing illegal builds, a lone leader with the class kit, Brenna joining for the asking and Aldric after the cellar, dismiss and rejoin, a companion leaving on low approval, no second copy after a region-state swap or in a company start, the party order through a save, a leader game replayed; talent choices and skill points on level-up; fog of war explored around the party and sent as it grows, walls hiding the crypt's far side, co-op sharing, saved with the player and kept for a returning player, the dev reveal; quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
@@ -1428,3 +1464,4 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-02 | The player builds the leader; companions are found in the world (ROADMAP 5, user decision) | The party is the player's own story, Baldur's Gate style. The written four keep their personalities as recruitable NPCs, and the old start survives as `start: 'company'` for tests and old replays |
 | 2027-01-02 | Party order by join sequence, not entity id | World NPCs have lower ids than a leader spawned at join, so a recruit would have sorted ahead of the leader |
 | 2027-01-02 | Talent choices wait for the player instead of being picked automatically | A level-up is a decision; AI-controlled companions keep their open picks until the player looks, and nothing in combat depends on them being taken |
+| 2027-01-02 | Enemy behaviour by role, not by script | Six roles cover the creatures so far and the AI reads `role` from data, so new creatures need no code; bosses keep their own scripted phases |

@@ -153,7 +153,7 @@ describe('rules module (DESIGN.md §11.3)', () => {
     const b = resolveAttack(new Rng(9), attackBonus(3, 16, 2) - 1, 13, '1d8', 3);
     expect(a).toEqual(b);
     // applyEffect: effects are data; the same effect refreshes instead of stacking.
-    const bless: EffectDef = { id: 'bless', duration: 30, attack: 1, defense: 0, damage: 0, speedMul: 1, might: 2, regen: 0 };
+    const bless: EffectDef = { id: 'bless', duration: 30, attack: 1, defense: 0, damage: 0, speedMul: 1, might: 2, regen: 0, stun: false, fear: false, taunt: false, harmful: false };
     const fx: { list: ActiveEffect[] } = { list: [] };
     applyEffect(fx, bless, 10);
     applyEffect(fx, bless, 25);

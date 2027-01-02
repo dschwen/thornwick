@@ -66,6 +66,12 @@ export const EffectDef = z.object({
   might: z.number().int().default(0),
   /** Hit points restored (negative = damage) every 3 seconds. */
   regen: z.number().default(0),
+  /** Status (ROADMAP 4): stunned loses its actions, feared runs from the source, taunted must attack it. */
+  stun: z.boolean().default(false),
+  fear: z.boolean().default(false),
+  taunt: z.boolean().default(false),
+  /** A harmful effect: cleansing removes it, and the AI avoids stacking it twice. */
+  harmful: z.boolean().default(false),
   visual: z.string().optional(),
 });
 export type EffectDef = z.infer<typeof EffectDef>;
@@ -98,6 +104,19 @@ export const AbilityDef = z.object({
   effect: id.optional(),
   /** Martial abilities add the weapon's damage. */
   weapon: z.boolean().default(false),
+  /** ROADMAP 4: remove harmful effects from the targets. */
+  cleanse: z.boolean().default(false),
+  /** Teleport the caster to the target point. */
+  blink: z.boolean().default(false),
+  /** Leap this many metres away from the nearest enemy. */
+  leap: z.number().min(0).default(0),
+  /** The hit jumps on to this many more enemies within 5 m. */
+  chain: z.number().int().min(0).default(0),
+  /** Raise a wall this many metres long across the line to the target point, for `wallSeconds`. */
+  wall: z.number().min(0).default(0),
+  wallSeconds: z.number().min(0).default(18),
+  /** Only creatures with this tag are affected (turn undead). */
+  only: id.optional(),
   fx: z.string(),
 });
 export type AbilityDef = z.infer<typeof AbilityDef>;
@@ -180,6 +199,14 @@ export const CreatureDef = z.object({
    * dialogue. Its id matches its entry in party.yaml (the company start).
    */
   companion: z.boolean().default(false),
+  /**
+   * How it fights (ROADMAP 4): brute closes in; caster keeps its distance and casts;
+   * flanker goes for the weakest in the back; skirmisher runs when hurt and comes back;
+   * support heals and shields its allies; swarm answers when a packmate is attacked.
+   */
+  role: z.enum(['brute', 'caster', 'flanker', 'skirmisher', 'support', 'swarm']).default('brute'),
+  /** Kinds an ability can single out (`only`), e.g. undead. */
+  tags: z.array(id).default([]),
 });
 export type CreatureDef = z.infer<typeof CreatureDef>;
 

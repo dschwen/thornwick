@@ -132,12 +132,16 @@ export interface Combatant {
   downedAt: number;
   /** This round's initiative segment (0–9), while fighting (DESIGN.md §11.2). */
   initiative?: number;
+  /** A skirmisher running from a fight comes back after this time (ROADMAP 4). */
+  fleeUntil?: number;
 }
 
 export interface ActiveEffect {
   id: string;
   until: number;
   nextTick: number;
+  /** Who put it there (ROADMAP 4): what a feared actor runs from, what a taunted one must attack. */
+  src?: number;
 }
 
 export interface Effects {
@@ -189,6 +193,8 @@ export interface Usable {
   stack?: number;
   /** Out of reach until someone stands on a stack this many crates high nearby (a high window). */
   reach?: number;
+  /** A conjured obstacle (ice wall, ROADMAP 4) melts away at this sim time. */
+  expires?: number;
 }
 
 /** Entity created from content placements; saves only store it if it changed. */

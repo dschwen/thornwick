@@ -224,6 +224,14 @@ item:
   leather_armor: Lederrüstung
   wooden_shield: Holzschild
 creature:
+  bone_priest: Knochenpriester
+  looter: Plünderer
+  looter_slinger: Plünderer mit Schleuder
+  ice_crawler: Eiskriecher
+  rime_shade: Reifschatten
+  guild_enforcer: Gildenwächter
+  guild_sapper: Gildensprenger
+  guild_medic: Gildenheiler
   brenna: Brenna die Fährtenleserin
   aldric: Aldric der Wächter
   corin: Corin der Priester
@@ -338,3 +346,14 @@ kw:
   wings: Flügel
   wolves: Wölfe
   wyrmwind: Wyrmwind
+effect:
+  poisoned: Vergiftet
+  burning: Brennend
+  bleeding: Blutend
+  stunned: Betäubt
+  snared: Gefesselt
+  feared: Verängstigt
+  taunted: Herausgefordert
+  evasive: Ausweichend
+  sheltered: Geschützt
+  frostbitten: Erfroren

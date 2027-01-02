@@ -275,6 +275,40 @@ recipe:
   forge_long_sword: Forge a long sword
   brew_potion: Brew healing potion
 ability:
+  taunt: Taunt
+  taunt.desc: Enemies nearby must attack you for 8 seconds.
+  shield_bash: Shield Bash
+  shield_bash.desc: A blow that stuns the target for 3 seconds.
+  second_wind: Second Wind
+  second_wind.desc: Catch your breath and recover 2d8+2 health.
+  poison_arrow: Poison Arrow
+  poison_arrow.desc: A shot that poisons (2 damage every 3 s for 12 s).
+  snare: Snare
+  snare.desc: Slow a foe to a crawl for 8 seconds.
+  disengage: Disengage
+  disengage.desc: Leap 5 m back from the nearest enemy and dodge (+3 defense).
+  cleanse: Cleanse
+  cleanse.desc: Remove poison, fire, fear and every other harmful effect from an ally.
+  sanctuary: Sanctuary
+  sanctuary.desc: Allies nearby gain +3 defense for 20 seconds.
+  turn_undead: Turn Undead
+  turn_undead.desc: The undead around you take 1d6 and flee in fear.
+  chain_spark: Chain Spark
+  chain_spark.desc: Lightning for 2d4 that leaps to two more foes.
+  blink: Blink
+  blink.desc: Step through the air to a point up to 10 m away.
+  ice_wall: Ice Wall
+  ice_wall.desc: Raise a wall of ice 5 m wide that melts after 18 seconds.
+  frost_bolt: Frost Bolt
+  frost_bolt.desc: A shard of ice that numbs (−1 to hit, slowed).
+  mend: Mend
+  mend.desc: Close an ally's wounds.
+  dark_ward: Dark Ward
+  dark_ward.desc: Shield nearby allies.
+  venom_bite: Venom Bite
+  venom_bite.desc: A poisoned bite.
+  firebomb: Firebomb
+  firebomb.desc: A flask of burning oil.
   power_strike: Power Strike
   power_strike.desc: A heavy blow that adds 1d6 damage.
   cleave: Cleave
@@ -300,6 +334,16 @@ ability:
   grave_chill: Grave Chill
   grave_chill.desc: Freezing cold that slows the living.
 effect:
+  poisoned: Poisoned
+  burning: Burning
+  bleeding: Bleeding
+  stunned: Stunned
+  snared: Snared
+  feared: Afraid
+  taunted: Taunted
+  evasive: Evasive
+  sheltered: Sheltered
+  frostbitten: Frostbitten
   well_fed: Well fed
   blessed: Blessed
   warded: Warded
@@ -413,6 +457,14 @@ item:
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
+  bone_priest: bone priest
+  looter: looter
+  looter_slinger: looter slinger
+  ice_crawler: ice crawler
+  rime_shade: rime shade
+  guild_enforcer: guild enforcer
+  guild_sapper: guild sapper
+  guild_medic: guild medic
   brenna: Brenna the Tracker
   aldric: Aldric the Guard
   corin: Corin the Priest

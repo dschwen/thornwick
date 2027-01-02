@@ -4,7 +4,7 @@
   primary: might
   growth: [might, vigor, finesse]
   defaultAi: aggressive
-  abilities: [{ level: 1, ability: power_strike }, { level: 3, ability: cleave }, { level: 5, ability: rally }]
+  abilities: [{ level: 1, ability: power_strike }, { level: 3, ability: cleave }, { level: 5, ability: rally }, { level: 2, ability: taunt }, { level: 4, ability: shield_bash }, { level: 6, ability: second_wind }]
   choices:
     - { level: 2, options: [shield_wall, weapon_master] }
     - { level: 4, options: [veteran, iron_hide] }
@@ -19,7 +19,7 @@
   primary: finesse
   growth: [finesse, vigor, might]
   defaultAi: ranged
-  abilities: [{ level: 1, ability: aimed_shot }, { level: 3, ability: volley }]
+  abilities: [{ level: 1, ability: aimed_shot }, { level: 3, ability: volley }, { level: 2, ability: poison_arrow }, { level: 4, ability: snare }, { level: 6, ability: disengage }]
   choices:
     - { level: 2, options: [keen_eye, light_step] }
     - { level: 4, options: [wayfinder, deadeye] }
@@ -34,7 +34,7 @@
   primary: spirit
   growth: [spirit, vigor, presence]
   defaultAi: healer
-  abilities: [{ level: 1, ability: heal }, { level: 2, ability: bless }, { level: 3, ability: smite }]
+  abilities: [{ level: 1, ability: heal }, { level: 2, ability: bless }, { level: 3, ability: smite }, { level: 4, ability: cleanse }, { level: 5, ability: turn_undead }, { level: 6, ability: sanctuary }]
   choices:
     - { level: 2, options: [devout, zealot] }
     - { level: 4, options: [steadfast, mercy] }
@@ -49,7 +49,7 @@
   primary: intellect
   growth: [intellect, spirit, finesse]
   defaultAi: defend
-  abilities: [{ level: 1, ability: firebolt }, { level: 2, ability: frost_ward }, { level: 3, ability: flame_burst }]
+  abilities: [{ level: 1, ability: firebolt }, { level: 2, ability: frost_ward }, { level: 3, ability: flame_burst }, { level: 4, ability: chain_spark }, { level: 5, ability: blink }, { level: 7, ability: ice_wall }]
   choices:
     - { level: 2, options: [arcane_focus, warded] }
     - { level: 4, options: [scholar, spellblade] }

@@ -54,6 +54,8 @@ placements:
   - { id: skel8, type: creature, def: skeleton_archer, x: 52, z: 16 }
   - { id: skel6, type: creature, def: skeleton, x: 9, z: 27 }
   - { id: skel7, type: creature, def: skeleton, x: 20, z: 29 }
+  # a bone priest keeps the west hall's dead on their feet (ROADMAP 4)
+  - { id: bone_priest1, type: creature, def: bone_priest, x: 14, z: 28 }
   - { id: warden, type: creature, def: hollow_warden, x: 31, z: 17 }
   # Oljaer's heart-stone, hidden where the Warden was sworn to guard it — already drained.
   - { id: oljaer_crystal, type: usable, usable: lever, def: crystal_small, x: 35, z: 21, script: crystal_oljaer, blocks: true, radius: 0.8 }

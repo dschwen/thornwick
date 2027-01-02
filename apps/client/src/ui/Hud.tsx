@@ -8,7 +8,11 @@ import { togglePanel, ui, type LogLine } from '../state/store';
 
 const AI: AiPreset[] = ['passive', 'defend', 'ranged', 'healer', 'aggressive'];
 const WEATHER_ICON: Record<string, string> = { clear: '☀', cloudy: '☁', rain: '🌧', storm: '⛈', fog: '🌫' };
-const FX_ICON: Record<string, string> = { well_fed: '🍞', blessed: '✨', warded: '❄', rallied: '⚔', chilled: '🥶' };
+const FX_ICON: Record<string, string> = {
+  well_fed: '🍞', blessed: '✨', warded: '❄', rallied: '⚔', chilled: '🥶',
+  // ROADMAP 4
+  poisoned: '☠', burning: '🔥', bleeding: '🩸', stunned: '💫', snared: '🕸', feared: '😱', taunted: '😠', evasive: '💨', sheltered: '🛡', frostbitten: '🧊',
+};
 
 export function HudTop() {
   const g = game.value;

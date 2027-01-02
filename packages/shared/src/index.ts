@@ -22,7 +22,7 @@ export * from './sim/spatial';
 export { resolvePlace, scheduledAt, settleSchedules } from './sim/schedule';
 export { setQuestStage } from './sim/quests';
 export { priceOf, repairCost, salePrice } from './sim/trade';
-export { damage, isHostile, performAttack, weaponOf, defenseOf } from './sim/combat';
+export { damage, isHostile, performAttack, performAbility, weaponOf, defenseOf, applyEffectTo, statusOf, highGround, inCover, cleanse, HIGH_GROUND } from './sim/combat';
 export { buildEntityState } from './sim/state';
 export { spawnCreature, doorFootprint, recruit, MAX_PARTY } from './sim/spawn';
 export { INK_EXTERNALS, approve, LEAVE_AT } from './sim/dialogue';
