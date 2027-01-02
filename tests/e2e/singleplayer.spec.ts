@@ -44,7 +44,7 @@ test('single-player: HUD, dialogue keywords, inventory, save and load', async ({
   await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 60_000 });
   await page.keyboard.press('KeyJ');
   await expect(page.locator('.journal')).toBeVisible();
-  await page.locator('.journal .tabs button').nth(2).click();
+  await page.locator('.journal .tabs button').nth(3).click();
   await expect(page.locator('.journal .topics')).toContainText('wheat');
   expect(errors).toEqual([]);
 });
