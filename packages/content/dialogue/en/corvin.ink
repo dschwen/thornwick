@@ -15,6 +15,10 @@
 -> END
 
 === topic_sefa ===
+{ flag("sefa_choice") == "finish":
+    "She won't stop now. And I can't make myself ask her again." He closes his eyes. "Go home, if you still have one."
+    -> END
+}
 { flag("cure_brewed"):
     "She's putting it back. All of it. Stone by stone. I've never been prouder."
 - else:

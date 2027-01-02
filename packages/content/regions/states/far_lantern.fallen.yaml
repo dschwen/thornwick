@@ -1,0 +1,30 @@
+# Far Lantern after the Needle fell (the bad ending, story event sky_fails_3, ROADMAP 1).
+# It takes over the region `far_lantern` while the flag region_far_lantern is "fallen".
+# The splinter came down on the Lantern itself: the tower, the Vey house and the green
+# are a crater, and only the pier on the southern edge still stands.
+id: far_lantern_fallen
+replaces: far_lantern
+state: fallen
+kind: overworld
+generator: shard
+shard: far_lantern
+size: 256
+seed: 41
+water: -1000
+island: { radius: 92, wobble: 0.04, relief: 7, plateau: 40, plateauHeight: 3, trees: 0.2, craters: [{ x: 132, z: 128, r: 38, depth: 9 }], ruin: 0.8 }
+ambience: outdoor
+music: tension
+grade: ruin
+spawn: { x: 128, z: 210 }
+sites:
+  - { id: dock, x: 128, z: 210 }
+  - { id: crater, x: 132, z: 128 }
+  - { id: road_north, x: 128, z: 60 }
+lights:
+  - { x: 125.5, z: 207.5 }
+placements:
+  - { id: fallen_pier, type: usable, usable: misc, def: pier, x: 128, z: 214.5 }
+  - { id: fallen_gannet, type: usable, usable: sign, def: skyship, x: 129.8, z: 215.6, text: sign.gannet }
+  - { id: fallen_sign, type: usable, usable: sign, def: sign, x: 131.5, z: 208.5, text: sign.far_lantern_fallen, blocks: true }
+  # Pell survived at the pier; the ferry still flies, for whoever is left to fly it.
+  - { id: fallen_pell, type: creature, def: pell, x: 126, z: 209 }

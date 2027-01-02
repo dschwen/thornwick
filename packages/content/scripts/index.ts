@@ -198,12 +198,80 @@ const urnUse: ScriptFn = (ctx, { player, actor }) => {
  */
 const healCorvin: ScriptFn = (ctx, { player, target }) => {
   ctx.setFlag('cure_brewed', true);
+  // The ending (ROADMAP 1): however the party got here, this is the help ending.
+  if (!ctx.flag('sefa_choice')) ctx.setFlag('sefa_choice', 'help');
+  ctx.setFlag('ending_help', true);
+  ctx.setQuest('q_epilogue', 10);
   for (const shard of ['far_lantern', 'oljaer', 'aumen']) ctx.setFlag(`crystal_${shard}_restored`, ctx.minutes);
   ctx.setQuest('q_cure', 100);
   ctx.setQuest('q_shadow', 100);
   if (player) ctx.message(player, 'msg.cure');
   const pos = target !== undefined ? ctx.position(target) : null;
   if (pos) ctx.fx(pos.region, 'dust', pos.x, pos.z, 2);
+  return true;
+};
+
+/** Where Sefa makes her stand: the green at the foot of the Lantern. */
+const LANTERN_GREEN = { x: 128, z: 137 };
+
+/**
+ * The confront ending, part one (ROADMAP 1): Sefa runs from the house to the Lantern and
+ * turns on the party with the stolen light. The villager leaves the world; the fighter
+ * (creature sefa_fury) takes her place on the green.
+ */
+const sefaConfront: ScriptFn = (ctx, { target }) => {
+  const npc = typeof target === 'number' ? target : ctx.authored('sefa');
+  const at = npc !== null ? ctx.position(npc) : null;
+  const region = at?.region ?? 'far_lantern';
+  if (npc !== null) {
+    if (at) ctx.fx(at.region, 'blink', at.x, at.z, 1);
+    ctx.destroy(npc);
+  }
+  ctx.spawnCreature('sefa_fury', region, LANTERN_GREEN.x, LANTERN_GREEN.z);
+  ctx.fx(region, 'blink', LANTERN_GREEN.x, LANTERN_GREEN.z, 1);
+  ctx.setQuest('q_shadow', 85);
+  ctx.message(null, 'msg.sefa_runs');
+  return true;
+};
+
+/**
+ * Part two: at 30 % (CreatureDef.yieldAt) Sefa breaks off, drops the satchel and is gone
+ * into the drift. Without the light, her father dies in his bed.
+ */
+const sefaFlees: ScriptFn = (ctx, { actor }) => {
+  const at = typeof actor === 'number' ? ctx.position(actor) : null;
+  if (typeof actor === 'number') ctx.destroy(actor);
+  if (at) {
+    ctx.fx(at.region, 'blink', at.x, at.z, 1.5);
+    ctx.spawnItem('sefa_satchel', 1, at.region, at.x, at.z);
+  }
+  const corvin = ctx.authored('corvin');
+  if (corvin !== null) ctx.hurt(corvin, 999);
+  ctx.setFlag('sefa_fled', true);
+  ctx.setFlag('corvin_dead', true);
+  ctx.message(null, 'msg.sefa_flees');
+  return true;
+};
+
+/** Pour the satchel's light back (the confront ending): the crystals are whole again. */
+const satchelUse: ScriptFn = (ctx, { player, item }) => {
+  if (!player || !ctx.flag('sefa_fled') || ctx.flag('ending_confront')) return false;
+  // From the pack, or straight off the ground where she dropped it.
+  if (!ctx.take(player, 'sefa_satchel', 1)) {
+    if (typeof item !== 'number' || ctx.itemDef(item) !== 'sefa_satchel') return false;
+    ctx.destroy(item);
+  }
+  for (const shard of ['far_lantern', 'oljaer', 'aumen']) ctx.setFlag(`crystal_${shard}_restored`, ctx.minutes);
+  ctx.setQuest('q_shadow', 95);
+  ctx.setFlag('ending_confront', true);
+  ctx.setQuest('q_epilogue', 20);
+  ctx.message(player, 'msg.satchel_poured');
+  return true;
+};
+
+/** The bad ending's last beat (story event sky_fails_3). */
+const lanternFallen: ScriptFn = (ctx) => {
+  ctx.setQuest('q_epilogue', 30);
   return true;
 };
 
@@ -225,6 +293,10 @@ export const handlers: Record<string, ScriptFn> = {
   lens_use: lensUse,
   urn_use: urnUse,
   heal_corvin: healCorvin,
+  sefa_confront: sefaConfront,
+  sefa_flees: sefaFlees,
+  satchel_use: satchelUse,
+  lantern_fallen: lanternFallen,
   crystal_oljaer: crystal('oljaer', 20),
   crystal_aumen: crystal('aumen', 30),
   read,

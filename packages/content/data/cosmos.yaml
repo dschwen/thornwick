@@ -103,6 +103,14 @@ shards:
     seed: 41
     orbit: { a: 7400, e: 0.03, i: 3, node: 60, peri: 40, m0: 30 }
     spin: { day: 22, latitude: 18, phase: 9 }
+  # The Needle: a splinter of dead rock on Far Lantern's ward. If the Lantern's
+  # heart-stone is drained dry (the bad ending, ROADMAP 1) it comes down on the shard.
+  - id: the_needle
+    kind: barren
+    radius: 14
+    seed: 43
+    orbit: { a: 7700, e: 0.03, i: 3.4, node: 64, peri: 36, m0: 38 }
+    spin: { day: 9, latitude: 40, phase: 2 }
   - id: emberwild
     kind: wild
     radius: 170

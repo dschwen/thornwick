@@ -1,4 +1,7 @@
 === greet ===
+{ flag("ending_help") or flag("ending_confront"):
+    -> epilogue
+}
 { flag("met_maelis"):
     "Back again? The Wyrmwind's wings are rested and ready."
 - else:
@@ -82,4 +85,13 @@
 
 === topic_collisions ===
 "You'll have heard the little rocks struck each other, out in the drift. I flew past the rubble last month. Forty years and I've never seen shards stray. Something's wrong with the stones that hold them."
+-> END
+
+=== epilogue ===
+~ setFlag("epi_maelis", true)
+{ flag("ending_help"):
+    "The charts hold!" Maelis thumps a roll of them against the rail. "Three weeks of courses, and not one of them needed redrawing. The Wyrmwind's never flown so easy. You've put me out of the guessing business."
+- else:
+    "The charts hold," Maelis says, rolling them up. "That's what matters to a ferry captain." She looks out at the drift. "I flew a grey-cloaked girl as far as the Cinder Reach last week. Paid in coin, not in light. Didn't say a word the whole way."
+}
 -> END

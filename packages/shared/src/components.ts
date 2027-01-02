@@ -134,6 +134,8 @@ export interface Combatant {
   initiative?: number;
   /** A skirmisher running from a fight comes back after this time (ROADMAP 4). */
   fleeUntil?: number;
+  /** Set when a story fighter has yielded (CreatureDef.yieldAt, ROADMAP 1). */
+  yielded?: boolean;
 }
 
 export interface ActiveEffect {

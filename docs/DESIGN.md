@@ -998,8 +998,32 @@ of which sends the player back across the shards they have visited:
 
 Sefa brews the cure, Corvin recovers, and she sends the stolen light home to its
 crystals. Every drained crystal is restored and the orbits settle (§8.7).
-*Next:* more shards between Aumen and Far Lantern with their own witness legs, and
-optional endings: confront Sefa instead, or let her finish.
+
+**The choice and the three endings (ROADMAP 1).** At the bedside (`q_shadow` 80) Sefa
+asks what the party means to do, and the answer is final (flag `sefa_choice`):
+
+- **help** her: the cure above. It ends in `ending_help` and the cutscene
+  `epilogue_help`.
+- **force** the light from her: she runs for the Lantern and fights on the green
+  (creature `sefa_fury`, a caster with frost bolt and dark ward, `q_shadow` 85). At 30 %
+  HP she yields instead of dying (`CreatureDef.yieldAt` and `onYield`, whose script runs
+  from the timer queue). She drops her satchel and flees into the drift, and without the
+  light Corvin dies. Using the satchel pours the light back into the crystals
+  (`q_shadow` 95, `ending_confront`, cutscene `epilogue_confront`). Sefa is never killed.
+- **leave** her to it: the bad ending. The story events `sky_fails_1..3` loosen Far
+  Lantern's orbit and drive the Needle, a splinter on the Lantern's ward, into the
+  shard over six hours. The cutscene `lantern_falls` is not skippable. Far Lantern
+  takes the region state `fallen` (a crater where the tower, the house and the green
+  stood, only the pier left), and `ending_fallen` is set.
+
+`q_epilogue` follows the two good endings (stage 10 or 20): a walk through the changed
+world in which Tam, Rook, Maelis, Saffa and Ithren each have an `epilogue` knot gated
+on the ending. Telling Ithren closes it (100). The bad ending is stage 30, complete at
+once. The client's **ending screen** shows the party, the days taken and the choices
+made (Sefa, the cellar rats, Aumen's fall, the companions, side quests completed). It
+appears when the epilogue completes during play, with "Play on", or whenever a world
+where Far Lantern fell is entered, with the way back to the menu and its saves.
+*Next:* more shards between Aumen and Far Lantern with their own witness legs.
 
 **The fall of Aumen (`q_ruin`, "The Bound Rock").** Finding Sefa at her father's bedside
 (`q_shadow` 80) is the moment her draining costs a city. The Anvil, a dead rock held by
@@ -1339,7 +1363,7 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 | Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; plain-JSON components and dirty-only deltas; 600 fuzzed bad commands dropped without a crash; dormant regions standing still; rules odds, purity and xp levels; drop, give and take; blockers on the dynamic nav layer, doors that will not close on someone, wide gates, every formation shape and facing, crowd separation; the story's witness, day/night and Warden conditions; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair; status effects (poison ticks, stun, fear, taunt, cleanse), enemy roles on fixed seeds (caster kiting, skirmisher retreat, support healing, swarm calls, flanker targeting), blink, leap, chain and ice walls, high ground and cover, and a role fight that ends in the same state twice |
 | Host/protocol | Vitest with stub links | welcome → full → delta; disconnect cleanup; version mismatch |
 | Content | Vitest | bundle rebuild hash, every placement/schedule place reachable, buildings enterable, dialogue has required topics, locked gate seals the warden room |
-| Gameplay | Vitest, headless host | own leader and companions: point-buy refusing illegal builds, a lone leader with the class kit, Brenna joining for the asking and Aldric after the cellar, dismiss and rejoin, a companion leaving on low approval, no second copy after a region-state swap or in a company start, the party order through a save, a leader game replayed; talent choices and skill points on level-up; fog of war explored around the party and sent as it grows, walls hiding the crypt's far side, co-op sharing, saved with the player and kept for a returning player, the dev reveal; quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
+| Gameplay | Vitest, headless host | own leader and companions: point-buy refusing illegal builds, a lone leader with the class kit, Brenna joining for the asking and Aldric after the cellar, dismiss and rejoin, a companion leaving on low approval, no second copy after a region-state swap or in a company start, the party order through a save, a leader game replayed; talent choices and skill points on level-up; fog of war explored around the party and sent as it grows, walls hiding the crypt's far side, co-op sharing, saved with the player and kept for a returning player, the dev reveal; quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes; the three endings headless (help, confront with Sefa yielding at 30 % and Corvin dying, let-her-finish with the Needle falling), each through a save and reload mid-epilogue |
 | Golden | Vitest | static-world hash per seed (catches accidental worldgen changes) |
 | Replay | Vitest | recorded command logs must yield identical end-state hashes |
 | Render LOD | Vitest | quadtree covers the region exactly once, leaves near focus, skirts below edges, grid heights match; impostor cell mapping round-trips over the hemisphere; hair palette stays natural |
@@ -1347,7 +1371,7 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
 | Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3); two-finger pinch and pan steps, ground metres per pixel; fog grids (bits, base64, resized regions refused) and sight (radius, walls) |
 | Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; a newcomer starting with the leader they built; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
-| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard; the creation screen building a leader by point-buy, Brenna joining in dialogue, a level-up badge opening a talent choice and a skill point, and a companion parting ways |
+| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard; the creation screen building a leader by point-buy, Brenna joining in dialogue, a level-up badge opening a talent choice and a skill point, and a companion parting ways; the confront fight at the Lantern until Sefa flees |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p, in four scenes (village with and without fog, crypt, Aumen ruin); `bench:compare` against `bench/baseline.json`, whose comparison rules are unit-tested |
 
@@ -1490,4 +1514,5 @@ has no GPU, and a shared desktop GPU is noisy.
 | 2027-01-02 | The player builds the leader; companions are found in the world (ROADMAP 5, user decision) | The party is the player's own story, Baldur's Gate style. The written four keep their personalities as recruitable NPCs, and the old start survives as `start: 'company'` for tests and old replays |
 | 2027-01-02 | Party order by join sequence, not entity id | World NPCs have lower ids than a leader spawned at join, so a recruit would have sorted ahead of the leader |
 | 2027-01-02 | Talent choices wait for the player instead of being picked automatically | A level-up is a decision; AI-controlled companions keep their open picks until the player looks, and nothing in combat depends on them being taken |
+| 2027-01-02 | Sefa yields instead of dying; the bad ending ends the game | The story needs her alive for every ending, so a fight's end is data (`yieldAt`), not a scripted boss phase. Letting her finish destroys the shard the finale lives on, so that world offers only a reload |
 | 2027-01-02 | Enemy behaviour by role, not by script | Six roles cover the creatures so far and the AI reads `role` from data, so new creatures need no code; bosses keep their own scripted phases |

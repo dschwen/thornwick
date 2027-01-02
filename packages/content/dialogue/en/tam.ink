@@ -1,4 +1,7 @@
 === greet ===
+{ flag("ending_help") or flag("ending_confront"):
+    -> epilogue
+}
 { flag("met_tam"):
     "Ho there."
 - else:
@@ -70,5 +73,14 @@
     }
 - else:
     "Strangers? Only you lot."
+}
+-> END
+
+=== epilogue ===
+~ setFlag("epi_tam", true)
+{ flag("ending_help"):
+    Tam leans on his rake and squints at the sky. "Stars stopped wobbling. My old mother says the nights look the way they did when she was a girl. Whatever you did out there — the wolves are thinner this year, too. Good."
+- else:
+    Tam leans on his rake. "Heard the old wizard died. Heard his girl ran off into the drift with nothing." He spits. "The sky's steady, I'll give you that. Doesn't feel like a thing to cheer, somehow."
 }
 -> END
