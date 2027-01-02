@@ -244,7 +244,7 @@ describe('world interaction', () => {
     expect(countItems(sim, party, 'rope')).toBe(1);
   });
 
-  it('a merchant waits at the counter while the shop is open, then goes back to the routine', () => {
+  it('a merchant waits at the counter while the shop is open, then goes back to the routine (DESIGN.md §11.7)', () => {
     const host = makeHost();
     const c = join(host, 'a');
     const sim = host.sim;

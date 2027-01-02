@@ -938,6 +938,10 @@ components and scripts.
 - Shops with schedules (open hours) and per-merchant stock that restocks over time:
   each game day every listed line refills to its listed quantity, while goods the party
   sold the merchant stay on the shelf.
+- A merchant with the shop window open stays at the counter while the party stands
+  within 6 m. Without that, they would roam off or walk to their next hour's place and
+  buys would fail for lack of reach. The wait ends when the shop's hours end or after
+  three minutes.
 - Simple crafting from world objects (flour + water at an oven → bread) via recipes on
   usable objects.
 - Food matters lightly (well-fed buff, not starvation micromanagement); configurable per
