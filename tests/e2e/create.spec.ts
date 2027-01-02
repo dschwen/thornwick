@@ -28,7 +28,7 @@ test('create a leader, recruit Brenna, choose a talent, part ways', async ({ pag
   await page.getByRole('button', { name: 'Begin' }).click();
   await waitForParty(page, errors, 1);
   type G = TestGame & { cw: TestGame['cw'] & { party(): { id: number; s: Record<string, unknown> }[] } };
-  const game = <T,>(fn: (g: G) => T) => page.evaluate(fn as never) as Promise<T>;
+  const game = <T,>(fn: (g: G) => T) => page.evaluate(`(${fn.toString()})(window.__game())`) as Promise<T>;
   expect(await game((g) => g.cw.party()[0]!.s.name)).toBe('Isolde');
   expect(await game((g) => g.cw.party()[0]!.s.cls)).toBe('mage');
 
