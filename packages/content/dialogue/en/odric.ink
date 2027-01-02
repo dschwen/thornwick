@@ -36,7 +36,7 @@
 -> END
 
 === topic_market ===
-"Up the south road to the plaza. Saffa has the best stall and the worst prices."
+"Up the dock road to the plaza. Saffa has the best stall and the worst prices."
 -> END
 
 === topic_oljaer ===
@@ -86,7 +86,7 @@
     ~ setQuest("q_looters", 100)
     -> END
 }
-"A gang, east of the plaza in the burnt streets, near the crater. Stripping the houses before the owners can get back. Some of them throw fire. Clear them out and the ledger box will pay."
+"A gang, past the plaza in the burnt streets, near the crater. Stripping the houses before the owners can get back. Some of them throw fire. Clear them out and the ledger box will pay."
 { quest("q_looters") == 0:
     ~ setQuest("q_looters", 10)
 }

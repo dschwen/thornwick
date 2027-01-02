@@ -23,7 +23,7 @@
 === topic_hammer ===
 {
 - quest("q_hammer") == 0:
-    "My good hammer. Dropped it running from the [[wolves]] up by the den, north-east, past the stream. Bring it back and I'll make it worth your while."
+    "My good hammer. Dropped it running from the [[wolves]] up by their den, in the woods at the foot of the barrow hill. Bring it back and I'll make it worth your while."
     ~ setQuest("q_hammer", 10)
 - quest("q_hammer") == 100:
     "Sings like a bell on the anvil, that hammer. Thanks again."
@@ -34,7 +34,7 @@
     "Here — a helm. Forged it myself. Keeps the brains in."
     ~ setQuest("q_hammer", 100)
 - else:
-    "North-east, by the wolf den. Watch for the pack."
+    "In the wolf woods, below the barrow hill. Watch for the pack."
 }
 -> END
 
@@ -65,7 +65,7 @@
 -> END
 
 === topic_wolves ===
-"Big grey brutes. The den is north-east. Tam's been losing sheep."
+"Big grey brutes. The den's in the woods below the barrow hill. Tam's been losing sheep."
 -> END
 
 === topic_bye ===

@@ -18,7 +18,7 @@
 === topic_moonpetal ===
 {
 - quest("q_moonpetal") == 0:
-    "Moonpetals bloom only at [[night]], on the southern [[lake]] shore. If you brought me three, I could weave a cloak fit for a queen — or for you."
+    "Moonpetals bloom only at [[night]], on the [[lake]] shore past the tavern. If you brought me three, I could weave a cloak fit for a queen — or for you."
     ~ setQuest("q_moonpetal", 10)
 - quest("q_moonpetal") == 100:
     "Does the cloak fit? It suits you."
@@ -29,7 +29,7 @@
     "Here. Moonweave. It's light as breath and turns a blade better than leather."
     ~ setQuest("q_moonpetal", 100)
 - else:
-    "Three petals. They bloom between nine at night and four in the morning, on the southern lake shore."
+    "Three petals. They bloom between nine at night and four in the morning, on the lake shore past the tavern."
 }
 -> END
 
@@ -39,7 +39,7 @@
 -> END
 
 === topic_lake ===
-"South of the village, past the tavern. Lovely at dawn."
+"Just past the tavern, down by the water. Lovely at dawn."
 -> END
 
 === topic_bye ===

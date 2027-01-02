@@ -1,5 +1,5 @@
 // Corin, priest (ROADMAP 5): keeps vigil at Aumen's dark monument. After the fall he
-// searches the docks camp for his sister Ilse, who lived in the east quarter.
+// searches the docks camp for his sister Ilse, who lived in the Ropewalk quarter.
 === greet ===
 { pflag("left_corin"):
     Corin turns back to his prayers. "Go with the light. Not with me."
@@ -7,7 +7,7 @@
 }
 {
 - flag("aumen_ruined"):
-    Corin is going from tent to tent with a list in his hand, his robe grey with ash. "Have you seen a woman called Ilse? My [[sister]]. The east quarter, by the rope-walk. Please."
+    Corin is going from tent to tent with a list in his hand, his robe grey with ash. "Have you seen a woman called Ilse? My [[sister]]. The Ropewalk quarter. Please."
 - flag("met_corin"):
     "The monument is still dark. I still pray. Will you [[join]] me, or only watch?"
 - else:
@@ -36,7 +36,7 @@
 { flag("aumen_ruined"):
     "Ilse. Red hair, a rope-maker's hands. Tovin's writing down who got out, and she's not on his list. Not yet." He folds the paper. "I can't search the crater alone. If you're going down there, let me [[join]] you."
 - else:
-    "Ilse makes rope in the east quarter. She says the monument going dark is a story for children. I hope she's right."
+    "Ilse makes rope in the Ropewalk quarter. She says the monument going dark is a story for children. I hope she's right."
 }
 -> END
 

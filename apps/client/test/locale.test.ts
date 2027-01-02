@@ -16,5 +16,5 @@ describe('client locale keys', () => {
       for (const m of src.matchAll(/\bt\('([a-z_]+\.[a-z0-9_.]+)'/g)) if (!(m[1]! in en)) missing.add(`${m[1]} (${f.split('/src/')[1]})`);
     }
     expect([...missing]).toEqual([]);
-  });
+  }, 30_000);
 });

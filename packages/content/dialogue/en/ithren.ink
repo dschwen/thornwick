@@ -40,7 +40,7 @@
 -> END
 
 === topic_sefa ===
-"Clever, stubborn, frightened. She's at her father's bedside, in the blue-roofed house east of the tower. She will not be glad to see you."
+"Clever, stubborn, frightened. She's at her father's bedside, in the blue-roofed house just past the tower. She will not be glad to see you."
 -> END
 
 === topic_corvin ===
@@ -129,6 +129,6 @@
     "Four lamps, between eight in the evening and two in the morning, Far Lantern time. Light them in any order."
     -> END
 }
-"Four lamps round the green and the path: two by the tower, one down the south path, one by the Vey house. They need lighting between eight in the evening and two in the morning. My knees won't do the round any more."
+"Four lamps round the green and the path: two by the tower, one down the pier path, one by the Vey house. They need lighting between eight in the evening and two in the morning. My knees won't do the round any more."
 ~ setQuest("q_round", 10)
 -> END

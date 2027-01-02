@@ -17,7 +17,7 @@
 -> END
 
 === topic_deep_cut ===
-„Drei Sohlen. Die obere ist sicher genug. In der mittleren nisten die [[crawlers=Kriecher]], und die Abtrünnigen halten die unteren Stollen. Dahinter, im alten Nordstollen, ist etwas Kaltes, das nicht atmet.“
+„Drei Sohlen. Die obere ist sicher genug. In der mittleren nisten die [[crawlers=Kriecher]], und die Abtrünnigen halten die unteren Stollen. Dahinter, im alten Endstollen, ist etwas Kaltes, das nicht atmet.“
 -> END
 
 === topic_broke ===

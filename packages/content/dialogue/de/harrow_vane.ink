@@ -73,7 +73,7 @@
 }
 { flag("strike_over"):
     { flag("strike_over") == "refugees":
-        „Die Leute aus Aumen arbeiten an der Südwand. Zu Gildensätzen, wie ihr mir abgerungen habt.“ Eine Pause. „Sie sind bessere Steinmetze als unsere. Sagt das nicht weiter.“
+        „Die Leute aus Aumen arbeiten an der unteren Wand. Zu Gildensätzen, wie ihr mir abgerungen habt.“ Eine Pause. „Sie sind bessere Steinmetze als unsere. Sagt das nicht weiter.“
     - else:
         „Die Straße ist frei. Die Gilde vergisst ihre Freunde nicht.“
     }

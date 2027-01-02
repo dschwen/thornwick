@@ -37,12 +37,12 @@
     "There — three sacks of flour. Rook will want them for his [[feast]], I'd wager."
     ~ setQuest("q_mill", 100)
 - else:
-    "Four sheaves, from Tam's field west of the chapel. Mind the mud."
+    "Four sheaves, from Tam's field out behind the chapel. Mind the mud."
 }
 -> END
 
 === topic_field ===
-"Tam's field, west past the chapel. You'll see the sheaves lying about like drunkards."
+"Tam's field, out past the chapel. You'll see the sheaves lying about like drunkards."
 -> END
 
 === topic_flour ===
@@ -81,7 +81,7 @@ Edda shrugs. "Never heard of it."
     ~ setQuest("q_wheel", 100)
     -> END
 }
-"The sluice levers, along the west wall. Three of them. My grandmother always said: the ends up, the middle down. Or was it the other way round? Every time I try, I flood the yard or starve the wheel."
+"The sluice levers, along the back wall by the millrace. Three of them. My grandmother always said: the ends up, the middle down. Or was it the other way round? Every time I try, I flood the yard or starve the wheel."
 { quest("q_wheel") == 0:
     ~ setQuest("q_wheel", 10)
 }

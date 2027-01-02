@@ -31,7 +31,7 @@
 -> END
 
 === topic_oljaer ===
-"Quiet village. Too quiet lately — the [[bandits]] on the north-west road, wolves in the north woods, and those [[lights]] over the old barrow. And if it's all too small for you, there's the [[ferry]]."
+"Quiet village. Too quiet lately — the [[bandits]] out past the chapel field, wolves in the woods below the barrow hill, and those [[lights]] over the old barrow. And if it's all too small for you, there's the [[ferry]]."
 -> END
 
 === topic_feast ===
@@ -104,10 +104,10 @@
 === topic_bandits ===
 {
 - quest("q_ledger") == 0:
-    "Bandits camp north-west of the village, past the old oaks. They robbed my cart last week — took my [[ledger]] with every debt on the shard written in it!"
+    "Bandits camp out past the chapel field, by the old oaks. They robbed my cart last week — took my [[ledger]] with every debt on the shard written in it!"
     ~ setQuest("q_ledger", 10)
 - else:
-    "North-west of the village, by the campfire smoke. Careful — they have a bowman."
+    "Past the chapel field, by the old oaks. Look for their campfire smoke. Careful — they have a bowman."
 }
 -> END
 
@@ -125,12 +125,12 @@
 -> END
 
 === topic_lights ===
-"Green lights, dancing over the barrow on the north hill. Mother Agathe has been praying about it every night."
+"Green lights, dancing over the barrow on the hill above the mill. Mother Agathe has been praying about it every night."
 ~ learn("barrow")
 -> END
 
 === topic_barrow ===
-"An old tomb under the north hill. Sealed long before my grandfather's time. Ask Agathe."
+"An old tomb under the hill above the mill. Sealed long before my grandfather's time. Ask Agathe."
 -> END
 
 === topic_bye ===
@@ -142,7 +142,7 @@
 -> END
 
 === topic_ferry ===
-"Captain Maelis moors the Wyrmwind at the sky-pier, down the south road to the edge. Only way off Oljaer, unless you've wings. She charges a hundred and fifty crowns, mind — more than most here see in a season."
+"Captain Maelis moors the Wyrmwind at the sky-pier, down the pier road, past the tavern, to the edge. Only way off Oljaer, unless you've wings. She charges a hundred and fifty crowns, mind — more than most here see in a season."
 { quest("q_passage") == 0:
     ~ setQuest("q_passage", 10)
 }
@@ -182,7 +182,7 @@
     -> END
 }
 { quest("q_fishing") == 10:
-    "Two trout to enter. The pond's east of the well. Night's best, if you want the big ones."
+    "Two trout to enter. The pond's out past the tavern. Night's best, if you want the big ones."
     -> END
 }
 "Every spring, the Wandering Lantern's fishing contest. Bring me two trout from the pond and you're entered. Here, take a rod."

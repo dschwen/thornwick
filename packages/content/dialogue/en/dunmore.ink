@@ -18,7 +18,7 @@
 -> END
 
 === topic_vesk_tor ===
-"Quarries on the north slope, the [[guild]] hall in the middle, the mine under it all. And down here, the [[refugees]], more every week."
+"Quarries up the long slope, the [[guild]] hall in the middle, the mine under it all. And down here, the [[refugees]], more every week."
 -> END
 
 === topic_guild ===

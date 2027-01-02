@@ -10,7 +10,7 @@
 { flag("met_nell"):
     "Please. The [[house]]."
 - else:
-    A woman with grey dust in her hair grabs your sleeve. "The old weaver's [[house]], in the east streets, came down this morning. The Orrels are under it. I can hear them knocking. Please."
+    A woman with grey dust in her hair grabs your sleeve. "The old weaver's [[house]], in the Ropewalk streets, came down this morning. The Orrels are under it. I can hear them knocking. Please."
     ~ setFlag("met_nell", true)
 }
 -> END
@@ -25,10 +25,10 @@
 
 === topic_house ===
 { quest("q_trapped") >= 10:
-    "East of the plaza, where the street bends. Three heaps of stone. Dig. Dig fast, the dust is thick."
+    "Past the plaza, towards the crater, where the street bends. Three heaps of stone. Dig. Dig fast, the dust is thick."
     -> END
 }
-"East of the plaza, where the street bends. Three great heaps of stone. They can't have long, the dust is so thick." She presses your hand. "Two hours. Maybe less."
+"Past the plaza, towards the crater, where the street bends. Three great heaps of stone. They can't have long, the dust is so thick." She presses your hand. "Two hours. Maybe less."
 ~ script("trapped_start")
 -> END
 

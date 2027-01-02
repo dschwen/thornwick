@@ -72,6 +72,10 @@ ui:
   inventory: Inventar
   journal: Tagebuch
   map: Karte
+  map_turn_left: Karte nach links drehen
+  map_turn_right: Karte nach rechts drehen
+  map_follow: Mit der Sicht drehen
+  map_hint: "Klick: Gruppe bewegen · Umschalt+Klick: hinsehen"
   abilities: Fähigkeiten
   character: Charakter
   close: Schließen

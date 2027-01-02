@@ -50,6 +50,9 @@ export interface Settings {
   pauseSpell: boolean;
   pauseRound: boolean;
   showMarkers: boolean;
+  /** Map rotation (radians), and whether the map turns with the camera so the view is up. */
+  mapTurn: number;
+  mapFollow: boolean;
   /** Tactical slow-motion while the key is held (true) or toggled per press (false). */
   tacticalHold: boolean;
   keys: Record<Action, string>;
@@ -72,6 +75,8 @@ const DEFAULTS: Settings = {
   pauseSpell: false,
   pauseRound: false,
   showMarkers: true,
+  mapTurn: 0,
+  mapFollow: false,
   tacticalHold: false,
   keys: { ...DEFAULT_KEYS },
 };

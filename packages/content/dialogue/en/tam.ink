@@ -28,7 +28,7 @@
 === topic_wolves ===
 {
 - quest("q_wolves") == 0:
-    "A pack has denned up in the north-east woods. Kill three of the brutes and I'll pay you what I can."
+    "A pack has denned up in the woods below the barrow hill. Kill three of the brutes and I'll pay you what I can."
     ~ setQuest("q_wolves", 10)
     ~ learn("den")
 - quest("q_wolves") == 100:
@@ -37,12 +37,12 @@
     "Three of them? Ha! Here — it's not much, but it's honest coin."
     ~ setQuest("q_wolves", 100)
 - else:
-    "Three wolves. The den's north-east, past the stream."
+    "Three wolves. The den's in the woods below the barrow hill."
 }
 -> END
 
 === topic_den ===
-"Rocks and bones, north-east. Brannoc ran from there yesterday screaming about his hammer."
+"Rocks and bones, down in the woods below the barrow hill. Brannoc ran from there yesterday screaming about his hammer."
 -> END
 
 === topic_come ===
@@ -100,7 +100,7 @@
     -> END
 }
 { quest("q_lamb") >= 10:
-    "East, by the wolf woods, last I heard her. Bring her home before the wolves do."
+    "Out by the edge of the wolf woods, last I heard her. Bring her home before the wolves do."
     -> END
 }
 "My best ewe's lamb got out at dusk and she's out by the wolf woods, bleating her head off. I can't leave the field. If you find her, she'll follow you home."

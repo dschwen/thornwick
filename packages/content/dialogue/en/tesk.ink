@@ -16,7 +16,7 @@
 -> END
 
 === topic_deep_cut ===
-"Three levels. The top's safe enough. The middle is where the [[crawlers]] nest, and the crew that broke away hold the bottom workings. Past them, in the old north gallery, there's a cold thing that doesn't breathe."
+"Three levels. The top's safe enough. The middle is where the [[crawlers]] nest, and the crew that broke away hold the bottom workings. Past them, in the old end gallery, there's a cold thing that doesn't breathe."
 -> END
 
 === topic_broke ===

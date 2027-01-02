@@ -1,6 +1,6 @@
 === greet ===
 { flag("met_ysra"):
-    "The Skua's ice is chipped off and her wings are warm. Going north?"
+    "The Skua's ice is chipped off and her wings are warm. Flying out to the ice?"
 - else:
     A wiry woman in furs and a flier's cap stamps her boots on the pier. Moored beside her is a narrow white skyship, its wings rimed with frost. "Ysra, master of the [[skua]]. I run the cold route, out to [[vesk_tor]]. Folk call it the long way to nowhere."
     ~ setFlag("met_ysra", true)

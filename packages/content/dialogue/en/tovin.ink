@@ -15,11 +15,11 @@
 -> END
 
 === topic_job ===
-"Records. Deeds, births, the city's charter. All under the east quarter now. All under the [[crater]]."
+"Records. Deeds, births, the city's charter. All under the Ropewalk quarter now. All under the [[crater]]."
 -> END
 
 === topic_crater ===
-"The Anvil. That's what the pilots called it, the grey rock that kept our orbit company. It came down on the east quarter at night. I saw it coming for an hour. Nobody could do anything." He finally looks up. "And at the bottom of the hole there are [[deeps]]. Cut stone. Stairs. Under our feet, all this time."
+"The Anvil. That's what the pilots called it, the grey rock that kept our orbit company. It came down on the Ropewalk quarter at night. I saw it coming for an hour. Nobody could do anything." He finally looks up. "And at the bottom of the hole there are [[deeps]]. Cut stone. Stairs. Under our feet, all this time."
 -> END
 
 === topic_deeps ===
@@ -30,7 +30,7 @@
 - quest("q_ruin") >= 40:
     "You've been down. Tell me about the [[founders]]."
 - else:
-    "Bottom of the crater, east of the plaza. Mind what lives in the dark. Things have come up out of it at night."
+    "Bottom of the crater, past the plaza. Mind what lives in the dark. Things have come up out of it at night."
 }
 -> END
 

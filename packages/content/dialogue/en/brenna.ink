@@ -22,7 +22,7 @@
 -> END
 
 === topic_wolves ===
-"A pack, denned up north-east. They're thin and hungry, which makes them bold. I'd not go at them alone, and I'd rather not watch you try. I could [[join]] you."
+"A pack, denned up in the woods below the barrow hill. They're thin and hungry, which makes them bold. I'd not go at them alone, and I'd rather not watch you try. I could [[join]] you."
 -> END
 
 === topic_join ===

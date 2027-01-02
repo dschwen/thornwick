@@ -1003,6 +1003,11 @@ All player-facing text goes through string keys (`ui.export_party`, `item.long_s
 into shards. Every wizard alive worked together to sink a crystal into each shard,
 fixing the shards on stable orbits around the small sun. That has held ever since.
 
+**No compass.** The shards drift round a sun, so nobody says "north". Directions
+are given by landmarks: past the chapel, the hill above the mill, the woods below the
+barrow hill, the pond past the tavern, the Ropewalk quarter, the lower face. A content
+test rejects compass words in player-facing text.
+
 **Inciting situation.** Lately the orbits have begun to fail, and several small,
 uninhabited shards have collided. Something is wrong with the stabilization. The
 player's party wakes on **Oljaer**, a small village shard, and first has to find a way
@@ -1388,6 +1393,9 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 - **What is drawn:** creatures only in sight; items and usables once their ground is
   explored; the player's own party always. Hidden views cannot be picked. The map panel
   follows the same rules.
+- **The map turns.** A shard has no north, so the map panel can be turned in 45° steps
+  (⟲ ⟳), or set to *turn with the view* so what the camera looks at is at the top. Both
+  are saved in the settings. Clicks are mapped back through the turn (`ui/mapTurn.ts`).
 - **Camera leash:** pans and glides stop 12 m past explored ground, sliding along the
   edge; following a character is never held back.
 - Dev: `reveal [region]` in the console (`revealMap`), and `?fog=0` to turn it all off.
@@ -1675,3 +1683,4 @@ has no GPU, and a shared desktop GPU is noisy.
 | 2027-01-02 | Region themes and surfaces live in a pure module | What the audio says about a place is data and small functions (`themes.ts`), tested without Web Audio. `audio.ts` stays the only code that touches an AudioContext |
 | 2027-01-02 | Touch gestures judged by event timestamps | Timers and input events can be handled out of order on a busy main thread, which is common on phones and in software rendering; the times the browser stamped on the events are what the finger did |
 | 2027-01-02 | Engine clips baked into the authored rigs from one source; every new model falls back to a procedural rig | `clipdata.ts` → `clips.json` → Blender keeps authored and procedural animation identical, and a missing GLB never breaks a creature. Building kits start with posts and lintels; walls and roofs stay generated to fit each footprint |
+| 2027-01-02 | Directions by landmark, and a map that turns | A world of shards round a sun has no north: compass words in dialogue broke the setting, and a map fixed to world axes implied one. Landmarks are also easier to follow on screen |

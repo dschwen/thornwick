@@ -38,12 +38,12 @@
     „Bitte sehr, drei Säcke Mehl. Rook wird sie für sein [[feast=Fest]] wollen, darauf wette ich.“
     ~ setQuest("q_mill", 100)
 - else:
-    „Vier Garben, von Tams Feld westlich der Kapelle. Gebt acht auf den Schlamm.“
+    „Vier Garben, von Tams Feld hinter der Kapelle. Gebt acht auf den Schlamm.“
 }
 -> END
 
 === topic_field ===
-„Tams Feld, westlich hinter der Kapelle. Die Garben liegen da herum wie Betrunkene.“
+„Tams Feld, draußen hinter der Kapelle. Die Garben liegen da herum wie Betrunkene.“
 -> END
 
 === topic_flour ===
@@ -82,7 +82,7 @@ Edda zuckt die Schultern. „Nie davon gehört.“
     ~ setQuest("q_wheel", 100)
     -> END
 }
-„Die Schleusenhebel an der Westwand der Mühle. Drei Stück. Meine Großmutter sagte immer: die äußeren hoch, der mittlere runter. Oder umgekehrt? Jedes Mal setze ich den Hof unter Wasser oder das Rad läuft trocken.“
+„Die Schleusenhebel an der Rückwand der Mühle, am Mühlgraben. Drei Stück. Meine Großmutter sagte immer: die äußeren hoch, der mittlere runter. Oder umgekehrt? Jedes Mal setze ich den Hof unter Wasser oder das Rad läuft trocken.“
 { quest("q_wheel") == 0:
     ~ setQuest("q_wheel", 10)
 }

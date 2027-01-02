@@ -1,7 +1,7 @@
 // Ysra, Kapitänin der Skua (deutsch). Dieselben Knoten wie dialogue/en/ysra.ink.
 === greet ===
 { flag("met_ysra"):
-    „Das Eis ist abgeklopft, die Flügel sind warm. Nach Norden?“
+    „Das Eis ist abgeklopft, die Flügel sind warm. Hinaus zum Eis?“
 - else:
     Eine drahtige Frau in Pelzen und Fliegerkappe stampft auf dem Pier den Schnee von den Stiefeln. Neben ihr liegt ein schmales weißes Himmelsschiff, die Flügel voller Reif. „Ysra, Herrin der [[skua=Skua]]. Ich fliege die kalte Strecke nach [[vesk_tor=Vesk Tor]]. Die Leute nennen es den langen Weg ins Nirgendwo.“
     ~ setFlag("met_ysra", true)

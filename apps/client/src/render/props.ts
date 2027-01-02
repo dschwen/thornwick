@@ -523,7 +523,9 @@ export class Props {
           piece(ax, az, bx, bz, c - 0.03, c + 0.03, y0, y1, 0.07, 0, trimMat); // mullion
           piece(ax, az, bx, bz, c - WIN / 2, c + WIN / 2, (y0 + y1) / 2 - 0.03, (y0 + y1) / 2 + 0.03, 0.07, 0, trimMat); // transom
           piece(ax, az, bx, bz, c - WIN / 2 - 0.08, c + WIN / 2 + 0.08, y1, y1 + 0.1, T + 0.06, 0, trimMat); // head
-          piece(ax, az, bx, bz, c - WIN / 2 - 0.1, c + WIN / 2 + 0.1, y0 - 0.08, y0, T + 0.16, 0.06, trimMat); // sill
+          // Sill: its top stands 2 cm proud of the wall below, and its back stops inside the wall,
+          // so no face of it lies in the plane of a wall face (they z-fought).
+          piece(ax, az, bx, bz, c - WIN / 2 - 0.1, c + WIN / 2 + 0.1, y0 - 0.08, y0 + 0.02, T + 0.12, 0.08, trimMat);
           for (const sgn of [-1, 1]) {
             const e = c + sgn * (WIN / 2 + 0.24);
             piece(ax, az, bx, bz, e - 0.22, e + 0.22, y0, y1, 0.05, T / 2 + 0.04, shutterMat);

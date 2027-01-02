@@ -19,7 +19,7 @@
 -> END
 
 === topic_vesk_tor ===
-„Steinbrüche am Nordhang, die Halle der [[guild=Gilde]] in der Mitte, die Mine unter allem. Und hier unten die [[refugees=Flüchtlinge]], jede Woche mehr.“
+„Steinbrüche oben am langen Hang, die Halle der [[guild=Gilde]] in der Mitte, die Mine unter allem. Und hier unten die [[refugees=Flüchtlinge]], jede Woche mehr.“
 -> END
 
 === topic_guild ===

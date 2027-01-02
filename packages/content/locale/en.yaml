@@ -72,6 +72,10 @@ ui:
   inventory: Inventory
   journal: Journal
   map: Map
+  map_turn_left: Turn the map left
+  map_turn_right: Turn the map right
+  map_follow: Turn with the view
+  map_hint: "Click: move party · Shift+click: look"
   abilities: Abilities
   character: Character
   close: Close
@@ -503,10 +507,10 @@ item:
   warden_crown.desc: A tarnished circlet of office.
   village_chronicle: Chronicle of Oljaer
   village_chronicle.desc: A thin, well-thumbed book.
-  village_chronicle.text: "«In the year the river froze, the Warden of the Shard was laid beneath the north hill with his key and his oath. Should the lights ever burn over his barrow, the oath has woken, and he will guard against the living as once he guarded them.»"
+  village_chronicle.text: "«In the year the river froze, the Warden of the Shard was laid beneath the hill above the mill with his key and his oath. Should the lights ever burn over his barrow, the oath has woken, and he will guard against the living as once he guarded them.»"
   hermit_journal: Wennick's notes
   hermit_journal.desc: Scrawled notes, smelling of smoke.
-  hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
+  hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the far hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
   lamb: Lamb
   nell: Nell
@@ -567,24 +571,24 @@ creature:
   rat_matriarch: the rat matriarch
 quest:
   q_lamb: The Lost Lamb
-  q_lamb.10: Tam's lamb got out at dusk and is somewhere near the wolf woods, east of the village. If I find her she'll follow me home.
+  q_lamb.10: Tam's lamb got out at dusk and is somewhere at the edge of the wolf woods, below the barrow hill. If I find her she'll follow me home.
   q_lamb.20: The lamb is following me. Bring her back to Tam.
   q_lamb.100: The lamb is home in Tam's field.
   q_wheel: The Miller's Wheel
-  q_wheel.10: "Edda's mill wheel is stuck. Three sluice levers on the mill's west wall: her grandmother said the ends up and the middle down, or the other way round."
+  q_wheel.10: "Edda's mill wheel is stuck. Three sluice levers on the mill's back wall, by the millrace: her grandmother said the ends up and the middle down, or the other way round."
   q_wheel.20: The wheel is turning. Edda will want to know.
   q_wheel.100: The mill wheel turns again, and Edda has flour to spare.
   q_fishing: The Fishing Contest
-  q_fishing.10: Rook's fishing contest. Two trout from the pond east of the well to enter. A ghost carp, which only bites at night, takes first prize.
+  q_fishing.10: Rook's fishing contest. Two trout from the pond past the tavern to enter. A ghost carp, which only bites at night, takes first prize.
   q_fishing.20: I have two trout. Time to show Rook.
   q_fishing.100: I have my prize from the Wandering Lantern's contest.
   q_trapped: Under the Rubble
-  q_trapped.10: A family is trapped under a fallen house east of Aumen's plaza. Three heaps of rubble, and two hours before the dust smothers them.
+  q_trapped.10: A family is trapped under a fallen house past Aumen's plaza, towards the crater. Three heaps of rubble, and two hours before the dust smothers them.
   q_trapped.20: The family is out. Nell is at the camp.
   q_trapped.90: I was too late. The family under the rubble did not survive.
   q_trapped.100: The Orrels are alive, and back with Nell.
   q_looters: The Burnt Quarter
-  q_looters.10: A looter gang is stripping the burnt streets east of the plaza. Odric will pay to have them cleared out.
+  q_looters.10: A looter gang is stripping the burnt streets between the plaza and the crater. Odric will pay to have them cleared out.
   q_looters.20: The looters are dealt with. Back to Odric.
   q_looters.100: The burnt quarter is quiet again.
   q_missing: "Tovin's List"
@@ -628,7 +632,7 @@ quest:
   q_shadow.30: A hooded young woman drained the crystal and sailed for Aumen on the Wyrmwind. I must follow her there.
   q_shadow.40: Aumen's great crystal has gone dark as well — she has been here too. Someone in the city must have seen her.
   q_shadow.60: Far Lantern's crystal is dark too — the first she drained. The old lamplighter of the tower may know who she is.
-  q_shadow.70: She is Sefa Vey, daughter of Corvin Vey, the last living wizard of the stabilization. He is dying of the wasting. Her house has a blue roof, east of the tower.
+  q_shadow.70: She is Sefa Vey, daughter of Corvin Vey, the last living wizard of the stabilization. He is dying of the wasting. Her house has a blue roof, just past the tower.
   q_shadow.80: I found Sefa at her father's bedside. She drains the crystals because their light holds back his wasting — for a day. She will not stop while he is dying.
   q_shadow.85: I tried to take the light from Sefa by force. She ran for the Lantern. It ends on the green.
   q_shadow.95: Sefa fled into the drift. I poured the light back into the crystals myself, and her father died without it.
@@ -645,12 +649,12 @@ quest:
   q_cure.100: Sefa brewed her father's cure. He will live, and the world will too.
   q_shadow.50: She signed Odric's ledger 'S. Vey' and sailed for Far Lantern. She buys remedies for the wasting sickness and pays in raw crystal. Who is she trying to save? No ferry I can take flies to Far Lantern — yet.
   q_passage: A Way Off Oljaer
-  q_passage.10: Captain Maelis flies a skyship from the sky-pier on Oljaer's southern edge. I should ask her about passage.
+  q_passage.10: Captain Maelis flies a skyship from the sky-pier at the end of Oljaer's pier road, past the tavern. I should ask her about passage.
   q_passage.20: Passage to Aumen costs 150 crowns for the party. I need to earn the fare.
   q_passage.30: I have the fare. Captain Maelis will sail when I tell her to.
   q_passage.100: The Wyrmwind carried us across the sky to the city shard of Aumen.
   q_mill: Wheat for the Mill
-  q_mill.10: Edda the miller needs four wheat sheaves from Tam's storm-flattened field, west of the chapel.
+  q_mill.10: Edda the miller needs four wheat sheaves from Tam's storm-flattened field, out behind the chapel.
   q_mill.20: I have the wheat. I should bring it to Edda at the mill yard.
   q_mill.100: Edda ground the wheat into flour and gave me three sacks.
   q_feast: Bread for the Harvest Feast
@@ -658,7 +662,7 @@ quest:
   q_feast.20: I have three loaves. Rook will be pleased.
   q_feast.100: Rook's feast is saved, and he paid me well.
   q_hammer: The Smith's Hammer
-  q_hammer.10: Brannoc dropped his hammer near the wolf den in the north-east woods.
+  q_hammer.10: Brannoc dropped his hammer near the wolf den, in the woods below the barrow hill.
   q_hammer.20: I found Brannoc's hammer. I should return it to the smithy.
   q_hammer.100: Brannoc has his hammer back and forged me a helm.
   q_rats: Rats in the Cellar
@@ -666,11 +670,11 @@ quest:
   q_rats.20: The cellar is clear. Rook will want to hear it.
   q_rats.100: Rook paid up, and his cellar is quiet again. The rats came up through a crack in the shard's rock.
   q_wolves: Wolves at the Fold
-  q_wolves.10: Tam asked me to kill three wolves from the den in the north-east woods.
+  q_wolves.10: Tam asked me to kill three wolves from the den in the woods below the barrow hill.
   q_wolves.20: Three wolves are dead. Tam will want to hear.
   q_wolves.100: Tam's sheep are safe. He paid what he could.
   q_moonpetal: Threads of Moonlight
-  q_moonpetal.10: Ysolde can weave a moonweave cloak from three moonpetals. They bloom on the lake shore south-east of the tavern between 21:00 and 4:00.
+  q_moonpetal.10: Ysolde can weave a moonweave cloak from three moonpetals. They bloom on the lake shore just past the tavern between 21:00 and 4:00.
   q_moonpetal.20: I have three moonpetals for Ysolde.
   q_moonpetal.100: Ysolde wove me a cloak of moonweave.
   q_bell: The Silent Bell
@@ -681,7 +685,7 @@ quest:
   q_well.10: Rook says something glints at the bottom of the village well. A rope might reach it.
   q_well.100: I fished an old key out of the well. What does it open?
   q_ledger: The Innkeeper's Ledger
-  q_ledger.10: Bandits camped north-west of the village stole Rook's ledger.
+  q_ledger.10: Bandits camped by the old oaks past the chapel field stole Rook's ledger.
   q_ledger.20: I have Rook's ledger. Time to return it.
   q_ledger.100: Rook has his ledger back.
   q_iron: Iron for the Forge
@@ -689,9 +693,9 @@ quest:
   q_iron.20: I have three lumps of iron ore for Brannoc.
   q_iron.100: Brannoc forged me a sword of fine steel.
   q_barrow: The Sunken Barrow
-  q_barrow.10: Green lights burn above the old barrow on the north hill. Mother Agathe sent me to Old Wennick, the hermit of the eastern woods.
-  q_barrow.20: Wennick gave me the barrow key. The entrance is on the north hill.
-  q_barrow.30: I have entered the barrow. Somewhere within lies the Hollow Warden. A lever in the east hall opens his gate.
+  q_barrow.10: Green lights burn above the old barrow on the hill above the mill. Mother Agathe sent me to Old Wennick, the hermit of the far woods. His campfire smoke shows where.
+  q_barrow.20: Wennick gave me the barrow key. The entrance is on the hill above the mill.
+  q_barrow.30: I have entered the barrow. Somewhere within lies the Hollow Warden. A lever in the far hall, the deepest one, opens his gate.
   q_barrow.40: The Hollow Warden is destroyed. I should tell Mother Agathe.
   q_barrow.100: The barrow is quiet again. Oljaer is safe.
 sign:
@@ -702,7 +706,7 @@ sign:
   gannet: "The Gannet: a lean, green-winged skyship, built for the long run to Far Lantern."
   far_lantern: "FAR LANTERN. The tower is closed after dark. Passage to Aumen: ask Pell."
   tavern: "THE WANDERING LANTERN — Food · Drink · Beds"
-  gnawed_sacks: Sacks of flour and oats, gnawed open. A trail of droppings leads east, through a hole in the wall.
+  gnawed_sacks: Sacks of flour and oats, gnawed open. A trail of droppings leads off behind the shelves, to a hole in the wall.
   pier: "SKY-PIER. Ferry to Aumen — ask for Captain Maelis. Do not lean on the rail."
   wyrmwind: "The Wyrmwind: an oak skyship with a drake's wings folded along her flanks. She hangs over the void, breathing slowly."
   kestrel: "The Kestrel: a lean skyship with grey drake wings, moored for the crossing to Oljaer."
@@ -751,7 +755,7 @@ bark:
   tovin:
     idle1: Hadrin, Mabbet, Old Coll… no. Not Old Coll.
   refugee:
-    idle1: The whole east quarter. Just gone.
+    idle1: The whole Ropewalk quarter. Just gone.
     idle2: There were lights down in the hole last night.
     idle3: Is the sky going to fall again?
     saved: The Orrels are out! Someone dug them out!

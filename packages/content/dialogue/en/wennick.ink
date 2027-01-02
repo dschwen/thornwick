@@ -17,7 +17,7 @@
 
 === topic_barrow ===
 { quest("q_barrow") >= 20:
-    "You have the key. The [[lever]] in the east hall opens the [[warden]]'s gate."
+    "You have the key. The [[lever]] in the far hall opens the [[warden]]'s gate."
     -> END
 }
 "So Agathe sent you. Good. The barrow is the tomb of the [[warden]], laid there to guard the shard's [[crystal]] when the world broke. Something has woken him."
@@ -28,7 +28,7 @@ Wennick fumbles in his coat and holds out a green-bronze key.
         ~ setQuest("q_barrow", 10)
     }
     ~ setQuest("q_barrow", 20)
-    "The entrance is on the north hill. The gate to his hall opens with a [[lever]] in the east hall. Go with the light."
+    "The entrance is on the hill above the mill. The gate to his hall opens with a [[lever]] in the far hall, the deepest one. Go with the light."
     -> END
 * [Not yet]
     "When you're ready, then."
@@ -39,7 +39,7 @@ Wennick fumbles in his coat and holds out a green-bronze key.
 -> END
 
 === topic_lever ===
-"In the north-east hall of the barrow. Old mechanisms, but they turn."
+"In the far hall of the barrow, as deep as it goes. Old mechanisms, but they turn."
 -> END
 
 === topic_lights ===

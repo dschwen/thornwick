@@ -38,10 +38,10 @@
 === topic_lights ===
 {
 - quest("q_barrow") == 0:
-    "Green fire above the old [[barrow]] on the northern hill. The dead do not rest there. Something has woken them. Old Wennick, the [[hermit]] in the eastern woods, once guarded the barrow's key."
+    "Green fire above the old [[barrow]] on the hill above the mill. The dead do not rest there. Something has woken them. Old Wennick, the [[hermit]] out in the far woods, once guarded the barrow's key."
     ~ setQuest("q_barrow", 10)
 - else:
-    "The lights still burn. Seek Wennick in the eastern woods, by his campfire."
+    "The lights still burn. Seek Wennick in the far woods. Follow his campfire smoke."
 }
 -> END
 
@@ -49,7 +49,7 @@
 -> topic_lights
 
 === topic_hermit ===
-"Wennick. He lives by a campfire in the eastern woods and talks to crows. He knew the barrow before any of us were born."
+"Wennick. He lives by a campfire out in the far woods, where you see the smoke rise, and talks to crows. He knew the barrow before any of us were born."
 -> END
 
 === topic_warden ===

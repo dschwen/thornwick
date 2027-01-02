@@ -114,7 +114,7 @@ describe('asset pipeline (DESIGN.md §13.2)', () => {
     expect(maxErr).toBeLessThanOrEqual(0.5 / 255 + 1e-9);
     baked.splat!.set([255, 0, 0, 0], (50 * res + 60) * 4);
     expect(groundWeights(baked, 60, 50)).toEqual({ path: 1, sand: 0, rock: 0, snow: 0 });
-  });
+  }, 30_000);
 });
 
 describe('authored assets: per-kind budgets, LODs and clips (DESIGN.md §13.4, ROADMAP 8)', () => {

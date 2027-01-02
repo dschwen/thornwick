@@ -72,7 +72,7 @@
 }
 { flag("strike_over"):
     { flag("strike_over") == "refugees":
-        "The Aumen folk are working the south face. At guild rates, as you made me promise." A pause. "They are better masons than ours. Don't repeat that."
+        "The Aumen folk are working the lower face. At guild rates, as you made me promise." A pause. "They are better masons than ours. Don't repeat that."
     - else:
         "The road is open. The guild remembers its friends."
     }
