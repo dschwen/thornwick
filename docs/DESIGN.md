@@ -1222,8 +1222,8 @@ build rejects an id used twice across all regions and states.
 
 ### 13.3 Characters & animation
 
-- Shared clip vocabulary (`idle`, `walk`, `attack`, `cast`, `hit`, `die`, `sleep`, `work`,
-  `pray`) played through `THREE.AnimationMixer` with cross-fades and one-shots.
+- Shared clip vocabulary (`idle`, `walk`, `run`, `attack`, `cast`, `hit`, `die`, `sleep`,
+  `work`, `pray`) played through `THREE.AnimationMixer` with cross-fades and one-shots.
 - The reference setting uses **procedural rigs** (human, skeleton, wolf). Joints are
   `THREE.Bone`s, and all parts are merged into one rigidly weighted `SkinnedMesh` with vertex
   colours, so a character is one draw call per pass.
@@ -1236,6 +1236,52 @@ build rejects an id used twice across all regions and states.
     legs (0.5, character colour); a TSL node does the recolour.
   - Clips inside a GLB override the built-in ones by name.
 - Root motion is *not* used. The sim moves characters, and animation speed matches velocity.
+  Above 4.6 m/s a character plays `run` instead of `walk`.
+
+### 13.4 Authored bodies, creatures and props (ROADMAP 8) ✅
+
+- **One set of clips.** The keyframes live in `apps/client/src/render/clipdata.ts`.
+  `tools/blender/export_clips.ts` writes them to `tools/blender/clips.json`, and
+  `build_assets.py` bakes them into every rig as Blender actions (NLA tracks, exported in
+  ACTIONS mode, keyed channels only). The GLB and the procedural fallback therefore
+  animate identically. A test fails if `clips.json` falls behind `clipdata.ts`.
+- **Parametric bodies.** `rig_layout(height, build)` places the joints, and
+  `body_graph(skeleton, height, build)` grows the Skin-modifier body. Variants:
+  - `human` and `skeleton`;
+  - `warden`: taller and broader, with pauldrons, a breastplate and a spiked crown;
+  - `shade`: a hooded robe.
+- **Sockets.** Each body also carries non-deforming `socket_handR|handL|head|spine|hips`
+  bones at those joints. The client hangs weapons, shields and armour on a socket when the
+  body has one, else on the joint itself.
+- **Creatures.** `creature_wolf`, `creature_rat` and `creature_crawler` are skinned
+  quadrupeds (joints `body`, `head`, `tail`, `legFL…legBR`) with the quadruped clips.
+  - The hollow warden uses `warden` and the rime shade `shade`; both crawlers use
+    `crawler`.
+  - Without their GLBs, warden and shade fall back to the procedural skeleton and the
+    crawler to the wolf rig.
+- **Props.** A usable or ground item whose def has a `prop_<def>.glb` draws that instead
+  of the procedural shape. This covers the mine cart, rails and ore at the Deep Cut, the
+  lens gear, and the refugee tents at Vesk Tor and in the Aumen camp.
+- **Building kits.** There is one kit per culture: `kit_timber` (Oljaer), `kit_stone`
+  (Aumen), `kit_plaster` (Far Lantern) and `kit_ice` (Vesk Tor). A region's `culture`
+  field picks the kit (the default is ice on a cold shard, otherwise timber).
+  - So far the kits supply the corner posts (scaled to wall height) and the door lintels.
+  - Walls, windows and roofs are still generated to fit each house's footprint.
+- **Portraits.** `--portraits` renders a 128 px Cycles head shot of each class from the
+  human body. The pipeline copies them to `assets/portraits/`, and the creation screen
+  shows the chosen class's portrait.
+- **Budgets.** `npm run pipeline -- --check` applies per-kind limits:
+  - characters: 12k triangles, 400 KB;
+  - creatures: 8k triangles, 300 KB;
+  - props: 4k triangles, 200 KB;
+  - kits: 3k triangles, 150 KB;
+  - everything else: 20k triangles, 1.5 MB;
+  - a LOD1 over 500 triangles may keep at most 70 % of them.
+
+  The index records each rig's clips, and the pipeline tests check every shipped model
+  against these limits.
+- **Lineup.** `BENCH_LINEUP=1 tools/gpu/bench.sh` stands one of each body by the Vesk Tor
+  mine carts on the real GPU and saves `lineup.png`.
 
 ## 14. Tools & editor
 
@@ -1470,7 +1516,7 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 | Replay | Vitest | recorded command logs must yield identical end-state hashes |
 | Render LOD | Vitest | quadtree covers the region exactly once, leaves near focus, skirts below edges, grid heights match; impostor cell mapping round-trips over the hemisphere; hair palette stays natural |
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
-| Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
+| Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check; per-kind budgets (character, creature, prop, kit) and the LOD1 ratio, every shipped model within them, every rig carrying the ten clips, `clips.json` in step with `clipdata.ts`; `BENCH_LINEUP=1` GPU screenshot of every body |
 | Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3); two-finger pinch and pan steps, ground metres per pixel; long press and two-finger tap thresholds, touch drop targets, the phone's starting and top quality; fog grids (bits, base64, resized regions refused) and sight (radius, walls) |
 | Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; a newcomer starting with the leader they built; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
 | Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard; the creation screen building a leader by point-buy, Brenna joining in dialogue, a level-up badge opening a talent choice and a skill point, and a companion parting ways; the confront fight at the Lantern until Sefa flees; booting into Vesk Tor with its own fog grid and going down the Deep Cut; the journal's Side quests tab and folded finished quests; a long press opening the context menu (a short tap not), a two-finger tap pausing and resuming; and a `mobile` project (Pixel 5 held sideways) starting a game from the title screen by touch, checking 44 px targets, the folded log, the party row and the low preset, and dragging an item between members with a finger |
@@ -1624,3 +1670,4 @@ has no GPU, and a shared desktop GPU is noisy.
 | 2027-01-02 | Story conditions on barks, schedules and stock; a held conditional schedule replaces the whole routine | One condition type in data covers NPCs reacting to deeds without new Ink or scripts. Replacing the whole routine lets a disaster change someone's day, instead of patching one hour at a time |
 | 2027-01-02 | Region themes and surfaces live in a pure module | What the audio says about a place is data and small functions (`themes.ts`), tested without Web Audio. `audio.ts` stays the only code that touches an AudioContext |
 | 2027-01-02 | Touch gestures judged by event timestamps | Timers and input events can be handled out of order on a busy main thread, which is common on phones and in software rendering; the times the browser stamped on the events are what the finger did |
+| 2027-01-02 | Engine clips baked into the authored rigs from one source; every new model falls back to a procedural rig | `clipdata.ts` → `clips.json` → Blender keeps authored and procedural animation identical, and a missing GLB never breaks a creature. Building kits start with posts and lintels; walls and roofs stay generated to fit each footprint |

@@ -7,6 +7,11 @@ e2e tests, and a DESIGN.md update (§19 traceability rows, §23 decisions).
 
 Sizes are rough: **S** is one session, **M** is two or three, **L** is more.
 
+**Status (2027-01-02):** all nine workstreams are implemented, tested and recorded in
+DESIGN.md (§19 traceability, §23 decisions); ✅ marks each. One check is still open: a
+play-through on a real phone (7; the e2e suite covers an emulated one). The "Where things
+stand" table below is the starting point the plan was written from.
+
 ## Where things stand
 
 | Area | Today |
@@ -39,7 +44,7 @@ Sizes are rough: **S** is one session, **M** is two or three, **L** is more.
 
 ---
 
-## 1. Story: choices and endings (M)
+## 1. Story: choices and endings (M) ✅
 
 **Goal.** The bedside scene becomes a real choice with three endings, as §12.4's
 *Next* line already promises.
@@ -69,7 +74,7 @@ Sizes are rough: **S** is one session, **M** is two or three, **L** is more.
 - An e2e that drives the confront fight far enough for Sefa to leave.
 - Locale: every new line exists in en and de (the existing locale test).
 
-## 2. A new shard: Vesk Tor (L)
+## 2. A new shard: Vesk Tor (L) ✅
 
 **Goal.** A fourth island that breaks the pattern. For once the player arrives
 *before* Sefa. It also stretches the region and asset tools on a new biome.
@@ -105,7 +110,7 @@ the guild.
 - The ferry voyage to Vesk Tor in the shards test.
 - An e2e that boots into `vesk_tor` and checks the fog grid and a dungeon portal.
 
-## 3. Side quests and NPC life (M, then S per area)
+## 3. Side quests and NPC life (M, then S per area) ✅
 
 **Goal.** Two or three side quests per settlement, and towns that react to what has
 happened.
@@ -132,7 +137,7 @@ happened.
 - One headless quest run per new quest in `gameplay.test.ts`.
 - A bark-condition unit test.
 
-## 4. Combat depth (M)
+## 4. Combat depth (M) ✅
 
 **Goal.** Fights that ask for tactics rather than focus-fire.
 
@@ -165,7 +170,7 @@ happened.
 - AI role tests on fixed seeds (the caster keeps its distance, the skirmisher flees).
 - The determinism test still matches when effects are active.
 
-## 5. Your own leader, companions found in the world, levelling (L)
+## 5. Your own leader, companions found in the world, levelling (L) ✅
 
 **Goal.** The player creates the leader and starts alone. The four written companions
 are met, recruited and lost during the game, in the way of Baldur's Gate. On every
@@ -231,7 +236,7 @@ member becomes the leader and the other three count as recruited.
 - An e2e that creates a leader, talks to Brenna, sees her join and finds her portrait
   in the HUD.
 
-## 6. Audio pass (S–M)
+## 6. Audio pass (S–M) ✅
 
 **Goal.** Audio is already there; this makes it say more about place and state.
 
@@ -252,7 +257,7 @@ member becomes the leader and the other three count as recruited.
   recorded source.
 - A unit test that maps surfaces to footstep sounds.
 
-## 7. Mobile polish (S–M)
+## 7. Mobile polish (S–M) ✅
 
 **Goal.** Fully playable on a phone or tablet over the LAN.
 
@@ -275,7 +280,7 @@ member becomes the leader and the other three count as recruited.
 - A Playwright mobile viewport project (Pixel-class emulation) that runs the smoke
   test.
 
-## 8. Better-looking assets (M–L, ongoing)
+## 8. Better-looking assets (M–L, ongoing) ✅
 
 **Goal.** Replace the procedural stand-ins with Blender-built models, headless.
 
@@ -300,7 +305,7 @@ member becomes the leader and the other three count as recruited.
 - Pipeline tests for the new LOD levels and budgets.
 - A GPU screenshot check of the character lineup.
 
-## 9. Real-GPU performance (S)
+## 9. Real-GPU performance (S) ✅
 
 **Goal.** A measured baseline on the 1050 Ti, kept up to date after each milestone.
 

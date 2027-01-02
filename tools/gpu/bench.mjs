@@ -29,6 +29,7 @@ async function measure(browser, backend, preset, scene) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${URL_BASE}?quality=${preset}${backend === 'webgl' ? '&webgl' : ''}${scene.endsWith('-nofog') ? '&fog=0' : ''}`);
   await page.getByRole('button', { name: 'New Game' }).click();
+  await page.getByRole('button', { name: 'Begin' }).click(); // the leader-creation screen (ROADMAP 2)
   await page.waitForFunction(() => (window.__game?.()?.cw?.party?.().length ?? 0) >= 1, null, { timeout: 120_000 });
   const setup = SCENE_SETUP[scene];
   if (setup) {
@@ -101,6 +102,7 @@ if (process.env.BENCH_LINEUP) {
   page.on('console', (m) => m.text().includes('[rig]') && errors.push(m.text()));
   await page.goto(`${URL_BASE}?quality=${PRESETS[0] === 'low' && PRESETS.length > 1 ? 'high' : PRESETS[0]}`);
   await page.getByRole('button', { name: 'New Game' }).click();
+  await page.getByRole('button', { name: 'Begin' }).click(); // the leader-creation screen (ROADMAP 2)
   await page.waitForFunction(() => (window.__game?.()?.cw?.party?.().length ?? 0) >= 1, null, { timeout: 120_000 });
   await page.evaluate(() => {
     const g = window.__game();
