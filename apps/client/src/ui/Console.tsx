@@ -13,7 +13,7 @@ const HELP = [
   '— developer (dev mode) —',
   'give <item> [qty] · spawn <creature|item> <def> (at cursor)',
   'tp <region> [x z] · time <minutes> · flag <name> <value>',
-  'quest <id> <stage> · heal · kill (hovered) · god on|off · export',
+  'quest <id> <stage> · heal · kill (hovered) · god on|off · reveal [region] · export',
 ];
 
 /** Developer console (`~`): debug commands map to dev ops (rejected by non-dev hosts). */
@@ -79,6 +79,10 @@ export function Console() {
         break;
       case 'god':
         dev({ op: 'god', on: a[0] !== 'off' });
+        break;
+      case 'reveal':
+        // Lift the fog of war over a region (DESIGN.md §15.1).
+        dev({ op: 'revealMap', ...(a[0] ? { region: a[0] } : {}) });
         break;
       case 'export':
         dev({ op: 'exportRegion', region: a[0] ?? g.world.region });

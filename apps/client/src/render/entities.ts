@@ -370,6 +370,8 @@ export class EntityViews {
   readonly proxies: THREE.Object3D[] = [];
   selected = new Set<number>();
   hovered: number | null = null;
+  /** Views the fog of war keeps out of sight (DESIGN.md §15.1): not drawn, not picked. */
+  hide: ((e: ClientEntity) => boolean) | null = null;
   private readonly tmp = new THREE.Vector3();
 
   constructor(private readonly cw: ClientWorld, private world: StaticWorld) {
@@ -569,7 +571,7 @@ export class EntityViews {
     this.frame++;
     for (const v of this.views.values()) {
       const s = v.e.s;
-      if (s.lv && this.hiddenLevels.has(s.lv)) {
+      if ((s.lv && this.hiddenLevels.has(s.lv)) || this.hide?.(v.e)) {
         v.obj.visible = false;
         continue;
       }
@@ -681,7 +683,7 @@ export class EntityViews {
     const hits = raycaster.intersectObjects(this.proxies, true);
     for (const h of hits) {
       const id = h.object.userData.entity as number | undefined;
-      if (id !== undefined && this.views.has(id)) return id;
+      if (id !== undefined && this.views.get(id)?.obj.visible) return id;
     }
     return null;
   }

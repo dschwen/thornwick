@@ -52,6 +52,12 @@ export interface PlayerState {
   god: boolean;
   inCombat: boolean;
   journalDirty: boolean;
+  /** Fog of war (DESIGN.md §15.1): explored cells by region, one bit each. Saved. */
+  explored: Record<string, Uint8Array>;
+  /** Cells explored since the host last sent them, by region. */
+  fogNew: Record<string, number[]>;
+  /** Send the whole grid next time (after a dev reveal). */
+  fogResend: boolean;
 }
 
 export interface QuestState {
@@ -231,6 +237,9 @@ export class Simulation {
         god: false,
         inCombat: false,
         journalDirty: true,
+        explored: {},
+        fogNew: {},
+        fogResend: false,
       };
       this.players.set(id, p);
     } else {

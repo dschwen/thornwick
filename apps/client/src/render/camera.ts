@@ -57,6 +57,11 @@ export class TacticalCamera {
    * feeds its position to `track` every frame while this is on.
    */
   tracking = false;
+  /**
+   * Where the player may look (the fog of war's leash, DESIGN.md §15.1): pans and glides
+   * stop at its edge. Following a character is never held back.
+   */
+  allowed: ((x: number, z: number) => boolean) | null = null;
 
   jumpTo(x: number, z: number): void {
     this.targetFocus.set(x, 0, z);
@@ -66,6 +71,7 @@ export class TacticalCamera {
   /** Glide the view to a point the player picked (stops following). */
   glideTo(x: number, z: number): void {
     this.tracking = false;
+    if (this.allowed && !this.allowed(x, z)) return;
     this.targetFocus.set(x, 0, z);
   }
 
@@ -79,8 +85,20 @@ export class TacticalCamera {
     this.tracking = false;
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
-    this.targetFocus.x += right * cos - forward * sin;
-    this.targetFocus.z += -right * sin - forward * cos;
+    const fx = this.targetFocus.x;
+    const fz = this.targetFocus.z;
+    const dx = right * cos - forward * sin;
+    const dz = -right * sin - forward * cos;
+    this.targetFocus.x += dx;
+    this.targetFocus.z += dz;
+    // The leash: slide along its edge if one axis is still free, else stay put. A view
+    // already outside it (the fog arrived late) is not held.
+    const ok = this.allowed;
+    if (ok && ok(fx, fz) && !ok(this.targetFocus.x, this.targetFocus.z)) {
+      if (ok(fx + dx, fz)) this.targetFocus.set(fx + dx, 0, fz);
+      else if (ok(fx, fz + dz)) this.targetFocus.set(fx, 0, fz + dz);
+      else this.targetFocus.set(fx, 0, fz);
+    }
     const size = this.world.terrain.size;
     this.targetFocus.x = clamp(this.targetFocus.x, 0, size);
     this.targetFocus.z = clamp(this.targetFocus.z, 0, size);

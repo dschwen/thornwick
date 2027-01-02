@@ -18,6 +18,7 @@ import { Rain } from './render/weather';
 import { InteriorProbe } from './render/probe';
 import { CutscenePlayer } from './cutscene';
 import { ShardSky } from './render/sky';
+import { FogView } from './render/shroud';
 import { VoyageFlight } from './render/voyage';
 import { writeSave } from './saves';
 import { autoPauseOptions, settings, type Quality } from './settings';
@@ -33,7 +34,10 @@ interface Floating {
   born: number;
 }
 
-const FOG_CELL = 8;
+/** How far past explored ground the view may be panned (DESIGN.md §15.1). */
+const FOG_LEASH = 12;
+/** `?fog=0` shows the whole world (debugging). */
+const FOG_ENABLED = typeof location === 'undefined' || new URLSearchParams(location.search).get('fog') !== '0';
 
 /**
  * One play session: connects a transport to the client mirror, renders the region
@@ -74,9 +78,10 @@ export class Game {
   private last = performance.now();
   private running = true;
   private fogTimer = 0;
+  /** Fog of war (DESIGN.md §15.1): explored grids from the server, what is in sight now. */
+  readonly fog: FogView;
   /** The character that led the last move order: the view follows and recentres on it. */
   lastMoved: number | null = null;
-  readonly explored = new Map<string, Uint8Array>();
   private benchFrames: number[] = [];
   private welcome: Extract<ServerMsg, { t: 'welcome' }> | null = null;
   private readonly tmp = new THREE.Vector3();
@@ -90,6 +95,7 @@ export class Game {
     readonly transport: Transport,
     readonly opts: { name: string; token?: string; saveId?: string; saveName?: string },
   ) {
+    this.fog = new FogView((tex, extent) => engine.setFogMap(tex, extent));
     this.layer = document.createElement('div');
     this.layer.className = 'world-ui';
     document.body.appendChild(this.layer);
@@ -151,6 +157,10 @@ export class Game {
         return;
       case 'craft':
         ui.craft.value = m;
+        return;
+      case 'fog':
+        this.fog.receive(m);
+        ui.explored.value++;
         return;
       case 'journal': {
         const before = new Map(ui.journal.value.quests.map((q) => [q.id, q.stage]));
@@ -424,6 +434,13 @@ export class Game {
       this.fx = new Fx(world);
       this.overlays = new Overlays(world);
       this.cam = new TacticalCamera(world);
+      // Fog of war: the view stays near explored ground; creatures show only in sight,
+      // everything else once its ground has been explored (own parties always).
+      this.cam.allowed = (x, z) => !FOG_ENABLED || this.fog.nearExplored(x, z, FOG_LEASH);
+      this.views.hide = (e) => {
+        if (!FOG_ENABLED || e.s.owner || e.s.x === undefined) return false;
+        return e.s.t === 'actor' ? !this.fog.visible(e.s.x, e.s.z ?? 0) : !this.fog.explored(e.s.x, e.s.z ?? 0);
+      };
       scene.add(this.views.group, this.fx.group, this.overlays.group);
     } else {
       this.views.setWorld(world);
@@ -444,13 +461,7 @@ export class Game {
     this.engine.setLightSpots(world.lights);
     audio.setState({ ambience: world.def.ambience, music: world.def.music });
     this.engine.setGrade(db.bundle.grades.find((g) => g.id === (world.def.grade ?? (world.def.kind === 'dungeon' ? 'crypt' : 'village'))));
-    if (!this.explored.has(id)) {
-      const n = Math.ceil(world.terrain.size / FOG_CELL);
-      const saved = localStorage.getItem(`fog:${ui.world.value || 'local'}:${id}`);
-      const arr = new Uint8Array(n * n);
-      if (saved) arr.set(Uint8Array.from(atob(saved), (c) => c.charCodeAt(0)).subarray(0, n * n));
-      this.explored.set(id, arr);
-    }
+    this.fog.setWorld(world);
   }
 
   /** Take the current region's terrain, props and grass out of the scene. */
@@ -939,42 +950,23 @@ export class Game {
     }
   }
 
-  private updateFog(dt: number): void {
+  /**
+   * Fog of war per frame: the shroud is on in play (not in cutscenes or voyages), and four
+   * times a second what is in sight is worked out from every party here (DESIGN.md §15.1).
+   */
+  private updateFog(dt: number, cutscene: boolean): void {
+    this.engine.fogOn.value = FOG_ENABLED && this.fog.active && !cutscene && !this.voyage ? 1 : 0;
     this.fogTimer -= dt;
     if (this.fogTimer > 0) return;
-    this.fogTimer = 0.5;
-    const fog = this.explored.get(this.world.region);
-    if (!fog) return;
-    const n = Math.ceil(this.world.terrain.size / FOG_CELL);
-    const r = this.world.def.kind === 'dungeon' ? 2 : 3;
-    let changed = false;
-    for (const p of this.cw.party()) {
-      if (p.s.region !== this.world.region) continue;
-      const cx = Math.floor((p.s.x ?? 0) / FOG_CELL);
-      const cz = Math.floor((p.s.z ?? 0) / FOG_CELL);
-      for (let dz = -r; dz <= r; dz++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (dx * dx + dz * dz > r * r + 1) continue;
-          const x = cx + dx;
-          const z = cz + dz;
-          if (x < 0 || z < 0 || x >= n || z >= n) continue;
-          if (!fog[z * n + x]) {
-            fog[z * n + x] = 1;
-            changed = true;
-          }
-        }
-      }
+    this.fogTimer = 0.25;
+    const viewers: { x: number; z: number }[] = [];
+    for (const e of this.cw.entities.values()) {
+      const s = e.s;
+      if (s.t === 'actor' && s.owner && !s.dead && s.region === this.world.region && s.x !== undefined) viewers.push({ x: s.x, z: s.z ?? 0 });
     }
-    if (changed) {
-      ui.explored.value++;
-      let bin = '';
-      for (const b of fog) bin += String.fromCharCode(b);
-      localStorage.setItem(`fog:${ui.world.value || 'local'}:${this.world.region}`, btoa(bin));
-    }
-  }
-
-  fogCell(): number {
-    return FOG_CELL;
+    const before = this.fog.version;
+    this.fog.update(viewers);
+    if (this.fog.version !== before) ui.explored.value++;
   }
 
   private insideBuilding = (b: Building): boolean => {
@@ -1059,7 +1051,7 @@ export class Game {
       sc.grass.update(focus, 70);
       sc.grass.wind.value = 0.4 + 1.8 * this.engine.weather.wind;
     }
-    this.updateFog(dt);
+    this.updateFog(dt, !!frame);
     this.updateLayer(now);
     const fwd = this.engine.camera.getWorldDirection(this.tmp);
     audio.setListener(this.cam.focus.x, this.cam.focus.y, this.cam.focus.z, fwd.x, fwd.z);

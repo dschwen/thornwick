@@ -117,6 +117,11 @@ export type PlayerMsg =
     }
   | { t: 'shop'; shop: string; merchant: number; stock: { item: string; qty: number; price: number }[]; sellMul: number; repairs: boolean; open: boolean }
   | { t: 'craft'; station: number; kind: string; recipes: string[] }
+  /**
+   * Fog of war (DESIGN.md §15.1), to its player only: `full` grids (base64 bitsets, on
+   * join and after a reveal) or the cells explored since the last message.
+   */
+  | { t: 'fog'; full?: Record<string, string>; add?: Record<string, number[]> }
   | { t: 'journal'; quests: QuestStatus[]; keywords: string[]; flags: Record<string, number | string | boolean>; playerFlags?: Record<string, number | string | boolean> }
   | { t: 'save'; data: string }
   /** A portable character file of the player's party (DESIGN.md §17). */

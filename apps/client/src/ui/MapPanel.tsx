@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { fogHas, fogIndex, fogSpec } from '@world/shared';
 import { bundle, db } from '../content';
 import { t } from '../i18n';
 import { groundInfo } from '../render/terrain';
@@ -100,19 +101,16 @@ export function MapPanel() {
     const base = baseMap(region);
     if (base) ctx.drawImage(base, 0, 0, size, size);
     // Fog of war.
-    const fog = g.explored.get(region);
-    const cell = g.fogCell();
+    // Fog of war (DESIGN.md §15.1): the explored grid the server sent for this region.
+    const fog = g.fog.gridOf(region);
+    const spec = fogSpec(w);
     if (fog) {
-      const n = Math.ceil(w.terrain.size / cell);
+      const { n, cell } = spec;
       ctx.fillStyle = 'rgba(11,9,6,0.92)';
       const px = (i: number): number => Math.round(i * cell * scale);
-      for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) if (!fog[z * n + x]) ctx.fillRect(px(x), px(z), px(x + 1) - px(x), px(z + 1) - px(z));
+      for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) if (!fogHas(fog, z * n + x)) ctx.fillRect(px(x), px(z), px(x + 1) - px(x), px(z + 1) - px(z));
     }
-    const explored = (x: number, z: number): boolean => {
-      if (!fog) return true;
-      const n = Math.ceil(w.terrain.size / cell);
-      return !!fog[Math.floor(z / cell) * n + Math.floor(x / cell)];
-    };
+    const explored = (x: number, z: number): boolean => !fog || fogHas(fog, fogIndex(spec, x, z));
     if (settings.value.showMarkers) {
       ctx.fillStyle = '#ffd54a';
       for (const m of questMarkers(region)) {
@@ -128,7 +126,7 @@ export function MapPanel() {
     for (const e of g.cw.entities.values()) {
       const s = e.s;
       if (s.t !== 'actor' || s.region !== region || s.x === undefined) continue;
-      if (!explored(s.x, s.z ?? 0)) continue;
+      if (!explored(s.x, s.z ?? 0) || (!s.owner && !g.fog.visible(s.x, s.z ?? 0))) continue;
       ctx.fillStyle = s.owner === g.cw.playerId ? '#5dff8a' : s.owner ? '#5ab0ff' : s.dead ? '#555' : s.hostile ? '#ff4a3a' : '#f0e0b0';
       ctx.beginPath();
       ctx.arc(s.x * scale, (s.z ?? 0) * scale, s.owner ? 4 : 3, 0, Math.PI * 2);

@@ -67,6 +67,7 @@ export function mergeShardSaves(
       const st = base.ensurePlayer(pid, rec.name, rec.locale);
       st.keywords = new Set(rec.keywords);
       st.flags = { ...rec.flags };
+      st.explored = Object.fromEntries(Object.entries(rec.explored).map(([r, b]) => [r, b.slice()]));
     }
   }
   return serializeSave(base);

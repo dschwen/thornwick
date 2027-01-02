@@ -9,6 +9,7 @@ export * from './world/navgrid';
 export * from './world/worldgen';
 export * from './world/markers';
 export * from './world/felling';
+export * from './world/fog';
 export * from './sim/commands';
 export * from './sim/simulation';
 export * from './sim/script';

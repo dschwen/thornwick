@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { CLEAR, type Weather } from '@world/shared';
-import { float, mix, mrt, normalView, output, pass, renderOutput, screenUV, texture3D, uniform, vec4 } from 'three/tsl';
+import { dot, float, getViewPosition, mix, mrt, normalView, output, pass, renderOutput, screenUV, select, texture, texture3D, uniform, vec3, vec4 } from 'three/tsl';
 import { lut3D } from 'three/addons/tsl/display/Lut3DNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
@@ -94,6 +94,41 @@ export class Engine {
   private spots: LightSpot[] = [];
   private lightTimer = 0;
   private readonly vignette = uniform(0.35);
+  /**
+   * Fog of war shroud (DESIGN.md §15.1): a byte per cell (see FogView) over `fogExtent`
+   * metres, darkening what was never seen and dimming what is out of sight. `fogOn` 0
+   * shows everything (cutscenes, voyages, `?fog=0`).
+   */
+  private fogMap: THREE.Texture = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat, THREE.UnsignedByteType);
+  private readonly fogExtent = uniform(1);
+  readonly fogOn = uniform(0);
+  /** The shroud's texture nodes in the current pipelines (each samples at its own uv). */
+  private fogNodes: { value: THREE.Texture }[] = [];
+
+  setFogMap(map: THREE.Texture, extent: number): void {
+    this.fogMap = map;
+    this.fogExtent.value = extent;
+    for (const n of this.fogNodes) n.value = map;
+  }
+
+  /**
+   * The shroud over a lit scene colour: each pixel's ground position from the depth
+   * buffer, looked up in the fog texture. Never seen: black; seen before: dim and grey;
+   * in sight: untouched. The sky, and anything off the region's grid, is left alone.
+   */
+  private shroud(color: THREE.Node, depth: THREE.Node): THREE.Node {
+    const d = (depth as unknown as ReturnType<typeof float>).x;
+    const view = getViewPosition(screenUV, d, uniform(this.camera.projectionMatrixInverse));
+    const world = uniform(this.camera.matrixWorld).mul(vec4(view, 1));
+    const uv = world.xz.div(this.fogExtent);
+    const node = texture(this.fogMap, uv);
+    this.fogNodes.push(node as unknown as { value: THREE.Texture });
+    const onGrid = uv.x.greaterThanEqual(0).and(uv.x.lessThanEqual(1)).and(uv.y.greaterThanEqual(0)).and(uv.y.lessThanEqual(1)).and(d.lessThan(0.99999));
+    const v = mix(float(1), select(onGrid, node.r, float(1)), this.fogOn);
+    const c = color as unknown as ReturnType<typeof vec4>;
+    const grey = vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)));
+    return vec4(mix(grey, c.rgb, v.mul(v)).mul(v), c.a) as unknown as THREE.Node;
+  }
   /**
    * Colour grade (DESIGN.md §10.1): the region's look as three 3D LUTs (day, golden hour,
    * night), blended by these weights from the sun's height.
@@ -234,7 +269,19 @@ export class Engine {
     this.pipelineDof?.dispose();
     this.pipeline = null;
     this.pipelineDof = null;
-    if (!this.profile.post) return;
+    this.fogNodes = [];
+    if (!this.profile.post) {
+      // Low has no post chain, but the shroud is not optional: one cheap pass for it.
+      try {
+        const scenePass = pass(this.scene, this.camera);
+        this.pipeline = new THREE.RenderPipeline(this.renderer);
+        this.pipeline.outputNode = this.shroud(scenePass.getTextureNode('output') as unknown as THREE.Node, scenePass.getTextureNode('depth') as unknown as THREE.Node) as never;
+      } catch (err) {
+        console.warn('[engine] shroud pass unavailable', err);
+        this.pipeline = null;
+      }
+      return;
+    }
     try {
       this.pipeline = this.makePipeline(false);
       // Depth of field is a full-screen pass that is idle outside dialogue, so it lives in
@@ -258,6 +305,8 @@ export class Engine {
       const tex = scenePass.getTextureNode('output');
       color = vec4(tex.rgb.mul(aoPass.getTextureNode().r), tex.a) as unknown as THREE.Node;
     }
+    // The shroud before bloom: never-seen ground must not glow through it.
+    color = this.shroud(color, scenePass.getTextureNode('depth') as unknown as THREE.Node);
     if (withDof) {
       // Dialogue close-ups soften what is not the speaker (DESIGN.md §10.1). High/ultra only.
       const blurred = dof(color as never, scenePass.getViewZNode(), this.focusDistance, 6, 1.2);

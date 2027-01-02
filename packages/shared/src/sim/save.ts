@@ -1,4 +1,5 @@
 import { applyFelled } from '../world/felling';
+import { fogDecode, fogEncode, fogSpec } from '../world/fog';
 import { rebuildRegionStates } from './story';
 import { COMPONENT_NAMES, type Components } from '../components';
 import type { Entity } from '../ecs';
@@ -30,7 +31,8 @@ export interface SaveGame {
   kills: Record<string, number>;
   shopStock: Record<string, Record<string, number>>;
   timers: { at: number; script: string; args: Record<string, unknown> }[];
-  players: { id: string; name: string; keywords: string[]; flags?: Record<string, FlagValue> }[];
+  /** `fog`: explored cells by region (base64 bitsets, DESIGN.md §15.1). */
+  players: { id: string; name: string; keywords: string[]; flags?: Record<string, FlagValue>; fog?: Record<string, string> }[];
   entities: SavedEntity[];
   removedAuthored: string[];
   navOverrides: Record<string, { x: number; z: number; block: boolean }[]>;
@@ -74,7 +76,7 @@ export function serializeSave(sim: Simulation): SaveGame {
     kills: clone(sim.kills),
     shopStock: clone(sim.shopStock),
     timers: clone(sim.timers),
-    players: [...sim.players.values()].map((p) => ({ id: p.id, name: p.name, keywords: [...p.keywords], flags: { ...p.flags } })),
+    players: [...sim.players.values()].map((p) => ({ id: p.id, name: p.name, keywords: [...p.keywords], flags: { ...p.flags }, fog: Object.fromEntries(Object.entries(p.explored).map(([r, b]) => [r, fogEncode(b)])) })),
     entities,
     removedAuthored: [...sim.removedAuthored],
     navOverrides,
@@ -179,6 +181,10 @@ export function loadSave(sim: Simulation, raw: Record<string, unknown>): void {
     const st = sim.ensurePlayer(p.id, p.name);
     for (const k of p.keywords) st.keywords.add(k);
     Object.assign(st.flags, p.flags ?? {});
+    for (const [r, b64] of Object.entries(p.fog ?? {})) {
+      const bits = sim.regions.has(r) ? fogDecode(fogSpec(sim.region(r)), b64) : null;
+      if (bits) st.explored[r] = bits;
+    }
   }
   // Everything restored counts as touched so the next save keeps it.
   for (const se of s.entities) sim.touched.add(se.id);

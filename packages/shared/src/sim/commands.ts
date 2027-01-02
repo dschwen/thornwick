@@ -54,6 +54,7 @@ export type DevOp =
   | { op: 'moveEntity'; id: number; x: number; z: number }
   | { op: 'delete'; id: number }
   | { op: 'teleport'; region: string; x: number; z: number }
+  | { op: 'revealMap'; region?: string }
   | { op: 'give'; item: string; qty: number }
   | { op: 'flag'; name: string; value: number | string | boolean }
   | { op: 'quest'; id: string; stage: number }

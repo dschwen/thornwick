@@ -1163,6 +1163,34 @@ known topics), auto-mapped fog-of-war map with quest hints, spellbook, options
 (quality, volumes, language, accessibility, "hold" vs "toggle" tactical key), rebindable
 keys. Panel headers drag their windows. The current bindings are listed in README.md.
 
+### 15.1 Fog of war
+
+Panning must not spoil what the party has not found. Each region is a grid of cells:
+8 m outdoors, 4 m in dungeons (`world/fog.ts`, shared by server and client).
+
+- **Explored (server):** twice a second on the host's network clock (so also while
+  paused), every living party member reveals the cells it sees. Outdoors that is a 24 m
+  radius; in dungeons 16 m, and walls and closed doors stop it (`NavGrid.sightClear`,
+  sampled at five points per cell). Co-op players share what any party explores. The grid
+  is one bit per cell, kept in the player's record, saved with it (base64), carried
+  across region shards in the hand-off, and sent to its player only: whole on join, then
+  just the new cells. A player who leaves a persistent world keeps their record
+  (keywords, own flags, map) for when they come back.
+- **In sight (client):** four times a second, the same sight rules from every party in
+  the region. A byte per cell (never seen / seen before / in sight now) is uploaded as a
+  texture.
+- **Shroud:** a screen pass rebuilds each pixel's ground position from the depth buffer
+  and looks it up: never seen is black, seen before is dimmed and greyed, in sight is
+  untouched. It runs before bloom in the post chain, and as its own pass on *low* (which
+  has no post chain). The sky and anything off the grid are left alone; cutscenes and
+  voyages show everything.
+- **What is drawn:** creatures only in sight; items and usables once their ground is
+  explored; the player's own party always. Hidden views cannot be picked. The map panel
+  follows the same rules.
+- **Camera leash:** pans and glides stop 12 m past explored ground, sliding along the
+  edge; following a character is never held back.
+- Dev: `reveal [region]` in the console (`revealMap`), and `?fog=0` to turn it all off.
+
 ## 16. Audio
 
 - Web Audio graph: master → {music, ambience, sfx, voice} buses with per-bus volume
@@ -1254,15 +1282,15 @@ keys. Panel headers drag their windows. The current bindings are listed in READM
 | Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; plain-JSON components and dirty-only deltas; 600 fuzzed bad commands dropped without a crash; dormant regions standing still; rules odds, purity and xp levels; drop, give and take; blockers on the dynamic nav layer, doors that will not close on someone, wide gates, every formation shape and facing, crowd separation; the story's witness, day/night and Warden conditions; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair |
 | Host/protocol | Vitest with stub links | welcome → full → delta; disconnect cleanup; version mismatch |
 | Content | Vitest | bundle rebuild hash, every placement/schedule place reachable, buildings enterable, dialogue has required topics, locked gate seals the warden room |
-| Gameplay | Vitest, headless host | quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
+| Gameplay | Vitest, headless host | fog of war explored around the party and sent as it grows, walls hiding the crypt's far side, co-op sharing, saved with the player and kept for a returning player, the dev reveal; quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
 | Golden | Vitest | static-world hash per seed (catches accidental worldgen changes) |
 | Replay | Vitest | recorded command logs must yield identical end-state hashes |
 | Render LOD | Vitest | quadtree covers the region exactly once, leaves near focus, skirts below edges, grid heights match; impostor cell mapping round-trips over the hemisphere; hair palette stays natural |
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
-| Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3); two-finger pinch and pan steps, ground metres per pixel |
+| Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3); two-finger pinch and pan steps, ground metres per pixel; fog grids (bits, base64, resized regions refused) and sight (radius, walls) |
 | Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
-| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; with region shards on, a party crossing into another shard |
+| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p |
 
@@ -1374,3 +1402,5 @@ Reference device: integrated-GPU laptop (e.g. Intel Iris Xe / Apple M1), Chrome,
 | 2027-01-01 | World processes forked from the server's own entry | One file in production (the esbuild bundle); `THORNWICK_WORLD_PROCESS` picks the role. Sockets stay in the matchmaker and messages cross IPC, so a world can restart without its clients reconnecting to a new port |
 | 2027-01-01 | The rules module takes plain data and an explicit random stream | `check(actor, skill, difficulty, rng)`, `attack(attacker, defender, weapon, rng)` and `applyEffect(target, effect, now)` stay pure and deterministic; the sim builds their arguments and applies the results |
 | 2027-01-01 | Region shards hand off at region changes, not at coordinates | Regions only meet through portals and ferries, so a whole party moves at one instant. World flags and quests are small and change rarely, so every shard keeps a full copy instead of asking an owner |
+| 2027-01-02 | Fog of war explored on the server, shrouded in a screen pass | The server decides what was seen, so the map survives browsers, saves and shards and cannot be edited locally; a depth-based pass covers terrain, props, grass and water on every preset without touching their materials (many are classic materials that are faded at run time) |
+| 2027-01-02 | Players who leave a persistent world keep their record | Keywords, own flags and the explored map were lost on disconnect; a save already restored offline players, so keeping them live changes nothing else |

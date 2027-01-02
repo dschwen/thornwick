@@ -1,4 +1,5 @@
 import type { AiPreset } from '../components';
+import { revealRegion } from './fog';
 import { treeAt } from '../world/felling';
 import { SLOTS } from '../content/schema';
 import type { Entity } from '../ecs';
@@ -237,6 +238,14 @@ function applyDev(sim: Simulation, op: DevOp, player: string): void {
     case 'delete':
       if (sim.world.alive(op.id) && !sim.world.has(op.id, 'owner')) sim.destroy(op.id);
       return;
+    case 'revealMap': {
+      // Dev: lift the fog of war over a region (default: where the party is).
+      const lead = sim.partyOf(player)[0];
+      const here = lead !== undefined ? sim.world.get(lead, 'transform')?.region : undefined;
+      const region = typeof op.region === 'string' ? op.region : here;
+      if (region) revealRegion(sim, player, region);
+      return;
+    }
     case 'teleport':
       if (!sim.regions.has(op.region) || !finite(op.x, op.z)) return;
       for (const [i, e] of sim.partyOf(player).entries()) {

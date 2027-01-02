@@ -6,7 +6,9 @@ import type { Command } from '../sim/commands';
 import { rootOf } from '../sim/items';
 import { importParty, loadSave, restoreParty, serializeSave, storeParty, type SaveGame, type SavedEntity } from '../sim/save';
 import type { ScriptRegistry } from '../sim/script';
-import { DT, Simulation, TICK_RATE, type FlagValue, type QuestState } from '../sim/simulation';
+import { DT, Simulation, TICK_RATE, type FlagValue, type PlayerState, type QuestState } from '../sim/simulation';
+import { fogDecode, fogEncode, fogSpec } from '../world/fog';
+import { fogSystem } from '../sim/fog';
 import { spawnParty } from '../sim/spawn';
 import { PROTOCOL_VERSION, type ClientMsg, type EntityState, type GameEvent, type ServerMsg, type SnapshotMsg } from './protocol';
 
@@ -57,6 +59,8 @@ export interface Handoff {
   locale: string;
   keywords: string[];
   flags: Record<string, FlagValue>;
+  /** Explored cells by region (base64 bitsets), so the map travels with the player. */
+  fog: Record<string, string>;
   region: string;
   party: SavedEntity[];
 }
@@ -168,9 +172,18 @@ export class GameHost {
     if (this.recording) this.log.push({ tick: this.netTick, k: 'leave', conn: connId });
     const p = this.sim.player(s.playerId);
     if (p?.dialogue) p.dialogue = null;
-    if (this.opts.persistent) storeParty(this.sim, s.playerId);
-    else this.sim.despawnPlayer(s.playerId);
-    this.sim.players.delete(s.playerId);
+    if (this.opts.persistent) {
+      // The party waits in the world, and so does the player's record (keywords, own
+      // flags, explored map): a player who comes back finds them as they left them.
+      storeParty(this.sim, s.playerId);
+      if (p) {
+        Object.assign(p, { pauseVote: false, tactical: false, inCombat: false, fogNew: {} });
+        p.open.clear();
+      }
+    } else {
+      this.sim.despawnPlayer(s.playerId);
+      this.sim.players.delete(s.playerId);
+    }
     if (this.playerCount <= 1) {
       this.sim.paused = false;
       this.sim.speed = 1;
@@ -239,6 +252,16 @@ export class GameHost {
     });
     s.known.clear();
     s.link.send(this.snapshotFor(s, new Set(), [], [], true));
+    this.sendFog(s, this.sim.player(auth.playerId)!, true);
+  }
+
+  /** Fog of war to its player (DESIGN.md §15.1): whole grids, or what is new. */
+  private sendFog(s: Session, p: PlayerState, full: boolean): void {
+    if (full || p.fogResend) {
+      s.link.send({ t: 'fog', full: Object.fromEntries(Object.entries(p.explored).map(([r, b]) => [r, fogEncode(b)])) });
+      p.fogResend = false;
+    } else if (Object.keys(p.fogNew).length) s.link.send({ t: 'fog', add: p.fogNew });
+    p.fogNew = {};
   }
 
   private applyQueued(): void {
@@ -275,6 +298,9 @@ export class GameHost {
     this.applyQueued();
     this.netTick++;
     this.sim.step(DT);
+    // Fog of war on the network clock: it runs through a pause (the view must not stay
+    // dark around a party that paused the moment it arrived).
+    if (this.netTick % 10 === 5) fogSystem(this.sim);
     const events = this.sim.takeEvents();
     const dirty = this.sim.consumeDirty();
     const removed = this.sim.takeRemoved();
@@ -293,7 +319,11 @@ export class GameHost {
       if (!s.playerId) continue;
       s.link.send(this.snapshotFor(s, dirty, removed, events, false));
       for (const o of outbox) if (o.to === s.playerId) s.link.send(o.msg);
+      const p = this.sim.player(s.playerId);
+      if (p) this.sendFog(s, p, false);
     }
+    // Players away keep their grids; what they missed is in them already.
+    for (const p of this.sim.players.values()) if (Object.keys(p.fogNew).length) p.fogNew = {};
     if (this.opts.regions) this.shardDuties();
     const every = this.opts.autosaveMinutes ?? 5;
     if (this.opts.autosave && this.playerCount > 0 && this.sim.minutes - this.lastAutosave >= every) {
@@ -453,7 +483,8 @@ export class GameHost {
       delete this.sim.storedParties[pid];
       this.sim.players.delete(pid);
       s.playerId = null;
-      this.opts.onHandoff?.({ playerId: pid, name: p.name, locale: p.locale, keywords: [...p.keywords], flags: { ...p.flags }, region: t.region, party });
+      const fog = Object.fromEntries(Object.entries(p.explored).map(([r, b]) => [r, fogEncode(b)]));
+      this.opts.onHandoff?.({ playerId: pid, name: p.name, locale: p.locale, keywords: [...p.keywords], flags: { ...p.flags }, fog, region: t.region, party });
     }
     const flags: Record<string, FlagValue> = {};
     for (const [k, v] of Object.entries(this.sim.flags)) {
@@ -501,6 +532,10 @@ export class GameHost {
     const p = this.sim.ensurePlayer(h.playerId, h.name, h.locale);
     for (const k of h.keywords) p.keywords.add(k);
     Object.assign(p.flags, h.flags);
+    for (const [r, b64] of Object.entries(h.fog ?? {})) {
+      const bits = this.sim.regions.has(r) ? fogDecode(fogSpec(this.sim.region(r)), b64) : null;
+      if (bits) p.explored[r] = bits;
+    }
     this.sim.storedParties[h.playerId] = h.party;
   }
 
