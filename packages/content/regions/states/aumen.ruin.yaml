@@ -43,6 +43,8 @@ lights:
   - { x: 292, z: 176, y: -4, color: 0x8f7aff, always: true }
   - { x: 226.5, z: 300.5 }
 placements:
+  # Corin searches the docks camp for his sister (ROADMAP 5)
+  - { id: npc_corin_camp, type: creature, def: corin, x: 229, z: 394 }
   # The docks held: the refugees' camp is here.
   - { id: ruin_pier, type: usable, usable: misc, def: pier, x: 224, z: 406.5 }
   - { id: ruin_kestrel, type: usable, usable: sign, def: skyship, x: 225.8, z: 407.6, text: sign.kestrel }

@@ -85,6 +85,21 @@ export function PartyBar() {
             }}
           >
             <span class="key">{i + 1}</span>
+            {(!!s.picks?.length || !!s.points) && (
+              <button
+                class="levelup-badge"
+                title={t('ui.level_up')}
+                aria-label={`${t('ui.level_up')}: ${s.name ?? ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  ui.inventoryActor.value = p.id;
+                  ui.inventoryTab.value = 'stats';
+                  togglePanel('inventory', true);
+                }}
+              >
+                ▲
+              </button>
+            )}
             <div class="face" style={{ background: `#${(s.color ?? 0x888888).toString(16).padStart(6, '0')}` }}>
               {(s.name ?? '?')[0]}
             </div>

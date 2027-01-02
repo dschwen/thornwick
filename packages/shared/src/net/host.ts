@@ -9,7 +9,8 @@ import type { ScriptRegistry } from '../sim/script';
 import { DT, Simulation, TICK_RATE, type FlagValue, type PlayerState, type QuestState } from '../sim/simulation';
 import { fogDecode, fogEncode, fogSpec } from '../world/fog';
 import { fogSystem } from '../sim/fog';
-import { spawnParty } from '../sim/spawn';
+import { spawnLeader, spawnParty } from '../sim/spawn';
+import { buildError, defaultBuild, type LeaderBuild } from '../rules/build';
 import { PROTOCOL_VERSION, type ClientMsg, type EntityState, type GameEvent, type ServerMsg, type SnapshotMsg } from './protocol';
 
 /** Anything that can deliver server messages to one client: a WebSocket, a worker port, a test stub. */
@@ -27,6 +28,12 @@ export interface HostOptions {
   save?: Record<string, unknown>;
   /** A character file (exportParty) the first player to join starts with instead of the default party. */
   party?: unknown;
+  /**
+   * How a new player starts (ROADMAP 5): `leader` (default) with the leader they built
+   * and nobody else, companions found in the world; `company` with the four written
+   * companions of party.yaml (tests and old worlds).
+   */
+  start?: 'leader' | 'company';
   /** Map a client token to a stable player id (server: HMAC-signed; worker: fixed). */
   auth?: (token: string | undefined, name: string) => { playerId: string; token: string } | null;
   /** Keep parties of players who leave (server worlds) instead of deleting them. */
@@ -77,7 +84,7 @@ const PRIORITY = { party: 8, combat: 6, near: 4, far: 1 } as const;
 const NEAR_M = 30;
 
 export type LogEntry =
-  | { tick: number; k: 'join'; conn: string; name: string; token: string | undefined }
+  | { tick: number; k: 'join'; conn: string; name: string; token: string | undefined; build?: LeaderBuild }
   | { tick: number; k: 'leave'; conn: string }
   | { tick: number; k: 'cmd'; player: string; cmd: Command };
 
@@ -225,7 +232,7 @@ export class GameHost {
       s.link.send({ t: 'error', message: `This world is full (${MAX_PLAYERS} players)` });
       return;
     }
-    if (this.recording) this.log.push({ tick: this.netTick, k: 'join', conn: connId, name, token: msg.token });
+    if (this.recording) this.log.push({ tick: this.netTick, k: 'join', conn: connId, name, token: msg.token, ...(msg.build ? { build: msg.build } : {}) });
     s.playerId = auth.playerId;
     s.name = name;
     const locale = typeof msg.locale === 'string' && this.sim.db.bundle.locale[msg.locale] ? msg.locale : 'en';
@@ -233,7 +240,10 @@ export class GameHost {
     if (!restoreParty(this.sim, auth.playerId) && this.sim.partyOf(auth.playerId).length === 0) {
       const imported = this.opts.party !== undefined && importParty(this.sim, auth.playerId, this.opts.party);
       if (this.opts.party !== undefined) delete this.opts.party;
-      if (!imported) spawnParty(this.sim, auth.playerId, this.playerCount - 1);
+      if (!imported) {
+        if (this.opts.start === 'company') spawnParty(this.sim, auth.playerId, this.playerCount - 1);
+        else spawnLeader(this.sim, auth.playerId, this.leaderBuild(msg.build, name), this.playerCount - 1);
+      }
     }
     const regionHashes: Record<string, string> = {};
     for (const [id, r] of this.sim.regions) regionHashes[id] = r.hash;
@@ -253,6 +263,16 @@ export class GameHost {
     s.known.clear();
     s.link.send(this.snapshotFor(s, new Set(), [], [], true));
     this.sendFog(s, this.sim.player(auth.playerId)!, true);
+  }
+
+  /** The leader a joining player built, or a default one if the build is missing or illegal (§7.7). */
+  private leaderBuild(build: unknown, name: string): LeaderBuild {
+    const classes = new Set(this.sim.db.bundle.classes.map((c) => c.id));
+    if (buildError(build, classes) === null) return build as LeaderBuild;
+    const cls = this.sim.db.bundle.classes[0]!;
+    const wanted = build && typeof build === 'object' ? (build as { cls?: unknown }).cls : undefined;
+    const pick = typeof wanted === 'string' ? this.sim.db.classes.get(wanted) ?? cls : cls;
+    return defaultBuild(name, pick.id, pick.attrs);
   }
 
   /** Fog of war to its player (DESIGN.md §15.1): whole grids, or what is new. */
@@ -579,7 +599,7 @@ export class GameHost {
         const e = log[i++]!;
         if (e.k === 'join') {
           host.connect(e.conn, sink);
-          host.receive(e.conn, { t: 'hello', protocol: PROTOCOL_VERSION, name: e.name, token: e.token });
+          host.receive(e.conn, { t: 'hello', protocol: PROTOCOL_VERSION, name: e.name, token: e.token, ...(e.build ? { build: e.build } : {}) });
         } else if (e.k === 'leave') host.disconnect(e.conn);
         else host.queue.push({ playerId: e.player, cmd: e.cmd });
       }

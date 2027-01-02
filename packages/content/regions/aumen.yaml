@@ -37,6 +37,7 @@ placements:
   - { id: odric, type: creature, def: odric, x: 223, z: 401 }
   - { id: hesk, type: creature, def: hesk, x: 228, z: 403 }
   - { id: brisk, type: creature, def: brisk, x: 219, z: 399 }
+  - { id: npc_corin, type: creature, def: corin, x: 219, z: 234 }
   - { id: dock_crate1, type: usable, usable: misc, def: crate, x: 219.5, z: 398.5, blocks: true }
   - { id: dock_crate2, type: usable, usable: misc, def: crate, x: 219.5, z: 397, blocks: true }
   - { id: dock_barrel, type: usable, usable: misc, def: barrel, x: 229.5, z: 401.5, blocks: true }

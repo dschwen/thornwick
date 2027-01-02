@@ -4,7 +4,7 @@ import { createContent } from '../src/index';
 import { authored, join, makeHost, run, until } from './helpers';
 
 describe('party growth and orders (DESIGN.md §11)', () => {
-  it('grants class talents at their levels: stats, skills and hit points', () => {
+  it('offers talent choices at their levels; the player picks one, and skill points are spent (ROADMAP 5)', () => {
     const host = makeHost();
     const c = join(host, 'c1');
     const sim = host.sim;
@@ -12,11 +12,46 @@ describe('party growth and orders (DESIGN.md §11)', () => {
     const st = sim.world.get(warrior, 'stats')!;
     const hp1 = st.maxHp;
     awardXp(sim, c.playerId, 100 * 4 * 3 * 4); // everyone to level 4
-    expect(st.level).toBeGreaterThanOrEqual(4);
+    expect(st.level).toBe(4);
+    // Nothing is granted by itself: two choices wait (levels 2 and 4), and three skill points.
+    expect(st.talents ?? []).toEqual([]);
+    expect(st.picks).toEqual([2, 4]);
+    expect(st.points).toBe(3);
+    // The earliest choice comes first: a level-4 talent is refused while level 2 is open.
+    c.cmd({ t: 'learnTalent', id: warrior, talent: 'veteran' });
+    run(host, 0.1);
+    expect(st.talents ?? []).toEqual([]);
+    c.cmd({ t: 'learnTalent', id: warrior, talent: 'shield_wall' });
+    c.cmd({ t: 'learnTalent', id: warrior, talent: 'veteran' });
+    run(host, 0.1);
     expect(st.talents).toEqual(['shield_wall', 'veteran']);
+    expect(st.picks).toBeUndefined();
     expect(st.maxHp).toBeGreaterThan(hp1 + 8);
+    // Nothing more to choose, and a talent of another class is refused.
+    c.cmd({ t: 'learnTalent', id: warrior, talent: 'iron_hide' });
+    run(host, 0.1);
+    expect(st.talents).toHaveLength(2);
+    // Skill points: +1 rank each, capped at level/2 + 2 ranks.
+    const melee = st.skills.melee ?? 0;
+    c.cmd({ t: 'trainSkill', id: warrior, skill: 'melee' });
+    c.cmd({ t: 'trainSkill', id: warrior, skill: 'melee' });
+    c.cmd({ t: 'trainSkill', id: warrior, skill: 'melee' });
+    c.cmd({ t: 'trainSkill', id: warrior, skill: 'nonsense' });
+    run(host, 0.1);
+    expect(st.skills.melee).toBe(Math.min(4, melee + 3));
+    // The ranger takes Wayfinder: its skill ranks arrive with it.
     const ranger = sim.partyOf(c.playerId).find((e) => sim.world.get(e, 'stats')!.cls === 'ranger')!;
-    expect(sim.world.get(ranger, 'stats')!.skills.lockpicking).toBe(3);
+    const rst = sim.world.get(ranger, 'stats')!;
+    c.cmd({ t: 'learnTalent', id: ranger, talent: 'keen_eye' });
+    c.cmd({ t: 'learnTalent', id: ranger, talent: 'wayfinder' });
+    run(host, 0.1);
+    expect(rst.skills.lockpicking).toBe(3);
+    // Another player cannot choose for my characters.
+    const d = join(host, 'c2', 'Other');
+    const pst = sim.world.get(sim.partyOf(c.playerId).find((e) => sim.world.get(e, 'stats')!.cls === 'priest')!, 'stats')!;
+    d.cmd({ t: 'learnTalent', id: sim.partyOf(c.playerId).find((e) => sim.world.get(e, 'stats')!.cls === 'priest')!, talent: 'devout' });
+    run(host, 0.1);
+    expect(pst.talents ?? []).toEqual([]);
   });
 
   it('walks queued waypoints in order, and a fresh order clears the queue', () => {
@@ -111,7 +146,7 @@ describe('economy and persistence (DESIGN.md §11.7, §17)', () => {
 });
 
 describe('recruitment (DESIGN.md §11.1)', () => {
-  it('hires Brisk through dialogue, levels her to the party, and caps the party at six', () => {
+  it('a companion is dismissed; Brisk is hired through dialogue, levels to the party, and the party caps at four', () => {
     const host = makeHost();
     const c = join(host, 'c1');
     const sim = host.sim;
@@ -121,6 +156,15 @@ describe('recruitment (DESIGN.md §11.1)', () => {
     c.cmd({ t: 'dev', op: { op: 'teleport', region: p.region, x: p.x + 1.5, z: p.z + 1.5 } } as never);
     c.cmd({ t: 'dev', op: { op: 'give', item: 'gold', qty: 400 } } as never);
     run(host, 0.2);
+    // The company is full (four), so one of them waits here first (ROADMAP 5).
+    const corin = sim.partyOf(c.playerId).find((e) => sim.world.get(e, 'actor')!.def === 'corin')!;
+    c.cmd({ t: 'dismiss', id: corin });
+    run(host, 0.1);
+    expect(sim.partyOf(c.playerId)).toHaveLength(3);
+    expect(sim.world.get(corin, 'actor')!.kind).toBe('npc');
+    expect(sim.world.get(corin, 'talker')!.story).toBe('corin');
+    // The leader can't be dismissed.
+    c.cmd({ t: 'dismiss', id: sim.partyOf(c.playerId)[0]! });
     const gold = countItems(sim, sim.partyOf(c.playerId), 'gold');
     const lead = sim.leaderOf(c.playerId)!;
     c.cmd({ t: 'talk', id: lead, target: brisk });
@@ -128,7 +172,7 @@ describe('recruitment (DESIGN.md §11.1)', () => {
     c.cmd({ t: 'say', keyword: 'hire' });
     run(host, 0.3);
     const party = sim.partyOf(c.playerId);
-    expect(party).toHaveLength(5);
+    expect(party).toHaveLength(4);
     expect(party).toContain(brisk);
     const st = sim.world.get(brisk, 'stats')!;
     expect(st.cls).toBe('ranger');
@@ -138,14 +182,14 @@ describe('recruitment (DESIGN.md §11.1)', () => {
     expect(countItems(sim, party, 'gold')).toBe(gold - 150);
     // She survives a save round trip as a party member.
     const again = makeHost({ save: JSON.parse(JSON.stringify(serializeSave(sim))) });
-    expect(again.sim.partyOf(c.playerId)).toHaveLength(5);
-    // Sixth joins; a seventh is refused.
+    expect(again.sim.partyOf(c.playerId)).toHaveLength(4);
+    // Corin waits where he was left, and still talks.
+    expect(again.sim.world.get(corin, 'talker')?.story).toBe('corin');
+    expect(again.sim.world.has(corin, 'owner')).toBe(false);
+    // A fifth is refused.
+    expect(sim.partyOf(c.playerId).length).toBe(MAX_PARTY);
     const tam = authored(sim, 'npc_tam');
-    expect(recruit(sim, c.playerId, tam, 'warrior')).toBe('joined');
-    const extra = sim.partyOf(c.playerId).length;
-    expect(extra).toBe(MAX_PARTY);
-    const edda = authored(sim, 'npc_edda');
-    expect(recruit(sim, c.playerId, edda, 'priest')).toBe('full');
+    expect(recruit(sim, c.playerId, tam, 'warrior')).toBe('full');
   });
 });
 

@@ -4,6 +4,7 @@ import { deleteSave, listSaves, type SaveMeta } from '../saves';
 import { account, joinWorld, loadGame, newGame, playReplay, signIn, signOut } from '../session';
 import { ui } from '../state/store';
 import { Options } from './Options';
+import { Create } from './Create';
 
 interface WorldInfo {
   id: string;
@@ -16,7 +17,7 @@ interface WorldInfo {
 export function Menu() {
   const [name, setName] = useState(localStorage.getItem('playerName') ?? 'Wanderer');
   const [saves, setSaves] = useState<SaveMeta[]>([]);
-  const [tab, setTab] = useState<'main' | 'load' | 'online' | 'options'>('main');
+  const [tab, setTab] = useState<'main' | 'create' | 'load' | 'online' | 'options'>('main');
   const [worlds, setWorlds] = useState<WorldInfo[] | null>(null);
   const [online, setOnline] = useState<string | null>(null);
   const [newWorld, setNewWorld] = useState('');
@@ -71,13 +72,15 @@ export function Menu() {
         <h1>{t('ui.title')}</h1>
         <div class="subtitle">{t('ui.subtitle')}</div>
         {ui.error.value && <div class="error">{ui.error.value}</div>}
-        <label class="field">
-          {t('ui.player_name')}
-          <input value={name} maxLength={24} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-        </label>
+        {tab !== 'create' && (
+          <label class="field">
+            {t('ui.player_name')}
+            <input value={name} maxLength={24} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          </label>
+        )}
         {tab === 'main' && (
           <div class="menu-buttons">
-            <button class="primary" onClick={() => (remember(), void newGame(name))}>{t('ui.new_game')}</button>
+            <button class="primary" onClick={() => setTab('create')}>{t('ui.new_game')}</button>
             {saves[0] && <button onClick={() => (remember(), void loadGame(saves[0]!.id, saves[0]!.name))}>{t('ui.continue')} <small>{saves[0].name} · {clock(saves[0].minutes)}</small></button>}
             <button onClick={() => setTab('load')}>{t('ui.load_game')}</button>
             <button onClick={() => setTab('online')}>{t('ui.join_online')}</button>
@@ -97,6 +100,7 @@ export function Menu() {
             </div>
           </div>
         )}
+        {tab === 'create' && <Create name={name} onName={setName} onBegin={(b) => (remember(), void newGame(b.name, undefined, b))} onBack={() => setTab('main')} />}
         {tab === 'load' && (
           <div class="save-list">
             {!saves.length && <p>{t('ui.no_saves')}</p>}

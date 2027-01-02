@@ -1,5 +1,4 @@
-import { useState } from 'preact/hooks';
-import { ATTRS, OVERLOAD, repairCost, salePrice, SLOTS, WORN, type Slot } from '@world/shared';
+import { ATTRS, OVERLOAD, repairCost, salePrice, SKILLS, skillCap, SLOTS, WORN, type EntityState, type Slot } from '@world/shared';
 import { db } from '../content';
 import { itemName, t } from '../i18n';
 import { clearUseWith, useWithPending } from '../game';
@@ -95,7 +94,8 @@ function itemMenu(actor: number, e: ClientEntity, x: number, y: number): void {
 export function Inventory() {
   const g = session.value;
   void ui.version.value;
-  const [tab, setTab] = useState<'pack' | 'stats'>('pack');
+  const tab = ui.inventoryTab.value;
+  const setTab = (v: 'pack' | 'stats'): void => void (ui.inventoryTab.value = v);
   if (!g) return null;
   const party = g.cw.party();
   const actorId = ui.inventoryActor.value ?? party[0]?.id;
@@ -203,6 +203,12 @@ export function Inventory() {
                 <li title={t(`talent.${id}.desc`)}>★ {t(`talent.${id}`)}</li>
               ))}
             </ul>
+          )}
+          <LevelUp id={actor.id} s={s} />
+          {party.length > 1 && party[0]!.id !== actor.id && (
+            <button class="dismiss" onClick={() => g.send({ t: 'dismiss', id: actor.id })} title={t('ui.dismiss_confirm', { name: s.name ?? '' })}>
+              {t('ui.dismiss')}
+            </button>
           )}
         </div>
       )}
@@ -356,6 +362,48 @@ export function Craft() {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * Level-up choices (ROADMAP 5): the open talent choice of the earliest level, and skill
+ * points to spend. The host validates both (learnTalent, trainSkill).
+ */
+function LevelUp({ id, s }: { id: number; s: EntityState }) {
+  const g = session.value;
+  if (!g || (!s.picks?.length && !s.points)) return null;
+  const cls = s.cls ? db.classes.get(s.cls) : undefined;
+  const level = s.picks?.length ? Math.min(...s.picks) : null;
+  const choice = level !== null ? cls?.choices.find((c) => c.level === level) : undefined;
+  const cap = skillCap(s.level ?? 1);
+  return (
+    <div class="levelup" data-testid="levelup">
+      <h3>{t('ui.level_up')}</h3>
+      {choice && (
+        <div class="talent-choice">
+          <div>{t('ui.choose_talent')} ({t('ui.level')} {level})</div>
+          {choice.options.map((opt) => (
+            <button class="talent-option" onClick={() => g.send({ t: 'learnTalent', id, talent: opt })}>
+              <b>{t(`talent.${opt}`)}</b> <small>{t(`talent.${opt}.desc`)}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      {!!s.points && (
+        <div class="skill-points">
+          <div>
+            {t('ui.skill_points')}: <b>{s.points}</b>
+          </div>
+          {SKILLS.map((k) => (
+            <div class="skill-row">
+              <span>{t(`skill.${k}`)}</span>
+              <span class="num">{s.skills?.[k] ?? 0}</span>
+              <button class="mini" aria-label={`${t('ui.train')} ${t(`skill.${k}`)}`} disabled={(s.skills?.[k] ?? 0) >= cap} onClick={() => g.send({ t: 'trainSkill', id, skill: k })}>+</button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

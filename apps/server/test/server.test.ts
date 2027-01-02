@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createContent } from '@world/content';
-import { GameHost, PROTOCOL_VERSION, serializeSave, type ServerMsg } from '@world/shared';
+import { GameHost, LEADER_COLORS, PROTOCOL_VERSION, serializeSave, type ServerMsg } from '@world/shared';
 import { AccountService, Jwt, RateLimit } from '../src/accounts';
 import { TokenAuth } from '../src/auth';
 import { WorldStore } from '../src/store';
@@ -104,10 +104,15 @@ describe('worlds and persistence', () => {
     host.stop();
     const msgs: ServerMsg[] = [];
     host.connect('c1', { send: (m) => msgs.push(m) });
-    host.receive('c1', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Ann' });
+    // A new player starts with the leader they built and nobody else (ROADMAP 5).
+    const build = { name: 'Ann', cls: 'ranger', color: LEADER_COLORS[1], attrs: { might: 10, finesse: 16, vigor: 12, intellect: 10, spirit: 12, presence: 10 } };
+    host.receive('c1', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Ann', build });
     const welcome = msgs.find((m) => m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
     expect(welcome.token).toMatch(/^v1\./);
+    expect(host.sim.partyOf(welcome.playerId)).toHaveLength(1);
     const leader = host.sim.partyOf(welcome.playerId)[0]!;
+    expect(host.sim.world.get(leader, 'stats')!.cls).toBe('ranger');
+    expect(host.sim.world.get(leader, 'stats')!.attrs.finesse).toBe(16);
     host.sim.world.get(leader, 'actor')!.name = 'Annika';
     host.sim.markDirty(leader);
     host.sim.touched.add(leader);
@@ -125,7 +130,7 @@ describe('worlds and persistence', () => {
     const w2 = msgs2.find((m) => m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
     expect(w2.playerId).toBe(welcome.playerId);
     const party = host2.sim.partyOf(w2.playerId);
-    expect(party.length).toBe(4);
+    expect(party.length).toBe(1);
     expect(host2.sim.world.get(party[0]!, 'actor')!.name).toBe('Annika');
     mgr2.shutdown();
   });
@@ -159,7 +164,7 @@ describe('worlds and persistence', () => {
     host.receive('c1', { t: 'hello', protocol: PROTOCOL_VERSION, name: 'Solo', token: w.token });
     const welcome = msgs.find((m) => m.t === 'welcome') as Extract<ServerMsg, { t: 'welcome' }>;
     expect(welcome.playerId).toMatch(/^u_[0-9a-f]{12}$/);
-    expect(host.sim.partyOf(welcome.playerId)).toHaveLength(4);
+    expect(host.sim.partyOf(welcome.playerId)).toHaveLength(1);
     expect(host.sim.partyOf(welcome.playerId).map((e) => host.sim.world.get(e, 'actor')!.name)).toContain('Soloist');
     // A friend joins with a party of their own.
     host.connect('c2', { send: () => {} });

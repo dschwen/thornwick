@@ -473,3 +473,66 @@
   loot: wolf
   aggroRadius: 10
 
+# The written companions (ROADMAP 5): met in the world and recruited in dialogue. Their
+# ids match party.yaml, which is the company a `start: company` world begins with.
+- id: brenna
+  kind: npc
+  model: human
+  color: 0xd9a03d
+  faction: villager
+  level: 1
+  companion: true
+  attrs: { might: 11, finesse: 16, vigor: 12, intellect: 11, spirit: 12, presence: 10 }
+  hp: 12
+  speed: 2.4
+  skills: { ranged: 2, lockpicking: 2, survival: 1 }
+  gear: [{ item: short_bow, equip: true }, { item: leather_armor, equip: true }, { item: boots, equip: true }, { item: dagger }, { item: lockpick, qty: 2 }]
+  dialogue: brenna
+  barks:
+    idle: [bark.brenna.idle1, bark.brenna.idle2]
+- id: aldric
+  kind: npc
+  model: human
+  color: 0x3d7bd9
+  faction: villager
+  level: 1
+  companion: true
+  attrs: { might: 16, finesse: 12, vigor: 15, intellect: 9, spirit: 10, presence: 11 }
+  hp: 16
+  speed: 2.2
+  skills: { melee: 2, survival: 1 }
+  gear: [{ item: long_sword, equip: true }, { item: wooden_shield, equip: true }, { item: leather_armor, equip: true }, { item: bread, qty: 2 }, { item: gold, qty: 25 }]
+  dialogue: aldric
+  barks:
+    idle: [bark.aldric.idle1]
+- id: corin
+  kind: npc
+  model: human
+  color: 0x4fb06a
+  faction: villager
+  level: 2
+  companion: true
+  attrs: { might: 12, finesse: 10, vigor: 13, intellect: 11, spirit: 16, presence: 13 }
+  hp: 14
+  speed: 2.2
+  skills: { faith: 2, melee: 1, persuasion: 1 }
+  gear: [{ item: mace, equip: true }, { item: robe, equip: true }, { item: healing_potion, qty: 2 }]
+  dialogue: corin
+  barks:
+    idle: [bark.corin.idle1]
+- id: selka
+  kind: npc
+  model: human
+  color: 0xc24fd0
+  faction: villager
+  level: 3
+  companion: true
+  attrs: { might: 8, finesse: 13, vigor: 10, intellect: 17, spirit: 12, presence: 12 }
+  hp: 10
+  mp: 12
+  speed: 2.2
+  skills: { arcana: 2, lore: 2 }
+  gear: [{ item: staff, equip: true }, { item: robe, equip: true }, { item: mana_potion }, { item: empty_flask }, { item: backpack }]
+  dialogue: selka
+  barks:
+    idle: [bark.selka.idle1]

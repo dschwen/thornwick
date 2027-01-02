@@ -115,7 +115,7 @@ describe('region shards (DESIGN.md §7.8)', () => {
     expect(welcomes(a)[1]!.playerId).toBe(ann); // same identity on the new shard
     // Her party arrives whole, in Aumen, in the new shard's full snapshot.
     const after = a.msgs.slice(a.msgs.indexOf(welcomes(a)[1]!));
-    expect(await until(() => after.length < a.msgs.length && a.msgs.slice(a.msgs.indexOf(welcomes(a)[1]!)).some((m) => m.t === 'snap' && m.full && m.ents.filter((e) => e.owner === ann).length >= 4))).toBe(true);
+    expect(await until(() => after.length < a.msgs.length && a.msgs.slice(a.msgs.indexOf(welcomes(a)[1]!)).some((m) => m.t === 'snap' && m.full && m.ents.filter((e) => e.owner === ann).length >= 1))).toBe(true);
     const full = a.msgs.slice(a.msgs.indexOf(welcomes(a)[1]!)).find((m): m is Extract<ServerMsg, { t: 'snap' }> => m.t === 'snap' && m.full)!;
     for (const e of full.ents.filter((x) => x.owner === ann)) expect(e.region).toBe('aumen');
     // A world flag set on Ann's shard reaches Bo's shard.
@@ -151,16 +151,16 @@ describe('region shards (DESIGN.md §7.8)', () => {
     expect((store.loadSave('thornwick') as { shards?: unknown; v?: number }).shards).toBeUndefined();
     expect(merged).not.toEqual(store.loadSave('thornwick'));
     lw.receive({ t: 'hello', protocol: PROTOCOL_VERSION, name: 'Ann', token: welcomes(a)[1]!.token });
-    expect(await until(() => w.msgs.some((m) => m.t === 'snap' && m.full && m.ents.filter((e) => e.owner === ann && e.region === 'aumen').length >= 4))).toBe(true);
+    expect(await until(() => w.msgs.some((m) => m.t === 'snap' && m.full && m.ents.filter((e) => e.owner === ann && e.region === 'aumen').length >= 1))).toBe(true);
     expect(await until(() => w.msgs.some((m) => m.t === 'journal' && m.flags.shard_test === 7))).toBe(true);
     const bo = welcomes(b)[0]!;
     const w2 = mk();
     const lb2 = (await whole.join('thornwick', 'c11', w2.link))!;
     lb2.receive({ t: 'hello', protocol: PROTOCOL_VERSION, name: 'Bo', token: bo.token });
-    expect(await until(() => w2.msgs.some((m) => m.t === 'snap' && m.full && m.ents.filter((e) => e.owner === bo.playerId && e.region === 'oljaer').length >= 4))).toBe(true);
+    expect(await until(() => w2.msgs.some((m) => m.t === 'snap' && m.full && m.ents.filter((e) => e.owner === bo.playerId && e.region === 'oljaer').length >= 1))).toBe(true);
     // Exactly one copy of each party: nobody was duplicated by the merge.
     const snap = w2.msgs.find((m): m is Extract<ServerMsg, { t: 'snap' }> => m.t === 'snap' && m.full)!;
-    expect(snap.ents.filter((e) => e.owner === bo.playerId && e.t === 'actor')).toHaveLength(4);
+    expect(snap.ents.filter((e) => e.owner === bo.playerId && e.t === 'actor')).toHaveLength(1);
     await whole.shutdown();
   }, 90_000);
 });

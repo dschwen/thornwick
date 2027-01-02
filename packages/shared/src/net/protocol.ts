@@ -1,5 +1,6 @@
 import type { ActorKind, AiPreset } from '../components';
 import type { Command } from '../sim/commands';
+import type { LeaderBuild } from '../rules/build';
 
 /** Bump on any breaking change to messages or replicated state. */
 export const PROTOCOL_VERSION = 2;
@@ -47,6 +48,11 @@ export interface EntityState {
   maxMp?: number;
   abilities?: string[];
   talents?: string[];
+  /** Join order in the party (ROADMAP 5): the party bar sorts by it. */
+  joined?: number;
+  /** Levels with an open talent choice, and unspent skill points (ROADMAP 5). */
+  picks?: number[];
+  points?: number;
   cooldowns?: Record<string, number>;
   ai?: AiPreset;
   load?: number;
@@ -132,7 +138,7 @@ export type PlayerMsg =
   | { t: 'cutscene'; id: string; at: number };
 
 export type ClientMsg =
-  | { t: 'hello'; protocol: number; name: string; token?: string; locale?: string; binary?: boolean }
+  | { t: 'hello'; protocol: number; name: string; token?: string; locale?: string; binary?: boolean; /** The leader a new player built (ROADMAP 5); ignored once they have a party. */ build?: LeaderBuild }
   | { t: 'cmd'; cmd: Command };
 
 export interface SnapshotMsg {

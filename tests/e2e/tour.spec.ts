@@ -116,7 +116,8 @@ test('first launch picks a quality tier from a short benchmark (§10.7)', async 
   await page.evaluate(() => localStorage.removeItem('autoQuality'));
   await page.reload();
   await page.getByRole('button', { name: 'New Game' }).click();
-  await waitForParty(page, errors);
+  await page.getByRole('button', { name: 'Begin' }).click();
+  await waitForParty(page, errors, 1);
   // About 3 s of frames (180) later, the tier is chosen and remembered.
   await expect.poll(() => page.evaluate(() => localStorage.getItem('autoQuality')), { timeout: 180_000 }).toMatch(/^(low|medium|high|ultra)$/);
 });

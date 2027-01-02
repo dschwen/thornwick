@@ -1,5 +1,5 @@
 import { sameSpace } from './space';
-import { recruit } from './spawn';
+import { dismiss, recruit } from './spawn';
 import { Story } from 'inkjs';
 import { sail } from './voyage';
 import type { Entity } from '../ecs';
@@ -53,7 +53,12 @@ export const INK_EXTERNALS = [
   'kills(creature)',
   'sail(route)',
   'recruit(cls)',
+  'approve(companion, amount)',
+  'inParty(companion)',
 ] as const;
+
+/** A companion whose approval falls to this leaves the party (ROADMAP 5). */
+export const LEAVE_AT = -5;
 
 /** `[[id]]` or `[[id=shown word]]`: a keyword the party learns, shown in the player's language (DESIGN.md §12.2). */
 const KEYWORD = /\[\[([a-z_]+)(?:=([^\]]+))?\]\]/g;
@@ -111,6 +116,8 @@ function bindExternals(sim: Simulation, s: DialogueSession): void {
     return r === 'sailed';
   });
   bind('kills', (creature: string) => sim.kills[String(creature)] ?? 0);
+  bind('approve', (companion: string, amount: number) => approve(sim, player, String(companion), Number(amount) || 0));
+  bind('inParty', (companion: string) => sim.partyOf(player).some((e) => sim.world.get(e, 'actor')?.def === String(companion)));
   // The speaker joins the party (DESIGN.md §11.1); false when it is already full.
   bind('recruit', (cls: string) => {
     const r = recruit(sim, player, s.npc, String(cls));
@@ -118,6 +125,21 @@ function bindExternals(sim: Simulation, s: DialogueSession): void {
     else if (r === 'full') sim.message(player, 'msg.party_full');
     return r === 'joined';
   });
+}
+
+/**
+ * Change what a companion thinks of the player's choices (ROADMAP 5): the player flag
+ * `approval_<id>`. At LEAVE_AT they walk out, and `left_<id>` keeps them from rejoining.
+ */
+export function approve(sim: Simulation, player: string, companion: string, amount: number): number {
+  const key = `approval_${companion}`;
+  const v = Number(sim.players.get(player)?.flags[key] ?? 0) + amount;
+  sim.setPlayerFlag(player, key, v);
+  if (v <= LEAVE_AT) {
+    const member = sim.partyOf(player).find((e) => sim.world.get(e, 'actor')?.def === companion);
+    if (member !== undefined && dismiss(sim, player, member)) sim.setPlayerFlag(player, `left_${companion}`, true);
+  }
+  return v;
 }
 
 function collect(sim: Simulation, s: DialogueSession): string[] {

@@ -123,6 +123,9 @@ placements:
   - { id: npc_agathe, type: creature, def: agathe, x: 107.5, z: 122.5 }
   - { id: npc_rook, type: creature, def: rook, x: 128.5, z: 152.5 }
   - { id: npc_wennick, type: creature, def: wennick, x: 200, z: 106 }
+  # companions (ROADMAP 5): Brenna on the wolf-woods path, Aldric in the tavern
+  - { id: npc_brenna, type: creature, def: brenna, x: 158, z: 108 }
+  - { id: npc_aldric, type: creature, def: aldric, x: 132.5, z: 153.5 }
   # hermit camp
   - { id: hermit_fire, type: usable, usable: campfire, def: campfire, x: 201.5, z: 107.5 }
   - { id: hermit_journal, type: item, def: hermit_journal, x: 198.5, z: 108.5 }

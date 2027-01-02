@@ -148,7 +148,8 @@ export class ClientWorld {
 
   /** The local player's party, in spawn order. */
   party(): ClientEntity[] {
-    return [...this.entities.values()].filter((e) => e.s.t === 'actor' && e.s.owner === this.playerId).sort((a, b) => a.id - b.id);
+    // In join order (ROADMAP 5), as the host orders it: the leader first.
+    return [...this.entities.values()].filter((e) => e.s.t === 'actor' && e.s.owner === this.playerId).sort((a, b) => (a.s.joined ?? 0) - (b.s.joined ?? 0) || a.id - b.id);
   }
 
   /** Items directly inside a container or carried/equipped by an actor. */

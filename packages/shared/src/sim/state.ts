@@ -62,6 +62,9 @@ export function buildEntityState(sim: Simulation, e: Entity, viewer: string | nu
       s.maxMp = st.maxMp;
       s.abilities = [...st.abilities];
       s.talents = [...(st.talents ?? [])];
+      s.joined = w.get(e, 'owner')?.joined ?? 0;
+      s.picks = [...(st.picks ?? [])];
+      s.points = st.points ?? 0;
       s.cooldowns = Object.fromEntries(Object.entries(st.cooldowns).map(([k, v]) => [k, Math.max(0, Math.round((v - sim.time) * 10) / 10)]));
       s.ai = w.get(e, 'combatant')?.ai;
       const load = containerLoad(sim, e);

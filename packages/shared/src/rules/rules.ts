@@ -154,9 +154,12 @@ export function resolveAttack(rng: Rng, attackBonus: number, defense: number, da
 
 export const xpForLevel = (level: number): number => 100 * level * (level - 1);
 
+/** The level cap (ROADMAP 5): the main story ends around level 8. */
+export const MAX_LEVEL = 10;
+
 export const levelForXp = (xp: number): number => {
   let l = 1;
-  while (xpForLevel(l + 1) <= xp) l++;
+  while (l < MAX_LEVEL && xpForLevel(l + 1) <= xp) l++;
   return l;
 };
 

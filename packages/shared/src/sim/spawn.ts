@@ -1,5 +1,6 @@
 import { navOf } from './space';
 import type { PartyMemberDef, Placement } from '../content/schema';
+import type { LeaderBuild } from '../rules/build';
 import type { Entity } from '../ecs';
 import { DOOR_CLOSED, DOOR_LOCKED, DOOR_OPEN } from '../world/navgrid';
 import { levelUp } from './combat';
@@ -114,7 +115,7 @@ export function spawnPartyMember(sim: Simulation, def: PartyMemberDef, playerId:
     cooldowns: {},
     natural: null,
   });
-  sim.world.add(e, 'owner', { playerId });
+  sim.world.add(e, 'owner', { playerId, joined: nextJoin(sim, playerId) });
   sim.world.add(e, 'container', { maxWeight: carryCapacity(def.attrs), maxBulk: 30 });
   sim.world.add(e, 'combatant', {
     readyAt: 0,
@@ -136,8 +137,8 @@ export function spawnPartyMember(sim: Simulation, def: PartyMemberDef, playerId:
   return e;
 }
 
-/** Party size limit per player (DESIGN.md §11.1). */
-export const MAX_PARTY = 6;
+/** Party size limit per player (DESIGN.md §11.1, ROADMAP 5): the leader and three more. */
+export const MAX_PARTY = 4;
 
 /**
  * An NPC joins a player's party as a member of `clsId` (DESIGN.md §11.1): they keep their
@@ -169,10 +170,11 @@ export function recruit(sim: Simulation, playerId: string, npc: Entity, clsId: s
   st.talents = [];
   st.maxHp = maxHpFor(cls, 1, st.attrs);
   st.maxMp = maxMpFor(cls, 1, st.attrs);
-  sim.world.add(npc, 'owner', { playerId });
+  sim.world.add(npc, 'owner', { playerId, joined: nextJoin(sim, playerId) });
   sim.world.remove(npc, 'schedule');
   sim.world.remove(npc, 'talker');
   sim.world.remove(npc, 'authored');
+  sim.setPlayerFlag(playerId, `joined_${actor.def}`, true);
   const c = sim.world.get(npc, 'combatant');
   if (c) {
     c.ai = cls.defaultAi;
@@ -188,13 +190,82 @@ export function recruit(sim: Simulation, playerId: string, npc: Entity, clsId: s
   return 'joined';
 }
 
-/** Spawn a fresh party for a player around the start region's spawn point. */
+/**
+ * A party member leaves (ROADMAP 5). They wait where they stand as a townsperson again,
+ * with their own conversation back, so the party can ask them to rejoin. The leader
+ * never leaves, and a party never drops to nobody.
+ */
+export function dismiss(sim: Simulation, playerId: string, e: Entity): boolean {
+  const actor = sim.world.get(e, 'actor');
+  const party = sim.partyOf(playerId);
+  // The leader is the one built by the player, or the first of a written company.
+  if (!actor || actor.def === LEADER_DEF || party[0] === e || !party.includes(e) || party.length < 2) return false;
+  const def = sim.db.creatures.get(actor.def);
+  stopAll(sim, e);
+  sim.world.remove(e, 'owner');
+  actor.kind = 'npc';
+  actor.faction = def?.faction ?? 'villager';
+  actor.activity = 'idle';
+  actor.talkingTo = null;
+  sim.world.add(e, 'talker', { story: def?.dialogue ?? null, inkState: null, shop: null, barks: def?.barks ?? {}, nextBark: 0 });
+  const c = sim.world.get(e, 'combatant');
+  if (c) {
+    c.ai = 'passive';
+    const t = sim.world.get(e, 'transform')!;
+    c.home = { x: t.x, z: t.z };
+  }
+  sim.setPlayerFlag(playerId, `joined_${actor.def}`, false);
+  sim.touched.add(e);
+  sim.markDirty(e);
+  sim.message(playerId, 'msg.left_party', { name: actor.name });
+  return true;
+}
+
+function stopAll(sim: Simulation, e: Entity): void {
+  sim.world.remove(e, 'intent');
+  const m = sim.world.get(e, 'mover');
+  if (m) Object.assign(m, { path: [], index: 0, pending: null });
+}
+
+/** The next join sequence number in a player's party. */
+function nextJoin(sim: Simulation, playerId: string): number {
+  let n = 0;
+  for (const e of sim.partyOf(playerId)) n = Math.max(n, sim.world.get(e, 'owner')!.joined ?? 0);
+  return n + 1;
+}
+
+/** `actor.def` of a player's own leader (ROADMAP 5). */
+export const LEADER_DEF = 'leader';
+
+/**
+ * The player's own leader (ROADMAP 5): built from a validated LeaderBuild, the class's
+ * starting kit and skills. The caller validates the build (`buildError`).
+ */
+export function spawnLeader(sim: Simulation, playerId: string, build: LeaderBuild, slot: number): Entity[] {
+  const region = sim.startRegion;
+  const base = sim.region(region).spawn;
+  const cls = sim.db.classes.get(build.cls)!;
+  const def: PartyMemberDef = { id: LEADER_DEF, name: build.name.trim(), cls: build.cls, color: build.color, attrs: { ...build.attrs }, skills: { ...cls.skills }, gear: cls.kit };
+  return [spawnPartyMember(sim, def, playerId, region, base.x + (slot % 3) * 4 - 4, base.z + Math.floor(slot / 3) * 4)];
+}
+
+/**
+ * Spawn the written company for a player around the start region's spawn point: the
+ * four of party.yaml (tests, old saves, a `start: 'company'` world). Their placements
+ * in the world are taken away, so nobody meets a second Brenna.
+ */
 export function spawnParty(sim: Simulation, playerId: string, slot: number): Entity[] {
   const region = sim.startRegion;
   const base = sim.region(region).spawn;
   const ox = (slot % 3) * 4 - 4;
   const oz = Math.floor(slot / 3) * 4;
-  return sim.db.bundle.party.map((m, i) => spawnPartyMember(sim, m, playerId, region, base.x + ox + (i % 2) * 1.2, base.z + oz + Math.floor(i / 2) * 1.2));
+  const members = sim.db.bundle.party.map((m, i) => spawnPartyMember(sim, m, playerId, region, base.x + ox + (i % 2) * 1.2, base.z + oz + Math.floor(i / 2) * 1.2));
+  for (const m of sim.db.bundle.party) {
+    const npc = [...sim.world.query('actor')].find((e) => !sim.world.has(e, 'owner') && sim.world.get(e, 'actor')!.def === m.id && sim.db.creatures.get(m.id)?.companion);
+    if (npc !== undefined) sim.destroy(npc);
+    sim.setPlayerFlag(playerId, `joined_${m.id}`, true);
+  }
+  return members;
 }
 
 /** Nav cells a door occupies: its own cell, or every cell centre within `radius` (wide gates). */
@@ -315,5 +386,15 @@ export function spawnRegionContent(sim: Simulation, region: string): void {
     const yaw = b.door === 'n' || b.door === 's' ? 0 : Math.PI / 2;
     spawnUsable(sim, { id: `${b.id}.door`, type: 'usable', def: 'door', usable: 'door', x: b.doorCell.x, z: b.doorCell.z, yaw, qty: 1, locked: b.locked, keyId: b.keyId }, region);
   }
-  for (const p of r.def.placements) spawnPlacement(sim, p, region);
+  for (const p of r.def.placements) {
+    // A companion already travelling with someone is not placed a second time (ROADMAP 5).
+    if (p.type === 'creature' && sim.db.creatures.get(p.def)?.companion && companionTaken(sim, p.def)) continue;
+    spawnPlacement(sim, p, region);
+  }
+}
+
+/** Whether a companion (creature id = party.yaml id) is in some player's party. */
+function companionTaken(sim: Simulation, def: string): boolean {
+  for (const e of sim.world.query('owner', 'actor')) if (sim.world.get(e, 'actor')!.def === def) return true;
+  return false;
 }

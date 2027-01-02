@@ -5,7 +5,14 @@
   growth: [might, vigor, finesse]
   defaultAi: aggressive
   abilities: [{ level: 1, ability: power_strike }, { level: 3, ability: cleave }, { level: 5, ability: rally }]
-  talents: [{ level: 2, talent: shield_wall }, { level: 4, talent: veteran }]
+  choices:
+    - { level: 2, options: [shield_wall, weapon_master] }
+    - { level: 4, options: [veteran, iron_hide] }
+    - { level: 6, options: [brawler, bulwark] }
+    - { level: 8, options: [warlord, unbreakable] }
+  kit: [{ item: long_sword, equip: true }, { item: wooden_shield, equip: true }, { item: leather_armor, equip: true }, { item: bread, qty: 2 }, { item: gold, qty: 25 }]
+  skills: { melee: 2, survival: 1 }
+  attrs: { might: 16, finesse: 12, vigor: 15, intellect: 9, spirit: 10, presence: 11 }
 - id: ranger
   hpPerLevel: 8
   mpPerLevel: 0
@@ -13,7 +20,14 @@
   growth: [finesse, vigor, might]
   defaultAi: ranged
   abilities: [{ level: 1, ability: aimed_shot }, { level: 3, ability: volley }]
-  talents: [{ level: 2, talent: keen_eye }, { level: 4, talent: wayfinder }]
+  choices:
+    - { level: 2, options: [keen_eye, light_step] }
+    - { level: 4, options: [wayfinder, deadeye] }
+    - { level: 6, options: [trapper, hunter] }
+    - { level: 8, options: [shadow, marksman] }
+  kit: [{ item: short_bow, equip: true }, { item: leather_armor, equip: true }, { item: boots, equip: true }, { item: dagger }, { item: lockpick, qty: 2 }, { item: gold, qty: 15 }]
+  skills: { ranged: 2, lockpicking: 1, survival: 1 }
+  attrs: { might: 11, finesse: 16, vigor: 12, intellect: 11, spirit: 12, presence: 10 }
 - id: priest
   hpPerLevel: 7
   mpPerLevel: 6
@@ -21,7 +35,14 @@
   growth: [spirit, vigor, presence]
   defaultAi: healer
   abilities: [{ level: 1, ability: heal }, { level: 2, ability: bless }, { level: 3, ability: smite }]
-  talents: [{ level: 2, talent: devout }, { level: 4, talent: steadfast }]
+  choices:
+    - { level: 2, options: [devout, zealot] }
+    - { level: 4, options: [steadfast, mercy] }
+    - { level: 6, options: [martyr, radiant] }
+    - { level: 8, options: [saint, crusader] }
+  kit: [{ item: mace, equip: true }, { item: robe, equip: true }, { item: healing_potion, qty: 2 }, { item: gold, qty: 20 }]
+  skills: { faith: 2, melee: 1, persuasion: 1 }
+  attrs: { might: 12, finesse: 10, vigor: 13, intellect: 11, spirit: 16, presence: 13 }
 - id: mage
   hpPerLevel: 5
   mpPerLevel: 8
@@ -29,4 +50,11 @@
   growth: [intellect, spirit, finesse]
   defaultAi: defend
   abilities: [{ level: 1, ability: firebolt }, { level: 2, ability: frost_ward }, { level: 3, ability: flame_burst }]
-  talents: [{ level: 2, talent: arcane_focus }, { level: 4, talent: scholar }]
+  choices:
+    - { level: 2, options: [arcane_focus, warded] }
+    - { level: 4, options: [scholar, spellblade] }
+    - { level: 6, options: [evoker, sage] }
+    - { level: 8, options: [archmage, mirror_skin] }
+  kit: [{ item: staff, equip: true }, { item: robe, equip: true }, { item: mana_potion }, { item: empty_flask }, { item: backpack }, { item: gold, qty: 20 }]
+  skills: { arcana: 2, lore: 2 }
+  attrs: { might: 8, finesse: 13, vigor: 10, intellect: 17, spirit: 12, presence: 12 }

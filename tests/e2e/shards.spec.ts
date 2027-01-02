@@ -19,7 +19,7 @@ test('region shards: a party crossing into another shard keeps playing there (DE
   await page.evaluate(() => (window as unknown as { __game(): TestGame }).__game().send({ t: 'dev', op: { op: 'teleport', region: 'aumen', x: 224, z: 230 } }));
   // The other shard's full snapshot arrives: the same player, the whole party, in Aumen.
   await expect.poll(region, { timeout: 60_000 }).toBe('aumen');
-  await expect(page.locator('.party-bar .portrait')).toHaveCount(4);
+  await expect(page.locator('.party-bar .portrait')).toHaveCount(1);
   expect(await page.evaluate(() => (window as unknown as { __game(): TestGame }).__game().cw.playerId)).toBe(me);
   // And it plays on there: a move order walks the leader.
   const pos = () => page.evaluate(() => { const p = (window as unknown as { __game(): TestGame }).__game().cw.party()[0]!; return [p.s.x as number, p.s.z as number]; });

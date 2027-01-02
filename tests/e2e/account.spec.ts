@@ -17,7 +17,7 @@ async function joinAs(page: Page, account: string, password: string, create: boo
   await page.getByRole('button', { name: create ? 'Create account' : 'Sign in' }).click();
   await expect(page.locator('.account')).toContainText(`Signed in as ${account}`);
   await page.locator('.save-list button.grow').first().click();
-  await waitForParty(page, errors);
+  await waitForParty(page, errors, 1);
   return page.evaluate(() => (window as unknown as { __game(): G }).__game().cw.playerId);
 }
 

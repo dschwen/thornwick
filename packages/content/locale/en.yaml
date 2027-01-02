@@ -1,4 +1,19 @@
 ui:
+  create_title: Your leader
+  leader_name: Name
+  class: Class
+  color: Colour
+  points_left: Points left
+  primary: primary
+  starting_kit: Starts with
+  begin: Begin
+  back: Back
+  level_up: Level up
+  choose_talent: Choose a talent
+  skill_points: Skill points
+  train: Train
+  dismiss: Part ways
+  dismiss_confirm: "{name} will wait here. You can ask them back."
   open_coop: Open to co-op
   watching: "watching {name}"
   vote: Vote for this
@@ -398,6 +413,10 @@ item:
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
+  brenna: Brenna the Tracker
+  aldric: Aldric the Guard
+  corin: Corin the Priest
+  selka: Selka the Lamplighter
   tovin: Tovin the Archivist
   refugee: Refugee
   deep_crawler: Deep Crawler
@@ -514,6 +533,15 @@ sign:
 dlg:
   unknown: "\"I don't know anything about that.\""
 bark:
+  brenna:
+    idle1: Fresh tracks. Big ones.
+    idle2: The wind's turned. They'll smell us.
+  aldric:
+    idle1: Another ale, and make it a large one.
+  corin:
+    idle1: Light, come back to us.
+  selka:
+    idle1: Steady flame. Good.
   tovin:
     idle1: Hadrin, Mabbet, Old Coll… no. Not Old Coll.
   refugee:
@@ -566,6 +594,54 @@ bark:
     idle1: The crows are restless.
     idle2: Hmph.
 talent:
+  weapon_master: Weapon Master
+  weapon_master.desc: +1 to hit, +1 damage.
+  iron_hide: Iron Hide
+  iron_hide.desc: +12 hit points.
+  brawler: Brawler
+  brawler.desc: +2 damage, +1 melee.
+  bulwark: Bulwark
+  bulwark.desc: +6 hit points, +2 defense.
+  warlord: Warlord
+  warlord.desc: +2 to hit, +1 persuasion.
+  unbreakable: Unbreakable
+  unbreakable.desc: +16 hit points, +1 defense.
+  light_step: Light Step
+  light_step.desc: +2 defense.
+  deadeye: Deadeye
+  deadeye.desc: +2 damage, +1 ranged.
+  trapper: Trapper
+  trapper.desc: +2 lockpicking, +1 survival.
+  hunter: Hunter
+  hunter.desc: +1 to hit, +2 damage.
+  shadow: Shadow
+  shadow.desc: +3 defense.
+  marksman: Marksman
+  marksman.desc: +3 to hit.
+  zealot: Zealot
+  zealot.desc: +1 to hit, +1 damage, +1 melee.
+  mercy: Mercy
+  mercy.desc: +1 faith, +1 persuasion.
+  martyr: Martyr
+  martyr.desc: +10 hit points, +1 defense.
+  radiant: Radiant
+  radiant.desc: +2 damage, +1 faith.
+  saint: Saint
+  saint.desc: +8 hit points, +1 faith, +1 lore.
+  crusader: Crusader
+  crusader.desc: +2 to hit, +1 defense.
+  warded: Warded
+  warded.desc: +4 hit points, +2 defense.
+  spellblade: Spellblade
+  spellblade.desc: +1 to hit, +1 melee.
+  evoker: Evoker
+  evoker.desc: +2 damage, +1 arcana.
+  sage: Sage
+  sage.desc: +1 arcana, +1 lore, +1 persuasion.
+  archmage: Archmage
+  archmage.desc: +3 damage.
+  mirror_skin: Mirror Skin
+  mirror_skin.desc: +3 defense.
   shield_wall: Shield Wall
   shield_wall.desc: +2 defense.
   veteran: Veteran
@@ -583,6 +659,7 @@ talent:
   scholar: Scholar
   scholar.desc: +2 lore.
 msg:
+  left_party: "{name} leaves the party and stays behind."
   cellar_crack: "The rats' hole runs into a split in the bare rock of the shard. Warm air breathes out of it, and far down something glows, pale green, like a crystal seen through water. The rock groans."
   anvil_loosed: "Far out on the long orbit something shifts. Ithren looks up from his instruments and goes very still."
   aumen_struck: "Aumen has been struck. The Anvil fell on the city."
@@ -590,9 +667,9 @@ msg:
   temple_enter: "The tunnel opens into a vaulted hall, lit from within the stone itself."
   founders_tablet: "The tablet reads: «We, the Concord, have bound the broken land. Each heart-stone holds its rock, and every stone holds every other. We gave our own power to make the binding, and are made ordinary by it. Know this: what is drawn from one stone is drawn from all, and the sky will answer.»"
   joined: "{creature} joins the party."
-  party_full: "The party is full (six at most)."
+  party_full: "The party is full (four at most)."
   talent: "{name} gains a talent: {talent}."
-  intro: "You and your companions wake in Oljaer, a quiet village on a small shard adrift around the sun. There must be a way off this rock. Talk to the villagers — ask about their job and the local news."
+  intro: "You wake in Oljaer, a quiet village on a small shard adrift around the sun. There must be a way off this rock. Talk to the villagers — ask about their job and the local news. You may not have to travel alone."
   crystal_oljaer: "Behind the Warden's hall a crystal the size of a child rises from the rock, veined like ice. It should blaze; instead a faint violet glow crawls inside it, and the stone is cold. Scratches ring its base, as if something was fastened there. Someone drained it — and not long ago."
   crystal_oljaer_again: The heart-stone of Oljaer flickers weakly, violet and cold.
   crystal_aumen: "The monument of Aumen: a pillar of crystal four times a man's height on a ring of carved stone. Its heart is dark. On the plinth, small handprints are seared into the stone, and the air still tastes of lightning. She was here."

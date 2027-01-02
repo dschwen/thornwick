@@ -1,7 +1,7 @@
 import { hashOf, navOf } from './space';
 import { rangedPenalty, sightFactor } from '../world/weather';
 import type { Combatant, Intent } from '../components';
-import type { AbilityDef } from '../content/schema';
+import { SKILLS, type AbilityDef } from '../content/schema';
 import type { Entity } from '../ecs';
 import {
   ROUND_SECONDS,
@@ -498,23 +498,73 @@ export function levelUp(sim: Simulation, e: Entity): void {
     const attr = cls.growth[(st.level - 2) % cls.growth.length]!;
     st.attrs[attr]++;
     for (const a of cls.abilities) if (a.level === st.level && !st.abilities.includes(a.ability)) st.abilities.push(a.ability);
-    for (const t of cls.talents) {
-      const def = sim.db.talents.get(t.talent);
-      if (t.level !== st.level || !def || st.talents?.includes(t.talent)) continue;
-      (st.talents ??= []).push(t.talent);
-      for (const [k, v] of Object.entries(def.skills)) st.skills[k] = (st.skills[k] ?? 0) + v;
-      const owner = sim.world.get(e, 'owner')?.playerId;
-      if (owner) sim.message(owner, 'msg.talent', { name: sim.world.get(e, 'actor')?.name ?? '', talent: t.talent });
-    }
+    for (const t of cls.talents) if (t.level === st.level) grantTalent(sim, e, t.talent);
+    // A talent choice (ROADMAP 5) waits for the player; so does the level's skill point.
+    if (cls.choices.some((c) => c.level === st.level)) (st.picks ??= []).push(st.level);
   }
-  st.maxHp = maxHpFor(cls, st.level, st.attrs) + (st.talents ?? []).reduce((n, id) => n + (sim.db.talents.get(id)?.hp ?? 0), 0);
-  st.maxMp = maxMpFor(cls, st.level, st.attrs);
-  st.hp = st.maxHp;
-  st.mp = st.maxMp;
+  st.points = (st.points ?? 0) + 1;
+  recomputeVitals(sim, e);
   const owner = sim.world.get(e, 'owner')?.playerId;
   if (owner) sim.emit({ k: 'level', to: owner, id: e, level: st.level });
   sim.markDirty(e);
 }
+
+/** Maximum HP and MP from class, level, attributes and talents; tops both up. */
+function recomputeVitals(sim: Simulation, e: Entity): void {
+  const st = sim.world.get(e, 'stats')!;
+  const cls = st.cls ? sim.db.classes.get(st.cls) : undefined;
+  st.maxHp = maxHpFor(cls, st.level, st.attrs) + (st.talents ?? []).reduce((n, id) => n + (sim.db.talents.get(id)?.hp ?? 0), 0);
+  st.maxMp = maxMpFor(cls, st.level, st.attrs);
+  st.hp = st.maxHp;
+  st.mp = st.maxMp;
+}
+
+/** Give a talent for good: its skill ranks now, its other bonuses through the rules. */
+function grantTalent(sim: Simulation, e: Entity, id: string): boolean {
+  const st = sim.world.get(e, 'stats')!;
+  const def = sim.db.talents.get(id);
+  if (!def || st.talents?.includes(id)) return false;
+  (st.talents ??= []).push(id);
+  for (const [k, v] of Object.entries(def.skills)) st.skills[k] = (st.skills[k] ?? 0) + v;
+  const owner = sim.world.get(e, 'owner')?.playerId;
+  if (owner) sim.message(owner, 'msg.talent', { name: sim.world.get(e, 'actor')?.name ?? '', talent: id });
+  return true;
+}
+
+/**
+ * The player takes one of the options of a pending talent choice (ROADMAP 5). The
+ * earliest open choice is filled first; anything not offered there is refused.
+ */
+export function learnTalent(sim: Simulation, e: Entity, talent: string): boolean {
+  const st = sim.world.get(e, 'stats');
+  const cls = st?.cls ? sim.db.classes.get(st.cls) : undefined;
+  if (!st || !cls || !st.picks?.length) return false;
+  const level = Math.min(...st.picks);
+  const choice = cls.choices.find((c) => c.level === level);
+  if (!choice?.options.includes(talent) || !grantTalent(sim, e, talent)) return false;
+  st.picks = st.picks.filter((l) => l !== level);
+  if (!st.picks.length) delete st.picks;
+  const hp = st.hp;
+  recomputeVitals(sim, e);
+  st.hp = Math.min(st.maxHp, hp + (sim.db.talents.get(talent)?.hp ?? 0));
+  sim.markDirty(e);
+  return true;
+}
+
+/** Spend a skill point (ROADMAP 5): +1 rank, capped at level/2 + 2 ranks. */
+export function trainSkill(sim: Simulation, e: Entity, skill: string): boolean {
+  const st = sim.world.get(e, 'stats');
+  if (!st || !(st.points ?? 0) || !(SKILLS as readonly string[]).includes(skill)) return false;
+  const rank = st.skills[skill] ?? 0;
+  if (rank >= skillCap(st.level)) return false;
+  st.skills[skill] = rank + 1;
+  st.points = st.points! - 1;
+  if (!st.points) delete st.points;
+  sim.markDirty(e);
+  return true;
+}
+
+export const skillCap = (level: number): number => Math.floor(level / 2) + 2;
 
 /** Put an effect on an entity: the rules decide duration and stacking (DESIGN.md §11.3). */
 export function applyEffectTo(sim: Simulation, e: Entity, id: string): void {

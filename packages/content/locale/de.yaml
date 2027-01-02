@@ -1,4 +1,19 @@
 ui:
+  create_title: Deine Anführerin, dein Anführer
+  leader_name: Name
+  class: Klasse
+  color: Farbe
+  points_left: Punkte übrig
+  primary: Hauptwert
+  starting_kit: Beginnt mit
+  begin: Beginnen
+  back: Zurück
+  level_up: Stufenaufstieg
+  choose_talent: Wähle ein Talent
+  skill_points: Fertigkeitspunkte
+  train: Üben
+  dismiss: Trennen
+  dismiss_confirm: "{name} wartet hier. Ihr könnt sie oder ihn zurückholen."
   open_coop: Für Koop öffnen
   watching: "{name} spricht"
   vote: Dafür stimmen
@@ -209,18 +224,23 @@ item:
   leather_armor: Lederrüstung
   wooden_shield: Holzschild
 creature:
+  brenna: Brenna die Fährtenleserin
+  aldric: Aldric der Wächter
+  corin: Corin der Priester
+  selka: Selka die Lampenwärterin
   wolf: Grauwolf
   bandit: Bandit
   skeleton: Skelett
   hollow_warden: der Hohle Wächter
 msg:
+  left_party: "{name} verlässt die Gruppe und bleibt zurück."
   need_axe: "Du brauchst eine Axt, um einen Baum zu fällen."
   too_high: "Zu hoch. Stapelt {n} Kisten darunter und klettert hinauf."
   felled: "{name} fällt den Baum. Achtung!"
   aumen_struck: "Aumen wurde getroffen. Der Amboss ist auf die Stadt gestürzt."
   joined: "{creature} schließt sich der Gruppe an."
-  party_full: "Die Gruppe ist voll (höchstens sechs)."
-  intro: "Du und deine Gefährten erwacht in Oljaer, einem stillen Dorf auf einem kleinen Splitter, der um die Sonne treibt. Es muss einen Weg von diesem Felsen geben. Sprich mit den Leuten über ihre Arbeit und die Neuigkeiten."
+  party_full: "Die Gruppe ist voll (höchstens vier)."
+  intro: "Du erwachst in Oljaer, einem stillen Dorf auf einem kleinen Splitter, der um die Sonne treibt. Es muss einen Weg von diesem Felsen geben. Sprich mit den Leuten über ihre Arbeit und die Neuigkeiten. Vielleicht musst du nicht allein reisen."
   crystal_oljaer: "Hinter der Halle des Wächters ragt ein Kristall aus dem Fels, groß wie ein Kind. Er sollte strahlen; stattdessen kriecht ein mattes Violett durch ihn, und der Stein ist kalt. Jemand hat ihn ausgesogen — und das vor nicht langer Zeit."
   crystal_oljaer_again: Der Herzstein von Oljaer flackert schwach, violett und kalt.
   crystal_aumen: "Das Denkmal von Aumen: eine Kristallsäule, viermal mannshoch. Ihr Herz ist dunkel. Auf dem Sockel sind kleine Handabdrücke in den Stein gebrannt. Sie war hier."

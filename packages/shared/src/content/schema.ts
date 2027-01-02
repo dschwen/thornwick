@@ -102,6 +102,8 @@ export const AbilityDef = z.object({
 });
 export type AbilityDef = z.infer<typeof AbilityDef>;
 
+const gear = z.array(z.object({ item: id, qty: z.number().int().positive().default(1), equip: z.boolean().default(false) }));
+
 export const ClassDef = z.object({
   id,
   hpPerLevel: z.number().int(),
@@ -110,12 +112,21 @@ export const ClassDef = z.object({
   /** Attribute that rises on each level-up. */
   growth: z.array(z.enum(ATTRS)).min(1),
   abilities: z.array(z.object({ level: z.number().int(), ability: id })),
+  /** Talents every member of the class gains at a level (no choice). */
   talents: z.array(z.object({ level: z.number().int(), talent: id })).default([]),
+  /**
+   * Talent choices (ROADMAP 5): at each level the character may take one of the
+   * options, chosen by the player (`learnTalent`). Unchosen picks stay pending.
+   */
+  choices: z.array(z.object({ level: z.number().int().min(2), options: z.array(id).min(2) })).default([]),
   defaultAi: z.enum(['passive', 'defend', 'ranged', 'healer', 'aggressive']),
+  /** A leader of this class starts with this kit and these skills (ROADMAP 5). */
+  kit: gear.default([]),
+  skills: z.record(z.string(), z.number().int()).default({}),
+  /** The attributes the creation screen suggests for the class. */
+  attrs: attrs.partial().optional(),
 });
 export type ClassDef = z.infer<typeof ClassDef>;
-
-const gear = z.array(z.object({ item: id, qty: z.number().int().positive().default(1), equip: z.boolean().default(false) }));
 
 export const PartyMemberDef = z.object({
   id,
@@ -164,6 +175,11 @@ export const CreatureDef = z.object({
   dialogue: z.string().optional(),
   shop: id.optional(),
   barks: z.record(z.string(), z.array(z.string())).default({}),
+  /**
+   * One of the written companions (ROADMAP 5): found in the world and recruited in
+   * dialogue. Its id matches its entry in party.yaml (the company start).
+   */
+  companion: z.boolean().default(false),
 });
 export type CreatureDef = z.infer<typeof CreatureDef>;
 

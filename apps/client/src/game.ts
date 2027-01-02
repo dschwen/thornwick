@@ -1,6 +1,6 @@
 import { markFarCaster } from './render/layers';
 import * as THREE from 'three/webgpu';
-import { activeRegionDef, applyFelled, buildRegion, PROTOCOL_VERSION, type CutsceneShot, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
+import { activeRegionDef, applyFelled, buildRegion, PROTOCOL_VERSION, type CutsceneShot, type LeaderBuild, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
 import { audio } from './audio/audio';
 import { bundle, db } from './content';
 import { itemName, locale, t, tl } from './i18n';
@@ -93,7 +93,7 @@ export class Game {
   constructor(
     readonly engine: Engine,
     readonly transport: Transport,
-    readonly opts: { name: string; token?: string; saveId?: string; saveName?: string },
+    readonly opts: { name: string; token?: string; saveId?: string; saveName?: string; build?: LeaderBuild },
   ) {
     this.fog = new FogView((tex, extent) => engine.setFogMap(tex, extent));
     this.layer = document.createElement('div');
@@ -105,7 +105,7 @@ export class Game {
     transport.onClose((reason) => {
       ui.error.value = reason;
     });
-    transport.send({ t: 'hello', protocol: PROTOCOL_VERSION, name: opts.name, token: opts.token, locale: locale.value, binary: true });
+    transport.send({ t: 'hello', protocol: PROTOCOL_VERSION, name: opts.name, token: opts.token, locale: locale.value, binary: true, ...(opts.build ? { build: opts.build } : {}) });
     this.cw.onRemove = (e) => {
       this.labels.get(e.id)?.remove();
       this.labels.delete(e.id);
@@ -1089,8 +1089,8 @@ export class Game {
   /** Replay viewer: the command log of this local session. */
   async exportLog(): Promise<string | null> {
     if (!this.transport.requestLog) return null;
-    const { log: entries, ticks, party } = await this.transport.requestLog();
-    return JSON.stringify({ v: 1, seed: this.seed, ticks, log: entries, ...(party ? { party } : {}) });
+    const { log: entries, ticks, party, start } = await this.transport.requestLog();
+    return JSON.stringify({ v: 1, seed: this.seed, ticks, log: entries, ...(party ? { party } : {}), ...(start ? { start } : {}) });
   }
 
   /** Patch for UI components that read a single entity. */

@@ -52,6 +52,10 @@ export interface Stats {
   abilities: string[];
   /** Permanent class perks (DESIGN.md §11.3); absent in saves from before talents. */
   talents?: string[];
+  /** Levels whose talent choice is still open (ROADMAP 5); absent = none. */
+  picks?: number[];
+  /** Skill points not yet spent (one per level after the first). */
+  points?: number;
   /** ability id → sim time when ready again. */
   cooldowns: Record<string, number>;
   natural: { damage: string; speed: number; range: number } | null;
@@ -60,6 +64,12 @@ export interface Stats {
 /** Which player controls this entity (stable player key, not a connection id). */
 export interface Owner {
   playerId: string;
+  /**
+   * When the member joined, as a sequence (ROADMAP 5): the party is ordered by it, so
+   * the leader stays first and recruits follow in the order they came. Absent in old
+   * saves (counts as 0, then the entity id decides).
+   */
+  joined?: number;
 }
 
 export interface Mover {
