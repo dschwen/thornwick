@@ -52,7 +52,8 @@ describe('rules', () => {
   });
   it('xp curve is monotonic and invertible', () => {
     expect(xpForLevel(1)).toBe(0);
-    expect(xpForLevel(2)).toBe(200);
+    expect(xpForLevel(2)).toBe(80);
+    expect(xpForLevel(8)).toBe(2240);
     for (let l = 1; l < MAX_LEVEL; l++) {
       expect(levelForXp(xpForLevel(l))).toBe(l);
       expect(levelForXp(xpForLevel(l + 1) - 1)).toBe(l);

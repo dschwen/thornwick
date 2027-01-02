@@ -806,7 +806,7 @@ A pure, swappable module (`packages/shared/src/rules/`, M5):
   character (`picks`, a badge on the portrait) until the player takes one
   (`learnTalent`, earliest level first). Every level also brings a **skill point**
   (`trainSkill`: +1 rank, at most level/2 + 2).
-- The level cap is **10** (`MAX_LEVEL`); XP to reach level *n* is 100·n·(n−1), so the
+- The level cap is **10** (`MAX_LEVEL`); XP to reach level *n* is 40·n·(n−1) (2240 for level 8), shared among the party, so the
   main story, worth a few thousand XP for a party of four, ends around level 8.
 - `check(actor, skill, difficulty)`, `attack(attacker, defender, weapon)`,
   `applyEffect(target, effect)`; effects are data (duration, stacking, modifiers). Each

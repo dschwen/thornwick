@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardXp, carryLimit, conditionOf, defenseOf, moveItem, performAttack, salePrice, spawnCreature, weaponOf, wearItem, WORN, containerLoad, effectiveSpeed, encumbrance, OVERLOAD, felledFlag, isTree, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
+import { awardXp, xpForLevel, carryLimit, conditionOf, defenseOf, moveItem, performAttack, salePrice, spawnCreature, weaponOf, wearItem, WORN, containerLoad, effectiveSpeed, encumbrance, OVERLOAD, felledFlag, isTree, countItems, reachDistance, spawnItem, GameHost, importParty, MAX_PARTY, PROTOCOL_VERSION, recruit, serializeSave, type ServerMsg } from '@world/shared';
 import { createContent } from '../src/index';
 import { authored, join, makeHost, run, until } from './helpers';
 
@@ -11,7 +11,7 @@ describe('party growth and orders (DESIGN.md §11)', () => {
     const warrior = sim.partyOf(c.playerId).find((e) => sim.world.get(e, 'stats')!.cls === 'warrior')!;
     const st = sim.world.get(warrior, 'stats')!;
     const hp1 = st.maxHp;
-    awardXp(sim, c.playerId, 100 * 4 * 3 * 4); // everyone to level 4
+    awardXp(sim, c.playerId, xpForLevel(4) * 4); // everyone to level 4
     expect(st.level).toBe(4);
     // Nothing is granted by itself: two choices wait (levels 2 and 4), and three skill points.
     expect(st.talents ?? []).toEqual([]);
@@ -150,7 +150,7 @@ describe('recruitment (DESIGN.md §11.1)', () => {
     const host = makeHost();
     const c = join(host, 'c1');
     const sim = host.sim;
-    awardXp(sim, c.playerId, 4 * 600); // party to level 3
+    awardXp(sim, c.playerId, xpForLevel(3) * 4); // party to level 3
     const brisk = authored(sim, 'brisk');
     const p = sim.posOf(brisk)!;
     c.cmd({ t: 'dev', op: { op: 'teleport', region: p.region, x: p.x + 1.5, z: p.z + 1.5 } } as never);

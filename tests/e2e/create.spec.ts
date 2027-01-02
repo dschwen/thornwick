@@ -48,7 +48,7 @@ test('create a leader, recruit Brenna, choose a talent, part ways', async ({ pag
   await page.keyboard.press('Escape');
 
   // A level-up: the badge opens the character tab with the talent choice.
-  await page.evaluate(() => (window as unknown as { __game(): G }).__game().send({ t: 'dev', op: { op: 'xp', amount: 400 } }));
+  await page.evaluate(() => (window as unknown as { __game(): G }).__game().send({ t: 'dev', op: { op: 'xp', amount: 200 } }));
   const badge = page.getByRole('button', { name: 'Level up: Isolde' });
   await expect(badge).toBeVisible({ timeout: 60_000 });
   await badge.click();
