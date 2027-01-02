@@ -1,7 +1,7 @@
 import { hashOf, navOf } from './space';
 import { rangedPenalty, sightFactor } from '../world/weather';
-import type { Combatant, Intent } from '../components';
-import type { AbilityDef } from '../content/schema';
+import type { ActiveEffect, Combatant, Intent, Transform } from '../components';
+import { SKILLS, type AbilityDef, type CreatureDef } from '../content/schema';
 import type { Entity } from '../ecs';
 import {
   ROUND_SECONDS,
@@ -18,6 +18,7 @@ import {
   type Attrs,
 } from '../rules/rules';
 import { ARMOUR_WEAR, effectMight, equipmentOf, spawnItem, WEAPON_WEAR, wearItem, WORN } from './items';
+import { blockUsable } from './spawn';
 import { requestMove, stopMoving } from './movement';
 import type { Simulation } from './simulation';
 
@@ -161,6 +162,15 @@ export function combatSystem(sim: Simulation, active: Set<string>): void {
     // untouched authored creatures need no saved AI timer.
     const phase = (e % 10) * 0.1;
     if (Math.floor(sim.time * 2 + phase) === Math.floor(sim.prevTime * 2 + phase)) continue;
+    // Status (ROADMAP 4): the stunned stand still; the feared run from whoever scared them.
+    if (statusOf(sim, e, 'stun')) continue;
+    const fear = statusOf(sim, e, 'fear');
+    if (fear) {
+      clearIntent(sim, e);
+      const from = fear.src !== undefined && sim.world.alive(fear.src) ? sim.world.get(fear.src, 'transform') : null;
+      if (from) runFrom(sim, e, from, 8);
+      continue;
+    }
     if (a.kind === 'monster') monsterThink(sim, e, c);
     else if (a.kind === 'pc' && c.manualUntil <= sim.time && !(intent?.manual)) partyThink(sim, e, c);
   }
@@ -172,39 +182,205 @@ export function combatSystem(sim: Simulation, active: Set<string>): void {
   }
 }
 
+type Role = CreatureDef['role'];
+
+function roleOf(sim: Simulation, e: Entity): Role {
+  return sim.db.creatures.get(sim.world.get(e, 'actor')!.def)?.role ?? 'brute';
+}
+
+/** Move away from a point, as far as `dist` metres where the ground allows. */
+function runFrom(sim: Simulation, e: Entity, from: { x: number; z: number }, dist: number): void {
+  const t = sim.world.get(e, 'transform')!;
+  let dx = t.x - from.x;
+  let dz = t.z - from.z;
+  const len = Math.hypot(dx, dz) || 1;
+  dx /= len;
+  dz /= len;
+  const nav = navOf(sim, t);
+  for (const k of [1, 0.6, 0.3]) {
+    const p = nav.nearestWalkable(t.x + dx * dist * k, t.z + dz * dist * k);
+    if (p) {
+      requestMove(sim, e, p);
+      return;
+    }
+  }
+}
+
+/**
+ * Who a monster goes for (ROADMAP 4): a small deterministic score over the hostiles it
+ * can see. Everyone weighs distance and wounds; a flanker also wants the soft targets
+ * (casters, archers, the lightly armoured), a brute whoever hit it last.
+ */
+function pickTarget(sim: Simulation, e: Entity, c: Combatant, role: Role, radius: number): Entity | null {
+  const taunt = statusOf(sim, e, 'taunt');
+  if (taunt?.src !== undefined && alive(sim, taunt.src)) return taunt.src;
+  const t = sim.world.get(e, 'transform')!;
+  const nav = navOf(sim, t);
+  let best: Entity | null = null;
+  let bestScore = Infinity;
+  for (const o of hashOf(sim, t)?.query(t.x, t.z, radius) ?? []) {
+    if (o === e || !alive(sim, o) || !isHostile(sim, e, o)) continue;
+    const ot = sim.world.get(o, 'transform')!;
+    if (!nav.lineWalkable(t, ot)) continue;
+    const d = Math.hypot(ot.x - t.x, ot.z - t.z);
+    const st = sim.world.get(o, 'stats');
+    const hurt = st ? 1 - st.hp / Math.max(1, st.maxHp) : 0;
+    let score = d - hurt * 3;
+    if (o === c.lastAttacker) score -= role === 'brute' || role === 'swarm' ? 4 : 1;
+    if (role === 'flanker') {
+      const soft = st?.cls === 'mage' || st?.cls === 'priest' || weaponOf(sim, o).ranged;
+      score -= (soft ? 8 : 0) + Math.max(0, 16 - defenseOf(sim, o)) * 0.8;
+    }
+    if (score < bestScore || (score === bestScore && best !== null && o < best)) {
+      bestScore = score;
+      best = o;
+    }
+  }
+  return best;
+}
+
 function monsterThink(sim: Simulation, e: Entity, c: Combatant): void {
   const t = sim.world.get(e, 'transform')!;
   const intent = sim.world.get(e, 'intent');
+  const role = roleOf(sim, e);
+  const st = sim.world.get(e, 'stats')!;
   const homeD = Math.hypot(t.x - c.home.x, t.z - c.home.z);
   // Leash: too far from home → go back and recover.
   if (homeD > c.aggro * 2.5) {
     clearIntent(sim, e);
-    const st = sim.world.get(e, 'stats')!;
+    delete c.fleeUntil;
     st.hp = st.maxHp;
     sim.markDirty(e);
     requestMove(sim, e, c.home);
     return;
   }
-  if (intent?.type === 'attack' && intent.target !== null && alive(sim, intent.target)) {
-    maybeUseAbility(sim, e, intent.target);
+  // Skirmishers run when hurt and come back a few seconds later (ROADMAP 4).
+  if (c.fleeUntil !== undefined) {
+    if (sim.time < c.fleeUntil) return;
+    if (st.hp / st.maxHp >= 0.35 || sim.time > c.fleeUntil + 20) delete c.fleeUntil;
+  }
+  if (role === 'skirmisher' && c.fleeUntil === undefined && st.hp / st.maxHp < 0.35 && intent?.type === 'attack' && intent.target !== null) {
+    const from = sim.world.get(intent.target, 'transform');
+    c.fleeUntil = sim.time + 6;
+    clearIntent(sim, e);
+    if (from) runFrom(sim, e, from, 12);
     return;
   }
-  const target = (c.lastAttacker !== null && alive(sim, c.lastAttacker) ? c.lastAttacker : null) ?? nearestHostile(sim, e, c.aggro * sightFactor(sim.weather(sim.world.get(e, 'transform')!.region)));
-  if (target !== null) {
+  // Support: mend the worst-hurt ally first.
+  if (role === 'support' && supportAllies(sim, e)) return;
+  // A spell being cast finishes first (interact.ts performs it when ready).
+  if (intent?.type === 'cast' && intent.target !== null && alive(sim, intent.target)) return;
+  const current = intent?.type === 'attack' ? intent.target : null;
+  if (current !== null && alive(sim, current)) {
+    const taunt = statusOf(sim, e, 'taunt');
+    if (taunt?.src !== undefined && taunt.src !== current && alive(sim, taunt.src)) {
+      setIntent(sim, e, { type: 'attack', target: taunt.src });
+      return;
+    }
+    if (role === 'caster') {
+      casterThink(sim, e, current);
+      return;
+    }
+    maybeUseAbility(sim, e, current, 0.35);
+    return;
+  }
+  const sight = c.aggro * sightFactor(sim.weather(t.region));
+  const target = c.lastAttacker !== null && alive(sim, c.lastAttacker) && role !== 'flanker' ? c.lastAttacker : pickTarget(sim, e, c, role, sight);
+  if (target !== null && role === 'caster') {
+    sim.world.get(e, 'actor')!.activity = 'fighting';
+    casterThink(sim, e, target);
+  } else if (target !== null) {
     setIntent(sim, e, { type: 'attack', target });
     sim.world.get(e, 'actor')!.activity = 'fighting';
     sim.markDirty(e);
+    if (role === 'swarm') rallyPack(sim, e, target);
   } else if (intent) {
     clearIntent(sim, e);
   }
 }
 
-function maybeUseAbility(sim: Simulation, e: Entity, target: Entity): void {
+/**
+ * A caster (ROADMAP 4) keeps its distance: it steps back from anyone closer than 4 m,
+ * casts when a spell is ready and the target in its range, closes in only when out of
+ * range, and otherwise holds its ground while the spell cools down.
+ */
+function casterThink(sim: Simulation, e: Entity, target: Entity): void {
+  const t = sim.world.get(e, 'transform')!;
+  const tt = sim.world.get(target, 'transform')!;
+  const d = Math.hypot(tt.x - t.x, tt.z - t.z);
+  if (d < 4) {
+    clearIntent(sim, e);
+    runFrom(sim, e, tt, 7);
+    return;
+  }
+  const st = sim.world.get(e, 'stats')!;
+  const spells = st.abilities.map((id) => sim.db.abilities.get(id)).filter((ab): ab is AbilityDef => !!ab && (ab.target === 'enemy' || ab.target === 'point'));
+  const ready = spells.find((ab) => abilityReady(sim, e, ab) && ab.range >= d);
+  if (ready) {
+    setIntent(sim, e, { type: 'cast', target, ability: ready.id });
+    return;
+  }
+  const reach = Math.max(weaponOf(sim, e).range, ...spells.map((ab) => ab.range));
+  if (d > reach) {
+    setIntent(sim, e, { type: 'attack', target });
+    return;
+  }
+  clearIntent(sim, e);
+  stopMoving(sim, e);
+  face(sim, e, tt);
+}
+
+/** A swarm creature calls its packmates of the same kind within 10 m (ROADMAP 4). */
+function rallyPack(sim: Simulation, e: Entity, target: Entity): void {
+  const t = sim.world.get(e, 'transform')!;
+  const def = sim.world.get(e, 'actor')!.def;
+  for (const o of hashOf(sim, t)?.query(t.x, t.z, 10) ?? []) {
+    if (o === e || !alive(sim, o) || sim.world.get(o, 'actor')?.def !== def || sim.world.has(o, 'intent')) continue;
+    setIntent(sim, o, { type: 'attack', target });
+    sim.world.get(o, 'actor')!.activity = 'fighting';
+    sim.markDirty(o);
+  }
+}
+
+/** Heal the worst-hurt ally under half health, or shield the group; true if it acted. */
+function supportAllies(sim: Simulation, e: Entity): boolean {
+  const st = sim.world.get(e, 'stats')!;
+  const t = sim.world.get(e, 'transform')!;
+  const heal = st.abilities.map((id) => sim.db.abilities.get(id)).find((ab) => ab?.heal && ab.target === 'ally' && abilityReady(sim, e, ab));
+  if (heal) {
+    let worst: Entity | null = null;
+    let frac = 0.5;
+    for (const o of hashOf(sim, t)?.query(t.x, t.z, heal.range) ?? []) {
+      if (!alive(sim, o) || isHostile(sim, e, o) || sim.world.get(o, 'actor')?.kind !== 'monster') continue;
+      const os = sim.world.get(o, 'stats');
+      if (os && os.hp / os.maxHp < frac) {
+        frac = os.hp / os.maxHp;
+        worst = o;
+      }
+    }
+    if (worst !== null) {
+      setIntent(sim, e, { type: 'cast', target: worst, ability: heal.id });
+      return true;
+    }
+  }
+  const intent = sim.world.get(e, 'intent');
+  const buff = st.abilities.map((id) => sim.db.abilities.get(id)).find((ab) => ab?.target === 'self' && ab.radius > 0 && ab.effect && abilityReady(sim, e, ab));
+  if (buff && intent?.type === 'attack') {
+    setIntent(sim, e, { type: 'cast', target: e, ability: buff.id });
+    return true;
+  }
+  return false;
+}
+
+function maybeUseAbility(sim: Simulation, e: Entity, target: Entity, chance: number): void {
   const st = sim.world.get(e, 'stats')!;
   for (const id of st.abilities) {
     const ab = sim.db.abilities.get(id);
-    if (!ab || !abilityReady(sim, e, ab) || sim.rng.next() > 0.35) continue;
+    if (!ab || !abilityReady(sim, e, ab) || sim.rng.next() > chance) continue;
     if (ab.target === 'enemy' || ab.target === 'point') {
+      // Don't stack a harmful effect the target already has.
+      const fx = ab.effect ? sim.db.effects.get(ab.effect) : undefined;
+      if (fx?.harmful && !ab.damage && sim.world.get(target, 'effects')?.list.some((x) => x.id === fx.id)) continue;
       setIntent(sim, e, { type: 'cast', target, ability: id });
       return;
     }
@@ -321,11 +497,13 @@ export function performAttack(sim: Simulation, e: Entity, target: Entity): void 
       attr: w.attr,
       skill: w.skill,
       damage: w.damage,
-      attackMod: mods.attack + (w.attackMod ?? 0) - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0),
+      attackMod: mods.attack + (w.attackMod ?? 0) - (w.ranged ? rangedPenalty(sim.weather(at.region)) : 0) + highGround(sim, e, target),
       damageBonus: (w.ranged ? 0 : mod(might)) + mods.damage,
     },
     sim.rng,
   );
+  // Cover (ROADMAP 4): an arrow at someone behind a wall, rock or crate does half damage.
+  if (r.hit && w.ranged && inCover(sim, e, target)) r.damage = Math.max(1, Math.floor(r.damage / 2));
   if (w.ranged) sim.emit({ k: 'fx', region: at.region, fx: w.fx, from: [at.x, at.z], to: [tt.x, tt.z], radius: 0 });
   c.readyAt = sim.time + w.speed * SEGMENT_SECONDS;
   if (r.hit) {
@@ -333,6 +511,40 @@ export function performAttack(sim: Simulation, e: Entity, target: Entity): void 
     damage(sim, target, r.damage, e, r.crit);
   } else sim.emit({ k: 'miss', region: at.region, src: e, dst: target });
   sim.emit({ k: 'sound', region: at.region, s: r.hit ? (w.ranged ? 'arrow_hit' : 'hit') : 'swing', x: tt.x, z: tt.z });
+}
+
+/** Height that counts as high ground (metres above the target). */
+export const HIGH_GROUND = 1.5;
+
+/**
+ * +1 to hit from high ground (ROADMAP 4): the attacker stands at least HIGH_GROUND
+ * above the target on open terrain. Interiors and dungeon floors are level.
+ */
+export function highGround(sim: Simulation, e: Entity, target: Entity): number {
+  const a = sim.world.get(e, 'transform')!;
+  const b = sim.world.get(target, 'transform')!;
+  if (a.region !== b.region || a.level || b.level) return 0;
+  const r = sim.region(a.region);
+  if (r.def.kind === 'dungeon') return 0;
+  return r.terrain.heightAt(a.x, a.z) - r.terrain.heightAt(b.x, b.z) >= HIGH_GROUND ? 1 : 0;
+}
+
+/**
+ * Whether the target is in cover from the attacker (ROADMAP 4): the ground cell a
+ * step in front of the target, towards the attacker, is blocked (a wall, rock, tree,
+ * crate or barrel). Someone standing in the open, or a shooter right beside the
+ * obstacle, gets no cover.
+ */
+export function inCover(sim: Simulation, e: Entity, target: Entity): boolean {
+  const a = sim.world.get(e, 'transform')!;
+  const b = sim.world.get(target, 'transform')!;
+  const d = Math.hypot(a.x - b.x, a.z - b.z);
+  if (d < 3) return false;
+  const nav = navOf(sim, b);
+  const ux = (a.x - b.x) / d;
+  const uz = (a.z - b.z) / d;
+  for (const k of [0.8, 1.3]) if (!nav.walkable(b.x + ux * k, b.z + uz * k, true)) return true;
+  return false;
 }
 
 /** A landed weapon hit wears the weapon and every piece of the target's armour (§8.4). */
@@ -366,12 +578,65 @@ export function performAbility(sim: Simulation, e: Entity, abilityId: string, ta
   sim.emit({ k: 'fx', region: at.region, fx: ab.fx, from: [at.x, at.z], to: [tp.x, tp.z], radius: ab.radius });
   sim.emit({ k: 'sound', region: at.region, s: ab.kind === 'spell' ? 'spell' : 'swing', x: at.x, z: at.z });
 
+  // Movement abilities (ROADMAP 4): blink to the point, leap back from the nearest foe.
+  if (ab.blink) {
+    const nav = navOf(sim, at);
+    const p = nav.walkable(tp.x, tp.z) ? { x: tp.x, z: tp.z } : nav.nearestWalkable(tp.x, tp.z);
+    if (p && Math.hypot(p.x - at.x, p.z - at.z) <= ab.range + 1) {
+      stopMoving(sim, e);
+      at.x = p.x;
+      at.z = p.z;
+      sim.markDirty(e);
+    }
+  }
+  if (ab.leap > 0) {
+    const foe = nearestHostile(sim, e, 6);
+    if (foe !== null) {
+      const ft = sim.world.get(foe, 'transform')!;
+      const d = Math.hypot(at.x - ft.x, at.z - ft.z) || 1;
+      const nav = navOf(sim, at);
+      for (const k of [1, 0.6, 0.3]) {
+        const x = at.x + ((at.x - ft.x) / d) * ab.leap * k;
+        const z = at.z + ((at.z - ft.z) / d) * ab.leap * k;
+        if (nav.walkable(x, z) && nav.lineWalkable(at, { x, z })) {
+          stopMoving(sim, e);
+          at.x = x;
+          at.z = z;
+          sim.markDirty(e);
+          break;
+        }
+      }
+    }
+  }
+  if (ab.wall > 0) raiseWall(sim, at, tp, ab.wall, ab.wallSeconds);
+
   // Who is affected?
   let victims: Entity[];
   const friendly = ab.target === 'ally' || ab.target === 'self';
   if (ab.radius > 0) {
     victims = (hashOf(sim, at)?.query(tp.x, tp.z, ab.radius) ?? []).filter((o) => alive(sim, o) && (friendly ? !isHostile(sim, e, o) : isHostile(sim, e, o)));
   } else victims = target !== null ? [target] : [];
+  // Chain: the hit jumps on to the nearest further enemies within 5 m.
+  for (let i = 0; i < ab.chain && victims.length; i++) {
+    const last = sim.world.get(victims[victims.length - 1]!, 'transform')!;
+    let next: Entity | null = null;
+    let nd = 5;
+    for (const o of hashOf(sim, last)?.query(last.x, last.z, 5) ?? []) {
+      if (victims.includes(o) || !alive(sim, o) || !isHostile(sim, e, o)) continue;
+      const ot = sim.world.get(o, 'transform')!;
+      const d = Math.hypot(ot.x - last.x, ot.z - last.z);
+      if (d < nd) {
+        nd = d;
+        next = o;
+      }
+    }
+    if (next === null) break;
+    const nt = sim.world.get(next, 'transform')!;
+    sim.emit({ k: 'fx', region: at.region, fx: ab.fx, from: [last.x, last.z], to: [nt.x, nt.z], radius: 0 });
+    victims.push(next);
+  }
+  // Only some kinds (turn undead): everyone else is untouched.
+  if (ab.only) victims = victims.filter((v) => sim.db.creatures.get(sim.world.get(v, 'actor')?.def ?? '')?.tags.includes(ab.only!));
 
   const power = mod(st.attrs[ab.attr]) + (st.skills[ab.skill] ?? 0);
   for (const v of victims) {
@@ -387,10 +652,60 @@ export function performAbility(sim: Simulation, e: Entity, abilityId: string, ta
         else sim.emit({ k: 'miss', region: at.region, src: e, dst: v });
       } else damage(sim, v, Math.max(1, roll(sim.rng, ab.damage!) + power), e, false);
     }
+    if (ab.cleanse) cleanse(sim, v);
     if (ab.heal) heal(sim, v, Math.max(1, roll(sim.rng, ab.heal) + power));
-    if (ab.effect && alive(sim, v)) applyEffectTo(sim, v, ab.effect);
+    if (ab.effect && alive(sim, v)) applyEffectTo(sim, v, ab.effect, e);
   }
   return true;
+}
+
+/** Remove every harmful effect (ROADMAP 4). */
+export function cleanse(sim: Simulation, e: Entity): void {
+  const fx = sim.world.get(e, 'effects');
+  if (!fx) return;
+  const before = fx.list.length;
+  fx.list = fx.list.filter((x) => !sim.db.effects.get(x.id)?.harmful);
+  if (fx.list.length !== before) sim.markDirty(e);
+}
+
+/**
+ * Conjure a wall across the line from the caster to `to` (ROADMAP 4): blocking cells
+ * `length` metres wide, centred on the point, that melt after `seconds`. Cells where
+ * someone stands are left open so nobody is trapped inside.
+ */
+function raiseWall(sim: Simulation, from: Transform, to: { x: number; z: number }, length: number, seconds: number): void {
+  const dx = to.x - from.x;
+  const dz = to.z - from.z;
+  const d = Math.hypot(dx, dz) || 1;
+  // Perpendicular to the line of sight.
+  const px = -dz / d;
+  const pz = dx / d;
+  const nav = navOf(sim, from);
+  const cells = new Set<string>();
+  for (let s = -length / 2; s <= length / 2; s += 0.5) {
+    const x = Math.floor(to.x + px * s) + 0.5;
+    const z = Math.floor(to.z + pz * s) + 0.5;
+    const k = `${x},${z}`;
+    if (cells.has(k) || !nav.walkable(x, z)) continue;
+    cells.add(k);
+    const occupied = (hashOf(sim, from)?.query(x, z, 0.8) ?? []).some((o) => sim.world.has(o, 'actor') && alive(sim, o));
+    if (occupied) continue;
+    const e = sim.world.create();
+    sim.world.add(e, 'transform', { region: from.region, x, z, yaw: Math.atan2(px, pz), ...(from.level ? { level: from.level } : {}) });
+    sim.world.add(e, 'usable', { kind: 'misc', def: 'ice_wall', open: false, locked: false, keyId: null, lockDC: 0, station: null, portal: null, text: null, script: null, blocks: true, radius: 0, pushable: false, expires: sim.time + seconds });
+    blockUsable(sim, e, 1);
+    sim.touched.add(e);
+    sim.markDirty(e);
+  }
+}
+
+/** Melt conjured walls whose time is up. */
+function meltWalls(sim: Simulation): void {
+  for (const [e, u] of sim.world.store('usable')) {
+    if (u.expires === undefined || sim.time < u.expires) continue;
+    if (u.blocks) blockUsable(sim, e, -1);
+    sim.destroy(e);
+  }
 }
 
 export function damage(sim: Simulation, target: Entity, amount: number, src: Entity | null, crit: boolean): void {
@@ -498,31 +813,91 @@ export function levelUp(sim: Simulation, e: Entity): void {
     const attr = cls.growth[(st.level - 2) % cls.growth.length]!;
     st.attrs[attr]++;
     for (const a of cls.abilities) if (a.level === st.level && !st.abilities.includes(a.ability)) st.abilities.push(a.ability);
-    for (const t of cls.talents) {
-      const def = sim.db.talents.get(t.talent);
-      if (t.level !== st.level || !def || st.talents?.includes(t.talent)) continue;
-      (st.talents ??= []).push(t.talent);
-      for (const [k, v] of Object.entries(def.skills)) st.skills[k] = (st.skills[k] ?? 0) + v;
-      const owner = sim.world.get(e, 'owner')?.playerId;
-      if (owner) sim.message(owner, 'msg.talent', { name: sim.world.get(e, 'actor')?.name ?? '', talent: t.talent });
-    }
+    for (const t of cls.talents) if (t.level === st.level) grantTalent(sim, e, t.talent);
+    // A talent choice (ROADMAP 5) waits for the player; so does the level's skill point.
+    if (cls.choices.some((c) => c.level === st.level)) (st.picks ??= []).push(st.level);
   }
-  st.maxHp = maxHpFor(cls, st.level, st.attrs) + (st.talents ?? []).reduce((n, id) => n + (sim.db.talents.get(id)?.hp ?? 0), 0);
-  st.maxMp = maxMpFor(cls, st.level, st.attrs);
-  st.hp = st.maxHp;
-  st.mp = st.maxMp;
+  st.points = (st.points ?? 0) + 1;
+  recomputeVitals(sim, e);
   const owner = sim.world.get(e, 'owner')?.playerId;
   if (owner) sim.emit({ k: 'level', to: owner, id: e, level: st.level });
   sim.markDirty(e);
 }
 
+/** Maximum HP and MP from class, level, attributes and talents; tops both up. */
+function recomputeVitals(sim: Simulation, e: Entity): void {
+  const st = sim.world.get(e, 'stats')!;
+  const cls = st.cls ? sim.db.classes.get(st.cls) : undefined;
+  st.maxHp = maxHpFor(cls, st.level, st.attrs) + (st.talents ?? []).reduce((n, id) => n + (sim.db.talents.get(id)?.hp ?? 0), 0);
+  st.maxMp = maxMpFor(cls, st.level, st.attrs);
+  st.hp = st.maxHp;
+  st.mp = st.maxMp;
+}
+
+/** Give a talent for good: its skill ranks now, its other bonuses through the rules. */
+function grantTalent(sim: Simulation, e: Entity, id: string): boolean {
+  const st = sim.world.get(e, 'stats')!;
+  const def = sim.db.talents.get(id);
+  if (!def || st.talents?.includes(id)) return false;
+  (st.talents ??= []).push(id);
+  for (const [k, v] of Object.entries(def.skills)) st.skills[k] = (st.skills[k] ?? 0) + v;
+  const owner = sim.world.get(e, 'owner')?.playerId;
+  if (owner) sim.message(owner, 'msg.talent', { name: sim.world.get(e, 'actor')?.name ?? '', talent: id });
+  return true;
+}
+
+/**
+ * The player takes one of the options of a pending talent choice (ROADMAP 5). The
+ * earliest open choice is filled first; anything not offered there is refused.
+ */
+export function learnTalent(sim: Simulation, e: Entity, talent: string): boolean {
+  const st = sim.world.get(e, 'stats');
+  const cls = st?.cls ? sim.db.classes.get(st.cls) : undefined;
+  if (!st || !cls || !st.picks?.length) return false;
+  const level = Math.min(...st.picks);
+  const choice = cls.choices.find((c) => c.level === level);
+  if (!choice?.options.includes(talent) || !grantTalent(sim, e, talent)) return false;
+  st.picks = st.picks.filter((l) => l !== level);
+  if (!st.picks.length) delete st.picks;
+  const hp = st.hp;
+  recomputeVitals(sim, e);
+  st.hp = Math.min(st.maxHp, hp + (sim.db.talents.get(talent)?.hp ?? 0));
+  sim.markDirty(e);
+  return true;
+}
+
+/** Spend a skill point (ROADMAP 5): +1 rank, capped at level/2 + 2 ranks. */
+export function trainSkill(sim: Simulation, e: Entity, skill: string): boolean {
+  const st = sim.world.get(e, 'stats');
+  if (!st || !(st.points ?? 0) || !(SKILLS as readonly string[]).includes(skill)) return false;
+  const rank = st.skills[skill] ?? 0;
+  if (rank >= skillCap(st.level)) return false;
+  st.skills[skill] = rank + 1;
+  st.points = st.points! - 1;
+  if (!st.points) delete st.points;
+  sim.markDirty(e);
+  return true;
+}
+
+export const skillCap = (level: number): number => Math.floor(level / 2) + 2;
+
 /** Put an effect on an entity: the rules decide duration and stacking (DESIGN.md §11.3). */
-export function applyEffectTo(sim: Simulation, e: Entity, id: string): void {
+export function applyEffectTo(sim: Simulation, e: Entity, id: string, src: Entity | null = null): void {
   const def = sim.db.effects.get(id);
   const fx = sim.world.get(e, 'effects');
   if (!def || !fx) return;
-  applyEffect(fx, def, sim.time);
+  const x = applyEffect(fx, def, sim.time);
+  if (src !== null) x.src = src;
+  // Stunned (ROADMAP 4): no action until it wears off.
+  const c = sim.world.get(e, 'combatant');
+  if (def.stun && c) c.readyAt = Math.max(c.readyAt, x.until);
   sim.markDirty(e);
+}
+
+/** The first active effect with a status flag, if any (ROADMAP 4). */
+export function statusOf(sim: Simulation, e: Entity, flag: 'stun' | 'fear' | 'taunt'): ActiveEffect | null {
+  for (const x of sim.world.get(e, 'effects')?.list ?? []) if (x.until > sim.time && sim.db.effects.get(x.id)?.[flag]) return x;
+  return null;
 }
 
 /** Effect expiry, regeneration ticks, mana regen, corpse cleanup. */
@@ -552,6 +927,7 @@ export function effectsSystem(sim: Simulation, active: Set<string>): void {
       sim.markDirty(e);
     }
   }
+  if (sim.tick % 10 === 0) meltWalls(sim);
   if (sim.tick % 100 === 0) {
     for (const [e, c] of sim.world.store('corpse')) {
       if (sim.time < c.despawnAt) continue;

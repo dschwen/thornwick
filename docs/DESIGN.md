@@ -752,11 +752,26 @@ benchmark at first launch.
 
 ### 11.1 Party & control
 
-- Up to 6 party members per player; one leader (followed when no orders are given).
-  A party starts with four; companions met on the way join through dialogue
-  (`recruit(cls)` in Ink: Tam on Oljaer, Brisk the sellsword on Aumen's dock). A recruit
-  keeps their look, attributes and gear, takes a class and the party's average level,
-  and leaves their schedule behind; a seventh is refused (`MAX_PARTY`).
+- **Your own leader.** A new player builds a leader on the creation screen (name, class,
+  colour, attributes by point-buy: each starts at 10, 8–17, one point a step up to 14
+  and two above, 16 points to spend; `rules/build.ts`) and starts alone with the class's
+  kit. The host validates the build (§7.7) and falls back to a default one under the
+  player's name. The build travels in `hello` and in the replay log.
+- **Companions are found in the world.** Brenna (ranger, on Oljaer's path to the wolf
+  woods), Aldric (warrior, Rook's tavern, once the cellar is cleared), Corin (priest,
+  Aumen's dark monument, later the docks camp) and Selka (mage, Far Lantern, once
+  Ithren has named the thief) are NPCs (`companion: true`) recruited in Ink with
+  `recruit(cls)`, like Tam and Brisk. A recruit keeps look, attributes and gear, takes
+  the party's average level and leaves their schedule behind.
+- **At most four**: the leader and three more (`MAX_PARTY`). `dismiss` sends a companion
+  away; they wait where they stand with their conversation back and can be asked again.
+  The leader never leaves. The party is ordered by when each joined (`owner.joined`).
+- **Approval.** Ink's `approve(companion, n)` moves the player flag `approval_<id>`; at
+  −5 the companion walks out and `left_<id>` keeps them from rejoining.
+- A world can start with the **written company** instead (`start: 'company'`: the four
+  of `party.yaml`, whose world placements are then removed): tests, and replays from
+  before the change. A companion already in someone's party is never placed again, not
+  even by a region-state swap.
 - Selection: click, Shift-click, box drag, 1–6 hotkeys, select-all (M1).
 - Per-member **AI script presets** (BG-style): *Passive*, *Defend leader*, *Ranged
   support*, *Healer (heal < 40 %)*, *Aggressive*. Editable as small TS rule lists later.
@@ -779,14 +794,56 @@ benchmark at first launch.
   the round. Within the round, actions take their weapon's or ability's segments.
 - Deterministic resolution in `rules/` using the sim's seeded RNG; all rolls logged to a
   combat log the UI displays.
+- **Status effects** (ROADMAP 4) are data in `effects.yaml`. Beside the modifiers
+  (attack, defense, damage, Might, speed, regen) an effect can carry **stun** (the
+  fighter loses its actions, and its next action waits for the stun to end), **fear**
+  (it runs from whoever frightened it), **taunt** (it fights whoever taunted it) and
+  **harmful** (what Cleanse removes, and what monsters don't re-apply on a target that
+  already has it). Each active effect remembers its source. The effects: poisoned,
+  burning and bleeding (damage over time), stunned, snared, chilled and frostbitten
+  (slow), feared, taunted, and the good ones: blessed, warded, evasive, sheltered. A
+  coloured ring at the fighter's feet shows the strongest status.
+- **Enemy roles.** Each creature has a `role` and the AI plays it:
+  - *brute* (default): closes in on the nearest foe, or on whoever hit it last.
+  - *caster*: keeps 4 m away, casts when a spell is ready and the target in range,
+    holds its ground while spells cool down.
+  - *flanker*: goes for the soft target. Targets are scored by distance, armour
+    (defense) and missing HP, so the mage behind the warrior wins over the warrior.
+  - *skirmisher*: below 35 % HP runs for 6 s, then returns.
+  - *support*: heals or wards a hurt ally within 10 m before it attacks.
+  - *swarm*: when one is struck, its packmates within 10 m join the fight.
+  Any role lets a cast finish, obeys a taunt, and leashes home past 30 m.
+  Creatures also carry `tags` (undead), which abilities can target with `only`.
+- **Abilities that shape the field:** `blink` (teleport to a point), `leap` (jump back
+  from the nearest foe), `chain` (jumps to more foes within 5 m), `wall` (raises a line of
+  ice blocks, usables that block movement, which melt after `wallSeconds`; a cell anyone
+  stands on is left open), `cleanse`, and point-targeted area effects (taunt, turn undead,
+  firebomb). The class kits gain three each: warrior taunt, shield bash and second wind;
+  ranger poison arrow, snare and disengage; priest cleanse, turn undead and sanctuary;
+  mage chain spark, blink and ice wall. Monster abilities: frost bolt, mend, dark ward,
+  venom bite and firebomb.
+- **Terrain:** outdoors, an attacker standing 1.5 m or more above its target gets +1 to
+  hit. A ranged attack whose line passes a blocked cell (a wall, a rock, a crate) near
+  the target does half damage: the target is in cover.
+- **Bestiary** (ROADMAP 4): bone priest (support, crypt), looter and looter slinger
+  (skirmisher and flanker), ice crawler (swarm), rime shade (caster), and the Miners'
+  Guild's enforcer (brute with shield bash), sapper (flanker with firebombs) and medic
+  (support). These last five are for Vesk Tor (ROADMAP 2). Existing creatures got roles:
+  wolves and rats swarm, bandits skirmish, bandit archers flank, skeleton archers cast.
 
 ### 11.3 Rules module
 
 A pure, swappable module (`packages/shared/src/rules/`, M5):
 
 - Six attributes, derived stats, skills, levels, classes-as-templates, feats/talents.
-  Talents (`data/talents.yaml`) are permanent perks each class grants at set levels
-  (attack, defense, damage, hit points, skill ranks), shown on the character sheet.
+  Talents (`data/talents.yaml`) are permanent perks (attack, defense, damage, hit
+  points, skill ranks), shown on the character sheet. Each class offers a **choice of
+  two** at levels 2, 4, 6 and 8 (`classes.yaml` `choices`); an open choice waits on the
+  character (`picks`, a badge on the portrait) until the player takes one
+  (`learnTalent`, earliest level first). Every level also brings a **skill point**
+  (`trainSkill`: +1 rank, at most level/2 + 2).
+- The level cap is **10** (`MAX_LEVEL`); XP to reach level *n* is 40·n·(n−1) (2240 for level 8), shared among the party, so the
+  main story, worth a few thousand XP for a party of four, ends around level 8.
 - `check(actor, skill, difficulty)`, `attack(attacker, defender, weapon)`,
   `applyEffect(target, effect)`; effects are data (duration, stacking, modifiers). Each
   also takes the random stream (or, for effects, the time), so the module stays pure.
@@ -1279,18 +1336,18 @@ Panning must not spoil what the party has not found. Each region is a grid of ce
 |---|---|---|
 | Unit | Vitest | noise determinism, A* correctness, ECS queries, quantized glTF attributes converted to WebGPU vertex formats |
 | Design traceability | Vitest | every numbered section of this document is cited by a test that exercises it (exemptions listed with reasons); the dependency rule of §4; §18's targets, services, profiles and make targets |
-| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; plain-JSON components and dirty-only deltas; 600 fuzzed bad commands dropped without a crash; dormant regions standing still; rules odds, purity and xp levels; drop, give and take; blockers on the dynamic nav layer, doors that will not close on someone, wide gates, every formation shape and facing, crowd separation; the story's witness, day/night and Warden conditions; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair |
+| Simulation | Vitest, headless | party reaches target, ownership enforced, NPCs go home at night; plain-JSON components and dirty-only deltas; 600 fuzzed bad commands dropped without a crash; dormant regions standing still; rules odds, purity and xp levels; drop, give and take; blockers on the dynamic nav layer, doors that will not close on someone, wide gates, every formation shape and facing, crowd separation; the story's witness, day/night and Warden conditions; 20 Hz tick, net tick running through a pause, bounded catch-up, game clock; dormant-region NPCs arriving after their walking time; gear wear and repair; status effects (poison ticks, stun, fear, taunt, cleanse), enemy roles on fixed seeds (caster kiting, skirmisher retreat, support healing, swarm calls, flanker targeting), blink, leap, chain and ice walls, high ground and cover, and a role fight that ends in the same state twice |
 | Host/protocol | Vitest with stub links | welcome → full → delta; disconnect cleanup; version mismatch |
 | Content | Vitest | bundle rebuild hash, every placement/schedule place reachable, buildings enterable, dialogue has required topics, locked gate seals the warden room |
-| Gameplay | Vitest, headless host | fog of war explored around the party and sent as it grows, walls hiding the crypt's far side, co-op sharing, saved with the player and kept for a returning player, the dev reveal; quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
+| Gameplay | Vitest, headless host | own leader and companions: point-buy refusing illegal builds, a lone leader with the class kit, Brenna joining for the asking and Aldric after the cellar, dismiss and rejoin, a companion leaving on low approval, no second copy after a region-state swap or in a company start, the party order through a save, a leader game replayed; talent choices and skill points on level-up; fog of war explored around the party and sent as it grows, walls hiding the crypt's far side, co-op sharing, saved with the player and kept for a returning player, the dev reveal; quests through keywords and choices, scripts, crafting, shops, resting, portals, combat/XP, auto-pause, spells, save round-trip, co-op pause votes |
 | Golden | Vitest | static-world hash per seed (catches accidental worldgen changes) |
 | Replay | Vitest | recorded command logs must yield identical end-state hashes |
 | Render LOD | Vitest | quadtree covers the region exactly once, leaves near focus, skirts below edges, grid heights match; impostor cell mapping round-trips over the hemisphere; hair palette stays natural |
 | Pipeline | Vitest | meshopt optimizer output; KTX2 encoding (mips, basisu); procedural → manifest round trip; baked splat reproduces the rules, and painting overrides them without changing the hash |
 | Blender | headless Blender + Node verifier | region import → add model, nav block, painted clearing → export → verify heights, props and splat; asset factory build + pipeline budget check |
 | Client state | Vitest | snapshot interpolation: 2.5-tick delay, shortest-arc turns, idle-start pinning, server-clock estimate; walk rate following ground speed, the full clip vocabulary; no extrapolation past the last snapshot (§7.5); one shared material per look (§10.3); two-finger pinch and pan steps, ground metres per pixel; fog grids (bits, base64, resized regions refused) and sight (radius, walls) |
-| Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
-| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard |
+| Server | Vitest | region shards: a party handed to the shard owning its new region with the same identity and its connection, a world flag crossing shards, the lobby counting both, one save holding both shards, a returning player routed to their party's shard, and the split world reopened whole with the shard saves merged (each party once, where it was, the shared flag kept); matchmaker: every world in its own process, routing by world, identities settled by the matchmaker, saves on shutdown, a crashed world dropping only its players; versioned `content-<hash>.json` loaded only when its name matches its contents; content bundle re-checked on start (bad types, dangling references, stale hash refused); six players each with a party and a seventh turned away; a newcomer starting with the leader they built; editor write-back to YAML keeping comments and hand-written layout; token auth, accounts and JWTs (expiry, forgery, `alg: none`), rate limit, SQLite world persistence, party restore by token or account |
+| Visual/e2e | Playwright (Docker, SwiftShader WebGL) | menu + language switch; single-player dialogue/inventory/save/load; world interaction (take from the ground, use the well, loot a chest, buy and sell, carry weight); two-client co-op with pause voting; account sign-up and sign-in on a second browser profile; a tour of every panel by key, the dev console, nav overlay, Tab highlight, quality presets and light pools, occlusion fade, interior probes, editor export, replay download, and first-launch auto quality; the view following the last character moved, letting go on a pan, recentring by key and HUD button, touch pinch in and out that keeps following, and a two-finger drag that pans without a box, a move or a tap; fog of war: the shroud under and away from the party, far creatures and things not drawn, the camera held near explored ground, and a reveal that dims far ground, shows things there and lets the view go further; with region shards on, a party crossing into another shard; the creation screen building a leader by point-buy, Brenna joining in dialogue, a level-up badge opening a talent choice and a skill point, and a companion parting ways |
 | Performance | Vitest + Playwright `renderer.info` | sim tick time for a 4-player world; draw calls and frame time in the village |
 | Real GPU | `tools/gpu/bench.sh` (Playwright + NVIDIA userspace in Docker) | frame rate with and without vsync, draws, triangles and main-thread time per backend and preset at 1080p, in four scenes (village with and without fog, crypt, Aumen ruin); `bench:compare` against `bench/baseline.json`, whose comparison rules are unit-tested |
 
@@ -1430,3 +1487,7 @@ has no GPU, and a shared desktop GPU is noisy.
 | 2027-01-02 | Fog of war explored on the server, shrouded in a screen pass | The server decides what was seen, so the map survives browsers, saves and shards and cannot be edited locally; a depth-based pass covers terrain, props, grass and water on every preset without touching their materials (many are classic materials that are faded at run time) |
 | 2027-01-02 | Players who leave a persistent world keep their record | Keywords, own flags and the explored map were lost on disconnect; a save already restored offline players, so keeping them live changes nothing else |
 | 2027-01-02 | GPU baseline checked locally, softly | CI has no GPU; frame times on a shared desktop GPU move by a few ms with other load, so a fresh run is compared at 10 % and warns instead of failing |
+| 2027-01-02 | The player builds the leader; companions are found in the world (ROADMAP 5, user decision) | The party is the player's own story, Baldur's Gate style. The written four keep their personalities as recruitable NPCs, and the old start survives as `start: 'company'` for tests and old replays |
+| 2027-01-02 | Party order by join sequence, not entity id | World NPCs have lower ids than a leader spawned at join, so a recruit would have sorted ahead of the leader |
+| 2027-01-02 | Talent choices wait for the player instead of being picked automatically | A level-up is a decision; AI-controlled companions keep their open picks until the player looks, and nothing in combat depends on them being taken |
+| 2027-01-02 | Enemy behaviour by role, not by script | Six roles cover the creatures so far and the AI reads `role` from data, so new creatures need no code; bosses keep their own scripted phases |

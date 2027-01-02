@@ -139,6 +139,7 @@
   xp: 25
   loot: wolf
   aggroRadius: 11
+  role: swarm
 - id: cellar_rat
   kind: monster
   model: rat
@@ -153,6 +154,7 @@
   attack: { damage: 1d3, speed: 3, range: 0.9 }
   xp: 8
   aggroRadius: 7
+  role: swarm
 - id: rat_matriarch
   kind: monster
   model: rat
@@ -183,6 +185,7 @@
   xp: 40
   loot: bandit
   aggroRadius: 12
+  role: skirmisher
 - id: bandit_archer
   kind: monster
   model: human
@@ -198,6 +201,7 @@
   xp: 40
   loot: bandit
   aggroRadius: 16
+  role: flanker
 - id: skeleton
   kind: monster
   model: skeleton
@@ -213,6 +217,7 @@
   xp: 45
   loot: skeleton
   aggroRadius: 10
+  tags: [undead]
 - id: skeleton_archer
   kind: monster
   model: skeleton
@@ -228,6 +233,8 @@
   xp: 45
   loot: skeleton
   aggroRadius: 14
+  role: caster
+  tags: [undead]
 - id: hollow_warden
   kind: monster
   model: skeleton
@@ -247,6 +254,7 @@
   xp: 300
   loot: warden
   aggroRadius: 12
+  tags: [undead]
 
 # --- The skyship ferry and the city shard of Aumen ---
 - id: maelis
@@ -472,4 +480,204 @@
   xp: 45
   loot: wolf
   aggroRadius: 10
+  role: flanker
 
+# The written companions (ROADMAP 5): met in the world and recruited in dialogue. Their
+# ids match party.yaml, which is the company a `start: company` world begins with.
+- id: brenna
+  kind: npc
+  model: human
+  color: 0xd9a03d
+  faction: villager
+  level: 1
+  companion: true
+  attrs: { might: 11, finesse: 16, vigor: 12, intellect: 11, spirit: 12, presence: 10 }
+  hp: 12
+  speed: 2.4
+  skills: { ranged: 2, lockpicking: 2, survival: 1 }
+  gear: [{ item: short_bow, equip: true }, { item: leather_armor, equip: true }, { item: boots, equip: true }, { item: dagger }, { item: lockpick, qty: 2 }]
+  dialogue: brenna
+  barks:
+    idle: [bark.brenna.idle1, bark.brenna.idle2]
+- id: aldric
+  kind: npc
+  model: human
+  color: 0x3d7bd9
+  faction: villager
+  level: 1
+  companion: true
+  attrs: { might: 16, finesse: 12, vigor: 15, intellect: 9, spirit: 10, presence: 11 }
+  hp: 16
+  speed: 2.2
+  skills: { melee: 2, survival: 1 }
+  gear: [{ item: long_sword, equip: true }, { item: wooden_shield, equip: true }, { item: leather_armor, equip: true }, { item: bread, qty: 2 }, { item: gold, qty: 25 }]
+  dialogue: aldric
+  barks:
+    idle: [bark.aldric.idle1]
+- id: corin
+  kind: npc
+  model: human
+  color: 0x4fb06a
+  faction: villager
+  level: 2
+  companion: true
+  attrs: { might: 12, finesse: 10, vigor: 13, intellect: 11, spirit: 16, presence: 13 }
+  hp: 14
+  speed: 2.2
+  skills: { faith: 2, melee: 1, persuasion: 1 }
+  gear: [{ item: mace, equip: true }, { item: robe, equip: true }, { item: healing_potion, qty: 2 }]
+  dialogue: corin
+  barks:
+    idle: [bark.corin.idle1]
+- id: selka
+  kind: npc
+  model: human
+  color: 0xc24fd0
+  faction: villager
+  level: 3
+  companion: true
+  attrs: { might: 8, finesse: 13, vigor: 10, intellect: 17, spirit: 12, presence: 12 }
+  hp: 10
+  mp: 12
+  speed: 2.2
+  skills: { arcana: 2, lore: 2 }
+  gear: [{ item: staff, equip: true }, { item: robe, equip: true }, { item: mana_potion }, { item: empty_flask }, { item: backpack }]
+  dialogue: selka
+  barks:
+    idle: [bark.selka.idle1]
+# ROADMAP 4: the bestiary, one or two of each fighting role.
+- id: bone_priest
+  kind: monster
+  model: skeleton
+  color: 0x9a8ab0
+  faction: undead
+  level: 3
+  role: support
+  tags: [undead]
+  attrs: { might: 9, finesse: 10, vigor: 11, intellect: 10, spirit: 15, presence: 8 }
+  hp: 16
+  defense: 11
+  speed: 2.8
+  skills: { faith: 2 }
+  abilities: [mend, dark_ward]
+  gear: [{ item: staff, equip: true }]
+  xp: 60
+  loot: skeleton
+  aggroRadius: 12
+- id: looter
+  kind: monster
+  model: human
+  color: 0x4a3a30
+  faction: bandit
+  level: 3
+  role: skirmisher
+  attrs: { might: 12, finesse: 14, vigor: 11, intellect: 10, spirit: 9, presence: 9 }
+  hp: 17
+  defense: 11
+  speed: 3.8
+  skills: { melee: 1 }
+  gear: [{ item: dagger, equip: true }, { item: leather_armor, equip: true }]
+  xp: 50
+  loot: bandit
+  aggroRadius: 12
+- id: looter_slinger
+  kind: monster
+  model: human
+  color: 0x6a4a2a
+  faction: bandit
+  level: 3
+  role: flanker
+  attrs: { might: 10, finesse: 15, vigor: 10, intellect: 11, spirit: 9, presence: 9 }
+  hp: 14
+  defense: 10
+  speed: 3.6
+  skills: { ranged: 1 }
+  abilities: [firebomb]
+  gear: [{ item: short_bow, equip: true }]
+  xp: 55
+  loot: bandit
+  aggroRadius: 15
+- id: ice_crawler
+  kind: monster
+  model: rat
+  color: 0xa8c8d8
+  size: 0.7
+  faction: wild
+  level: 3
+  role: swarm
+  attrs: { might: 11, finesse: 13, vigor: 12, intellect: 2, spirit: 6, presence: 3 }
+  hp: 12
+  defense: 12
+  speed: 4.0
+  abilities: [venom_bite]
+  attack: { damage: 1d6, speed: 4, range: 1.1 }
+  xp: 35
+  aggroRadius: 9
+- id: rime_shade
+  kind: monster
+  model: skeleton
+  color: 0x9ad8ff
+  size: 0.9
+  faction: undead
+  level: 4
+  role: caster
+  tags: [undead]
+  attrs: { might: 8, finesse: 12, vigor: 10, intellect: 15, spirit: 12, presence: 6 }
+  hp: 18
+  defense: 12
+  speed: 3.2
+  skills: { arcana: 2 }
+  abilities: [frost_bolt]
+  attack: { damage: 1d4, speed: 5, range: 1.2 }
+  xp: 70
+  aggroRadius: 14
+- id: guild_enforcer
+  kind: monster
+  model: human
+  color: 0x5a6a7a
+  faction: guild
+  level: 4
+  role: brute
+  attrs: { might: 15, finesse: 10, vigor: 14, intellect: 9, spirit: 10, presence: 11 }
+  hp: 26
+  defense: 14
+  speed: 3.2
+  skills: { melee: 2 }
+  abilities: [shield_bash]
+  gear: [{ item: mace, equip: true }, { item: wooden_shield, equip: true }, { item: chainmail, equip: true }]
+  xp: 80
+  loot: bandit
+  aggroRadius: 10
+- id: guild_sapper
+  kind: monster
+  model: human
+  color: 0x7a5a3a
+  faction: guild
+  level: 4
+  role: flanker
+  attrs: { might: 10, finesse: 15, vigor: 11, intellect: 12, spirit: 9, presence: 9 }
+  hp: 18
+  defense: 12
+  speed: 3.8
+  skills: { melee: 1 }
+  abilities: [firebomb]
+  gear: [{ item: dagger, equip: true }, { item: leather_armor, equip: true }]
+  xp: 70
+  loot: bandit
+  aggroRadius: 13
+- id: guild_medic
+  kind: monster
+  model: human
+  color: 0x8a9a7a
+  faction: guild
+  level: 4
+  role: support
+  attrs: { might: 9, finesse: 11, vigor: 11, intellect: 12, spirit: 14, presence: 11 }
+  hp: 16
+  defense: 11
+  speed: 3.2
+  skills: { faith: 2 }
+  abilities: [mend]
+  gear: [{ item: staff, equip: true }, { item: robe, equip: true }]
+  xp: 60
+  aggroRadius: 10

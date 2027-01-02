@@ -8,12 +8,18 @@ export interface TestGame {
   send(cmd: unknown): void;
 }
 
-export async function startNewGame(page: Page, name = 'Tester'): Promise<void> {
+/**
+ * A new single-player game. By default it starts with the written company of four
+ * (`start=company`, ROADMAP 5); `company: false` plays the creation screen's default
+ * leader alone.
+ */
+export async function startNewGame(page: Page, name = 'Tester', { company = true } = {}): Promise<void> {
   const errors = watchErrors(page);
-  await page.goto(URL);
-  await page.locator('.field input').fill(name);
+  await page.goto(company ? `${URL}&start=company` : URL);
   await page.getByRole('button', { name: 'New Game' }).click();
-  await waitForParty(page, errors);
+  await page.locator('.create .field input').fill(name);
+  await page.getByRole('button', { name: 'Begin' }).click();
+  await waitForParty(page, errors, company ? 4 : 1);
 }
 
 /** Page errors and console errors, for a failure message that says what went wrong. */
@@ -24,9 +30,9 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
-export async function waitForParty(page: Page, errors: string[]): Promise<void> {
+export async function waitForParty(page: Page, errors: string[], count = 4): Promise<void> {
   try {
-    await expect(page.locator('.party-bar .portrait')).toHaveCount(4, { timeout: 150_000 });
+    await expect(page.locator('.party-bar .portrait')).toHaveCount(count, { timeout: 150_000 });
   } catch (e) {
     const screen = await page.locator('body').innerText().catch(() => '?');
     throw new Error(`party never appeared. Screen: ${screen.slice(0, 300).replace(/\s+/g, ' ')}. Errors: ${errors.slice(0, 8).join(' | ') || 'none'}\n${(e as Error).message}`);
@@ -39,7 +45,8 @@ export async function joinOnline(page: Page, name: string): Promise<void> {
   await page.locator('.field input').fill(name);
   await page.getByRole('button', { name: 'Join Online World' }).click();
   await page.locator('.save-list button.grow').first().click();
-  await waitForParty(page, errors);
+  // Online worlds start a newcomer with their own leader (ROADMAP 5).
+  await waitForParty(page, errors, 1);
 }
 
 /** Order the party leader to talk to the NPC with creature def `def`. */

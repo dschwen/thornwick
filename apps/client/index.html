@@ -66,6 +66,27 @@
       .subtitle { color: var(--dim); font-style: italic; margin-bottom: 18px; }
       .menu-buttons, .save-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
       .menu-buttons button, .menu-buttons .button { padding: 9px; font-size: 1.05em; }
+      /* Level-up (ROADMAP 5) */
+      .levelup-badge { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 0; border-radius: 50%; background: #e0c070; color: #222; font-weight: bold; animation: lvpulse 1.6s ease-in-out infinite; }
+      @keyframes lvpulse { 50% { box-shadow: 0 0 10px #ffd870; } }
+      .levelup { margin-top: 10px; border-top: 1px solid #fff3; padding-top: 6px; }
+      .talent-option { display: block; width: 100%; text-align: left; margin: 4px 0; padding: 6px 8px; }
+      .skill-row { display: grid; grid-template-columns: 1fr 30px 32px; align-items: center; gap: 4px; }
+      .stats .dismiss { margin-top: 10px; }
+      /* Creation screen (ROADMAP 5) */
+      .create h2 { margin: 8px 0 10px; }
+      .create-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; }
+      .create-row.classes button { flex: 1; min-width: 96px; padding: 8px; }
+      .create-row button.on { outline: 2px solid var(--gold, #e0c070); }
+      .swatch { width: 32px; height: 32px; border-radius: 50%; padding: 0; border: 2px solid #0006; }
+      .swatch.on { outline: 3px solid #fff; }
+      .create-attrs { display: grid; gap: 4px; margin: 10px auto; max-width: 300px; }
+      .create-attrs .points { margin-bottom: 4px; }
+      .attr-row { display: grid; grid-template-columns: 1fr 32px 36px 32px 60px; align-items: center; gap: 4px; text-align: left; }
+      .attr-value { text-align: center; }
+      .attr-row .primary { opacity: 0.7; }
+      .create-summary { font-size: 0.95em; margin: 6px 0; display: grid; gap: 3px; }
+      @media (pointer: coarse) { .attr-row { grid-template-columns: 1fr 44px 36px 44px 60px; } .attr-row .mini { min-height: 44px; } }
       .save-row { display: flex; gap: 6px; }
       .lang { display: flex; gap: 6px; justify-content: center; }
       .field { display: flex; flex-direction: column; gap: 4px; text-align: left; margin: 6px 0; }

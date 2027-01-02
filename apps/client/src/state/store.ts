@@ -62,6 +62,8 @@ export const ui = {
   openContainers: signal<number[]>([]),
   panels: signal<Set<Panel>>(new Set()),
   inventoryActor: signal<number | null>(null),
+  /** Which inventory tab opens (ROADMAP 5: the level-up badge opens the character tab). */
+  inventoryTab: signal<'pack' | 'stats'>('pack'),
 
   log: signal<LogLine[]>([]),
   toast: signal<{ text: string; at: number } | null>(null),

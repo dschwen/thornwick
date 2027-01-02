@@ -13,7 +13,8 @@ export interface TestClient {
 
 export function makeHost(extra: Partial<HostOptions> = {}): GameHost {
   const { db, scripts } = createContent();
-  return new GameHost({ seed: SEED, db, scripts, dev: true, ...extra });
+  // Most tests play the written company of four (ROADMAP 5); leader starts opt in.
+  return new GameHost({ seed: SEED, db, scripts, dev: true, start: 'company', ...extra });
 }
 
 export function join(host: GameHost, conn: string, name = 'Tester', locale?: string): TestClient {

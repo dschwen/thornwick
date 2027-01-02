@@ -152,11 +152,19 @@ export function resolveAttack(rng: Rng, attackBonus: number, defense: number, da
   return { roll: r, hit, crit, damage: dmg };
 }
 
-export const xpForLevel = (level: number): number => 100 * level * (level - 1);
+/**
+ * XP to reach a level (ROADMAP 5): 40·n·(n−1), so level 2 is 80 XP and level 8 is
+ * 2240. XP is shared among the party, so the story's few thousand per party of four
+ * bring each member to about level 8 by the end.
+ */
+export const xpForLevel = (level: number): number => 40 * level * (level - 1);
+
+/** The level cap (ROADMAP 5): the main story ends around level 8. */
+export const MAX_LEVEL = 10;
 
 export const levelForXp = (xp: number): number => {
   let l = 1;
-  while (xpForLevel(l + 1) <= xp) l++;
+  while (l < MAX_LEVEL && xpForLevel(l + 1) <= xp) l++;
   return l;
 };
 

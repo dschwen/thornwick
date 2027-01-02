@@ -13,7 +13,7 @@ const HELP = [
   '— developer (dev mode) —',
   'give <item> [qty] · spawn <creature|item> <def> (at cursor)',
   'tp <region> [x z] · time <minutes> · flag <name> <value>',
-  'quest <id> <stage> · heal · kill (hovered) · god on|off · reveal [region] · export',
+  'quest <id> <stage> · heal · kill (hovered) · god on|off · reveal [region] · xp [n] · export',
 ];
 
 /** Developer console (`~`): debug commands map to dev ops (rejected by non-dev hosts). */
@@ -79,6 +79,9 @@ export function Console() {
         break;
       case 'god':
         dev({ op: 'god', on: a[0] !== 'off' });
+        break;
+      case 'xp':
+        dev({ op: 'xp', amount: Number(a[0] ?? 200) });
         break;
       case 'reveal':
         // Lift the fog of war over a region (DESIGN.md §15.1).

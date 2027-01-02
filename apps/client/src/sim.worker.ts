@@ -12,10 +12,12 @@ let host: GameHost | null = null;
 
 /** The character file this game started with: part of its replay. */
 let party: string | undefined;
+/** How the game started (ROADMAP 5): part of its replay too. */
+let start: 'leader' | 'company' = 'leader';
 
-function startReplay(log: LogEntry[], ticks: number, seed: number, dev: boolean, speed: number, save?: string, partyFile?: string): void {
+function startReplay(log: LogEntry[], ticks: number, seed: number, dev: boolean, speed: number, save?: string, partyFile?: string, how: 'leader' | 'company' = 'company'): void {
   const { db, scripts } = createContent();
-  host = new GameHost({ seed, db, scripts, dev, save: save ? (JSON.parse(save) as Record<string, unknown>) : undefined, party: partyFile ? (JSON.parse(partyFile) as unknown) : undefined, auth: () => ({ playerId: 'local', token: 'local' }) });
+  host = new GameHost({ seed, db, scripts, dev, start: how, save: save ? (JSON.parse(save) as Record<string, unknown>) : undefined, party: partyFile ? (JSON.parse(partyFile) as unknown) : undefined, auth: () => ({ playerId: 'local', token: 'local' }) });
   host.recording = false;
   const sink: ClientLink = { send: () => {} };
   let first: string | null = null;
@@ -43,7 +45,7 @@ function startReplay(log: LogEntry[], ticks: number, seed: number, dev: boolean,
         if (e.k === 'join') {
           first ??= e.conn;
           h.connect(e.conn, e.conn === first ? link : sink);
-          h.receive(e.conn, { t: 'hello', protocol: PROTOCOL_VERSION, name: e.name, token: e.token });
+          h.receive(e.conn, { t: 'hello', protocol: PROTOCOL_VERSION, name: e.name, token: e.token, ...(e.build ? { build: e.build } : {}) });
         } else if (e.k === 'leave') h.disconnect(e.conn);
         else h.receive(first ?? '', { t: 'cmd', cmd: e.cmd });
       }
@@ -57,7 +59,8 @@ onmessage = (ev: MessageEvent<ToWorker>) => {
   const d = ev.data;
   try {
     if (d.t === 'init') {
-      if (d.mode === 'replay') return startReplay(d.log, d.ticks, d.seed, d.dev, d.speed, d.save, d.party);
+      // Replays from before ROADMAP 5 carry no start: they began with the company.
+      if (d.mode === 'replay') return startReplay(d.log, d.ticks, d.seed, d.dev, d.speed, d.save, d.party, d.start ?? 'company');
       const { db, scripts } = createContent();
       host = new GameHost({
         seed: d.seed,
@@ -66,13 +69,15 @@ onmessage = (ev: MessageEvent<ToWorker>) => {
         dev: d.dev,
         save: d.save ? (JSON.parse(d.save) as Record<string, unknown>) : undefined,
         party: d.party ? (JSON.parse(d.party) as unknown) : undefined,
+        start: d.start ?? 'leader',
         auth: () => ({ playerId: 'local', token: 'local' }),
       });
       party = d.party;
+      start = d.start ?? 'leader';
       host.connect('local', link);
       host.start();
     } else if (d.t === 'client') host?.receive('local', d.msg);
-    else if (d.t === 'getLog' && host) post({ t: 'log', log: host.log, ticks: host.netTick, party });
+    else if (d.t === 'getLog' && host) post({ t: 'log', log: host.log, ticks: host.netTick, party, start });
   } catch (err) {
     post({ t: 'error', message: (err as Error).message });
   }

@@ -3,7 +3,7 @@ import { revealRegion } from './fog';
 import { treeAt } from '../world/felling';
 import { SLOTS } from '../content/schema';
 import type { Entity } from '../ecs';
-import { alive, clearIntent, heal, kill } from './combat';
+import { alive, awardXp, clearIntent, heal, kill, learnTalent, trainSkill } from './combat';
 import type { Command, DevOp } from './commands';
 import { dialogueChoose, dialogueKeyword, dialogueVote, endDialogue, stopWatching } from './dialogue';
 import { closeContainer, consumeItem, setIntent } from './interact';
@@ -13,7 +13,7 @@ import { setQuestStage } from './quests';
 import { setRegionState } from './story';
 import { exportParty, serializeSave } from './save';
 import type { Simulation } from './simulation';
-import { blockUsable, spawnCreature } from './spawn';
+import { blockUsable, dismiss, spawnCreature } from './spawn';
 import { craft, buy, repair, sell } from './trade';
 
 const AI: AiPreset[] = ['passive', 'defend', 'ranged', 'healer', 'aggressive'];
@@ -66,6 +66,15 @@ export function applyCommand(sim: Simulation, cmd: Command, player: string, opts
       return;
     case 'setLeader':
       return; // leader = first living member; ordering is a client concern
+    case 'dismiss':
+      if (mine(cmd.id)) dismiss(sim, player, cmd.id);
+      return;
+    case 'learnTalent':
+      if (mine(cmd.id) && typeof cmd.talent === 'string') learnTalent(sim, cmd.id, cmd.talent);
+      return;
+    case 'trainSkill':
+      if (mine(cmd.id) && typeof cmd.skill === 'string') trainSkill(sim, cmd.id, cmd.skill);
+      return;
     case 'attack': {
       if (!exists(cmd.target) || !sim.world.has(cmd.target, 'actor') || !alive(sim, cmd.target)) return;
       for (const e of ids(cmd.ids)) if (sim.hostile(e, cmd.target) || sim.world.get(cmd.target, 'actor')!.kind === 'monster') setIntent(sim, e, { type: 'attack', target: cmd.target });
@@ -250,6 +259,10 @@ function applyDev(sim: Simulation, op: DevOp, player: string): void {
     case 'regionState':
       // Dev: put a region into a story state (DESIGN.md §12.5), e.g. Aumen's ruin.
       if (typeof op.region === 'string' && typeof op.state === 'string') setRegionState(sim, op.region, op.state);
+      return;
+    case 'xp':
+      // Dev: experience for the whole party, shared as a fight's would be.
+      if (finite(op.amount)) awardXp(sim, player, Math.max(0, Math.min(op.amount, 1e6)));
       return;
     case 'teleport':
       if (!sim.regions.has(op.region) || !finite(op.x, op.z)) return;

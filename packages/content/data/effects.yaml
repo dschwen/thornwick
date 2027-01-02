@@ -3,4 +3,15 @@
 - { id: blessed, duration: 60, attack: 2, defense: 1, visual: glow_gold }
 - { id: warded, duration: 60, defense: 3, visual: glow_blue }
 - { id: rallied, duration: 30, attack: 1, damage: 2, visual: glow_red }
-- { id: chilled, duration: 12, speedMul: 0.6, visual: frost }
+- { id: chilled, duration: 12, speedMul: 0.6, harmful: true, visual: frost }
+# Status effects (ROADMAP 4). `harmful` ones are removed by Cleanse.
+- { id: poisoned, duration: 12, regen: -2, harmful: true, visual: poison }
+- { id: burning, duration: 9, regen: -3, harmful: true, visual: burn }
+- { id: bleeding, duration: 15, regen: -1, harmful: true, visual: bleed }
+- { id: stunned, duration: 3, speedMul: 0, stun: true, harmful: true, visual: stun }
+- { id: snared, duration: 8, speedMul: 0.35, harmful: true, visual: snare }
+- { id: feared, duration: 6, fear: true, harmful: true, visual: fear }
+- { id: taunted, duration: 8, taunt: true, harmful: true, visual: taunt }
+- { id: evasive, duration: 6, defense: 3, visual: none }
+- { id: sheltered, duration: 20, defense: 3, visual: glow_gold }
+- { id: frostbitten, duration: 10, speedMul: 0.6, attack: -1, harmful: true, visual: frost }

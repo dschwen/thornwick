@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_LEVEL,
   averageDice, decode, DOOR_CLOSED, DOOR_LOCKED, DOOR_OPEN, encode, Hasher, levelForXp, mod, NavGrid, parseDice,
   resolveAttack, Rng, roll, SpatialHash, Terrain, World, xpForLevel,
 } from '../src/index';
@@ -51,11 +52,15 @@ describe('rules', () => {
   });
   it('xp curve is monotonic and invertible', () => {
     expect(xpForLevel(1)).toBe(0);
-    expect(xpForLevel(2)).toBe(200);
-    for (let l = 1; l < 15; l++) {
+    expect(xpForLevel(2)).toBe(80);
+    expect(xpForLevel(8)).toBe(2240);
+    for (let l = 1; l < MAX_LEVEL; l++) {
       expect(levelForXp(xpForLevel(l))).toBe(l);
       expect(levelForXp(xpForLevel(l + 1) - 1)).toBe(l);
     }
+    // The cap (ROADMAP 5): no level past MAX_LEVEL however much XP.
+    expect(levelForXp(xpForLevel(MAX_LEVEL))).toBe(MAX_LEVEL);
+    expect(levelForXp(xpForLevel(MAX_LEVEL + 5))).toBe(MAX_LEVEL);
   });
   it('attacks: natural 1 misses, natural 20 crits', () => {
     const rng = new Rng(11);

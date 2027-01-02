@@ -1,9 +1,38 @@
-# Permanent class perks (DESIGN.md §11.3), granted at the levels classes.yaml names.
+# Class talents (DESIGN.md §11.3, ROADMAP 5). Each class offers a choice of two at levels
+# 2, 4, 6 and 8 (classes.yaml `choices`); the player picks one for each character.
+# warrior
 - { id: shield_wall, defense: 2 }
 - { id: veteran, hp: 8, attack: 1 }
+- { id: weapon_master, attack: 1, damage: 1 }
+- { id: iron_hide, hp: 12 }
+- { id: brawler, damage: 2, skills: { melee: 1 } }
+- { id: bulwark, defense: 2, hp: 6 }
+- { id: warlord, attack: 2, skills: { persuasion: 1 } }
+- { id: unbreakable, hp: 16, defense: 1 }
+# ranger
 - { id: keen_eye, attack: 2 }
 - { id: wayfinder, skills: { survival: 1, lockpicking: 1 } }
+- { id: light_step, defense: 2 }
+- { id: deadeye, damage: 2, skills: { ranged: 1 } }
+- { id: trapper, skills: { lockpicking: 2, survival: 1 } }
+- { id: hunter, attack: 1, damage: 2 }
+- { id: shadow, defense: 3 }
+- { id: marksman, attack: 3 }
+# priest
 - { id: devout, hp: 4, skills: { lore: 1 } }
 - { id: steadfast, defense: 1, hp: 4 }
+- { id: zealot, attack: 1, damage: 1, skills: { melee: 1 } }
+- { id: mercy, skills: { faith: 1, persuasion: 1 } }
+- { id: martyr, hp: 10, defense: 1 }
+- { id: radiant, damage: 2, skills: { faith: 1 } }
+- { id: saint, hp: 8, skills: { faith: 1, lore: 1 } }
+- { id: crusader, attack: 2, defense: 1 }
+# mage
 - { id: arcane_focus, damage: 2 }
 - { id: scholar, skills: { lore: 2 } }
+- { id: warded, defense: 2, hp: 4 }
+- { id: spellblade, attack: 1, skills: { melee: 1 } }
+- { id: evoker, damage: 2, skills: { arcana: 1 } }
+- { id: sage, skills: { arcana: 1, lore: 1, persuasion: 1 } }
+- { id: archmage, damage: 3 }
+- { id: mirror_skin, defense: 3 }

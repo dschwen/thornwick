@@ -1,5 +1,7 @@
-- { id: player, hostile: [wild, bandit, undead] }
+- { id: player, hostile: [wild, bandit, undead, guild] }
 - { id: villager, hostile: [] }
 - { id: wild, hostile: [player] }
 - { id: bandit, hostile: [player] }
 - { id: undead, hostile: [player, villager] }
+# Vesk Tor's Miners' Guild enforcers (ROADMAP 2, 4): they guard the Deep Cut and the vault.
+- { id: guild, hostile: [player] }

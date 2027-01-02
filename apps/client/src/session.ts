@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import type { LogEntry } from '@world/shared';
+import type { LeaderBuild, LogEntry } from '@world/shared';
 import { Game } from './game';
 import { t } from './i18n';
 import { socketTransport, workerTransport } from './net/transport';
@@ -87,8 +87,24 @@ async function begin(make: (e: Engine) => Game | Promise<Game>): Promise<void> {
 }
 
 /** A new single-player game; `party` is a character file to start with (DESIGN.md §17). */
-export function newGame(name: string, party?: string): Promise<void> {
-  return begin((e) => new Game(e, workerTransport({ t: 'init', mode: 'new', dev: DEV, seed: SEED, ...(party ? { party } : {}) }), { name, saveName: name }));
+/**
+ * A new single-player game. With a build (ROADMAP 5) the player starts alone as that
+ * leader; `?start=company` (dev, tests) starts with the written company of four.
+ */
+export function newGame(name: string, party?: string, build?: LeaderBuild): Promise<void> {
+  const start = new URLSearchParams(location.search).get('start') === 'company' ? 'company' : 'leader';
+  if (build) localStorage.setItem('leaderBuild', JSON.stringify(build));
+  return begin((e) => new Game(e, workerTransport({ t: 'init', mode: 'new', dev: DEV, seed: SEED, start, ...(party ? { party } : {}) }), { name, saveName: name, ...(build ? { build } : {}) }));
+}
+
+/** The leader this browser last built (ROADMAP 5): online worlds start a newcomer with it. */
+export function lastBuild(): LeaderBuild | undefined {
+  try {
+    const b = JSON.parse(localStorage.getItem('leaderBuild') ?? 'null') as LeaderBuild | null;
+    return b ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function loadGame(id: string, name: string): Promise<void> {
@@ -104,7 +120,8 @@ export async function loadGame(id: string, name: string): Promise<void> {
 export function joinWorld(world: string, name: string): Promise<void> {
   return begin(async (e) => {
     const tr = await socketTransport(world);
-    return new Game(e, tr, { name, token: account.value?.token ?? localStorage.getItem(`token:${world}`) ?? undefined });
+    const build = lastBuild();
+    return new Game(e, tr, { name, token: account.value?.token ?? localStorage.getItem(`token:${world}`) ?? undefined, ...(build ? { build: { ...build, name } } : {}) });
   });
 }
 
@@ -130,9 +147,9 @@ export async function openToCoop(worldName: string, playerName: string): Promise
 }
 
 export function playReplay(text: string): Promise<void> {
-  const r = JSON.parse(text) as { seed: number; ticks: number; log: LogEntry[]; party?: string };
+  const r = JSON.parse(text) as { seed: number; ticks: number; log: LogEntry[]; party?: string; start?: 'leader' | 'company' };
   return begin((e) => {
-    const g = new Game(e, workerTransport({ t: 'init', mode: 'replay', log: r.log, ticks: r.ticks, dev: false, seed: r.seed, speed: ui.replaySpeed.value, ...(r.party ? { party: r.party } : {}) }), { name: 'Replay' });
+    const g = new Game(e, workerTransport({ t: 'init', mode: 'replay', log: r.log, ticks: r.ticks, dev: false, seed: r.seed, speed: ui.replaySpeed.value, ...(r.party ? { party: r.party } : {}), ...(r.start ? { start: r.start } : {}) }), { name: 'Replay' });
     log(t('ui.replay'), 'system');
     return g;
   });

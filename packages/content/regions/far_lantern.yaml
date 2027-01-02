@@ -34,6 +34,7 @@ lights:
   - { x: 125.5, z: 207.5 }
   - { x: 145.5, z: 121.5 }
 placements:
+  - { id: npc_selka, type: creature, def: selka, x: 116, z: 125 }
   # the sky-pier on the southern edge
   - { id: lantern_pier, type: usable, usable: misc, def: pier, x: 128, z: 214.5 }
   - { id: gannet, type: usable, usable: sign, def: skyship, x: 129.8, z: 215.6, text: sign.gannet }

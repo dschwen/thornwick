@@ -23,9 +23,11 @@ const FX_COLORS: Record<string, number> = {
   rally: 0xff8a6a,
   bell: 0xffe8a0,
   dust: 0xa89880,
+  spark: 0xa8d0ff,
+  blink: 0xc890ff,
 };
 
-const PROJECTILE = new Set(['firebolt', 'arrow', 'smite', 'aimed_shot']);
+const PROJECTILE = new Set(['firebolt', 'arrow', 'smite', 'aimed_shot', 'spark']);
 
 /** Short-lived visual effects driven by sim events. */
 export class Fx {
@@ -83,6 +85,10 @@ export class Fx {
           if (p.life <= 0 && i === 0) impact();
         });
       }
+    } else if (fx === 'blink') {
+      // Blink and leap (ROADMAP 4): a flash where the caster left and where they land.
+      this.burst(a.clone().setY(this.ground(a.x, a.z) + 1), 0.8, color);
+      this.burst(b, 0.8, color);
     } else if (fx === 'heal' || fx === 'bless' || fx === 'rally' || fx === 'frost') {
       const center = fx === 'heal' ? b : a;
       const col = new THREE.Mesh(new THREE.CylinderGeometry(radius > 0 ? radius : 0.7, radius > 0 ? radius : 0.7, 2.4, 24, 1, true), this.glowMat(color, 0.35));

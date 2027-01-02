@@ -17,6 +17,35 @@ const BAR_FG = new THREE.MeshBasicMaterial({ color: 0xe0503a, depthTest: false }
 const BAR_ALLY = new THREE.MeshBasicMaterial({ color: 0x5ad06a, depthTest: false });
 const PROXY_MAT = new THREE.MeshBasicMaterial({ visible: false });
 /**
+ * Status auras (ROADMAP 4): a soft ring under a character in the colour of its most
+ * telling effect, so poison, fire, stun or fear read at the tactical camera.
+ */
+export const STATUS_COLORS: Record<string, number> = {
+  stun: 0xffe060, fear: 0x9a50d0, taunt: 0xff4040, poison: 0x6cd04a, burn: 0xff7a2a, bleed: 0xc02020,
+  snare: 0xb08a4a, frost: 0x9ad8ff, glow_gold: 0xffd870, glow_blue: 0x7ab8ff, glow_red: 0xff6050,
+};
+/** Which visual shows when several effects are active: control first, then damage, then buffs. */
+const STATUS_ORDER = ['stun', 'fear', 'taunt', 'burn', 'poison', 'bleed', 'snare', 'frost', 'glow_red', 'glow_gold', 'glow_blue'];
+const statusMats = new Map<number, THREE.MeshBasicMaterial>();
+const STATUS_GEO = new THREE.RingGeometry(0.3, 0.62, 32).rotateX(-Math.PI / 2);
+
+/** The aura visual for a list of effect ids, or null for none. */
+export function statusVisual(effects: readonly string[]): string | null {
+  let best: string | null = null;
+  for (const id of effects) {
+    const v = db.effects.get(id)?.visual;
+    if (!v || !(v in STATUS_COLORS)) continue;
+    if (best === null || STATUS_ORDER.indexOf(v) < STATUS_ORDER.indexOf(best)) best = v;
+  }
+  return best;
+}
+
+function statusMat(color: number): THREE.MeshBasicMaterial {
+  let m = statusMats.get(color);
+  if (!m) statusMats.set(color, (m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending })));
+  return m;
+}
+/**
  * Party members behind walls and roofs show as a flat silhouette (DESIGN.md §10.6): a
  * second draw of the same skinned body that only passes where something is in front.
  */
@@ -59,6 +88,7 @@ export interface View {
   animDt?: number;
   ring?: THREE.Mesh;
   hover?: THREE.Mesh;
+  status?: THREE.Mesh;
   bar?: THREE.Group;
   barFill?: THREE.Mesh;
   equipKey?: string;
@@ -325,6 +355,10 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       anim = h;
       break;
     }
+    case 'ice_wall':
+      // A conjured wall cell (ROADMAP 4): a block of clear blue ice.
+      mesh(new THREE.BoxGeometry(1, 2.1, 0.8), 0x9ad8ff, root, 0, 1.05, 0, { roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.75 });
+      break;
     default:
       mesh(new THREE.BoxGeometry(0.6, 0.6, 0.6), kind === 'station' ? 0x7a6a5a : 0x8a7a6a, root, 0, 0.3, 0);
   }
@@ -430,6 +464,12 @@ export class EntityViews {
       hover.visible = false;
       obj.add(hover);
       view.hover = hover;
+      const status = new THREE.Mesh(STATUS_GEO, statusMat(0xffffff));
+      status.position.y = 0.03;
+      status.visible = false;
+      status.renderOrder = 1;
+      obj.add(status);
+      view.status = status;
       const bar = new THREE.Group();
       const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.09), BAR_BG);
       const fill = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.06), e.s.owner ? BAR_ALLY : BAR_FG);
@@ -621,6 +661,12 @@ export class EntityViews {
         v.ring!.material = s.hostile ? HOSTILE_MAT : SEL_MAT;
         if (s.hostile && !s.dead && this.hovered === v.id) v.ring!.visible = true;
         v.hover!.visible = this.hovered === v.id && !v.ring!.visible;
+        const sv = s.dead ? null : statusVisual(s.effects ?? []);
+        v.status!.visible = sv !== null;
+        if (sv !== null) {
+          v.status!.material = statusMat(STATUS_COLORS[sv]!);
+          v.status!.scale.setScalar(1 + 0.08 * Math.sin(this.frame * 0.15));
+        }
         const showBar = !s.dead && s.maxHp !== undefined && (s.owner !== null && s.owner !== undefined ? (s.hp ?? 0) < (s.maxHp ?? 1) : s.hostile && (s.hp ?? 0) < (s.maxHp ?? 1)) || (this.hovered === v.id && !s.dead);
         v.bar!.visible = !!showBar;
         if (showBar) {

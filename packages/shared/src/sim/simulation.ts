@@ -254,7 +254,9 @@ export class Simulation {
   partyOf(playerId: string): Entity[] {
     const out: Entity[] = [];
     for (const [e, o] of this.world.store('owner')) if (o.playerId === playerId && this.world.has(e, 'actor')) out.push(e);
-    return out.sort((a, b) => a - b);
+    // In the order they joined (ROADMAP 5): the leader first, recruits after.
+    const joined = (e: Entity): number => this.world.get(e, 'owner')!.joined ?? 0;
+    return out.sort((a, b) => joined(a) - joined(b) || a - b);
   }
 
   ownedBy(e: Entity, playerId: string): boolean {

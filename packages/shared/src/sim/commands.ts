@@ -15,6 +15,11 @@ export type Command =
   | { t: 'stop'; ids: number[] }
   | { t: 'setAi'; ids: number[]; ai: AiPreset }
   | { t: 'setLeader'; id: number }
+  /** A recruited companion leaves the party and waits where they stand (ROADMAP 5). */
+  | { t: 'dismiss'; id: number }
+  /** Fill a pending talent choice, or spend a skill point (ROADMAP 5). */
+  | { t: 'learnTalent'; id: number; talent: string }
+  | { t: 'trainSkill'; id: number; skill: string }
   // actions
   | { t: 'attack'; ids: number[]; target: number }
   | { t: 'cast'; id: number; ability: string; target?: number; x?: number; z?: number }
@@ -56,6 +61,7 @@ export type DevOp =
   | { op: 'teleport'; region: string; x: number; z: number }
   | { op: 'revealMap'; region?: string }
   | { op: 'regionState'; region: string; state: string }
+  | { op: 'xp'; amount: number }
   | { op: 'give'; item: string; qty: number }
   | { op: 'flag'; name: string; value: number | string | boolean }
   | { op: 'quest'; id: string; stage: number }

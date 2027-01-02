@@ -11,3 +11,22 @@
 - { id: flame_burst, kind: spell, target: point, range: 16, radius: 3, cost: 8, segments: 7, cooldown: 12, skill: arcana, attr: intellect, damage: 3d6, fx: flame_burst }
 - { id: frost_ward, kind: spell, target: self, range: 0, cost: 4, segments: 4, cooldown: 30, skill: arcana, attr: intellect, effect: warded, fx: frost }
 - { id: grave_chill, kind: spell, target: point, range: 12, radius: 4, cost: 0, segments: 8, cooldown: 10, skill: arcana, attr: spirit, damage: 2d6, effect: chilled, fx: grave_chill }
+# ROADMAP 4: three more per class, unlocked at higher levels (classes.yaml).
+- { id: taunt, kind: martial, target: point, range: 2, radius: 6, segments: 3, cooldown: 20, skill: melee, attr: presence, effect: taunted, fx: rally }
+- { id: shield_bash, kind: martial, target: enemy, range: 1.5, segments: 5, cooldown: 12, skill: melee, attr: might, damage: "1", weapon: true, effect: stunned, fx: strike }
+- { id: second_wind, kind: martial, target: self, range: 0, segments: 2, cooldown: 90, skill: survival, attr: vigor, heal: 2d8+2, fx: heal }
+- { id: poison_arrow, kind: martial, target: enemy, range: 20, segments: 7, cooldown: 12, skill: ranged, attr: finesse, damage: "1", weapon: true, effect: poisoned, fx: arrow }
+- { id: snare, kind: martial, target: enemy, range: 16, segments: 5, cooldown: 14, skill: survival, attr: finesse, effect: snared, fx: arrow }
+- { id: disengage, kind: martial, target: self, range: 0, segments: 2, cooldown: 16, skill: survival, attr: finesse, leap: 5, effect: evasive, fx: blink }
+- { id: cleanse, kind: spell, target: ally, range: 12, cost: 3, segments: 4, cooldown: 6, skill: faith, attr: spirit, heal: "1d4", cleanse: true, fx: heal }
+- { id: sanctuary, kind: spell, target: self, range: 0, radius: 6, cost: 7, segments: 6, cooldown: 45, skill: faith, attr: spirit, effect: sheltered, fx: bless }
+- { id: turn_undead, kind: spell, target: point, range: 2, radius: 7, cost: 6, segments: 6, cooldown: 30, skill: faith, attr: spirit, damage: 1d6, effect: feared, only: undead, fx: smite }
+- { id: chain_spark, kind: spell, target: enemy, range: 14, cost: 5, segments: 5, cooldown: 6, skill: arcana, attr: intellect, damage: 2d4, chain: 2, fx: spark }
+- { id: blink, kind: spell, target: point, range: 10, cost: 4, segments: 2, cooldown: 18, skill: arcana, attr: intellect, blink: true, fx: blink }
+- { id: ice_wall, kind: spell, target: point, range: 12, cost: 7, segments: 6, cooldown: 30, skill: arcana, attr: intellect, wall: 5, wallSeconds: 18, fx: frost }
+# Monster abilities (ROADMAP 4)
+- { id: frost_bolt, kind: spell, target: enemy, range: 14, cost: 0, segments: 6, cooldown: 4, skill: arcana, attr: intellect, damage: 1d8, effect: frostbitten, fx: frost }
+- { id: mend, kind: spell, target: ally, range: 10, cost: 0, segments: 6, cooldown: 8, skill: faith, attr: spirit, heal: 2d4+2, fx: heal }
+- { id: dark_ward, kind: spell, target: self, range: 0, radius: 6, cost: 0, segments: 5, cooldown: 25, skill: faith, attr: spirit, effect: warded, fx: bless }
+- { id: venom_bite, kind: martial, target: enemy, range: 1.5, segments: 5, cooldown: 10, skill: melee, attr: finesse, damage: "1", effect: poisoned, fx: strike }
+- { id: firebomb, kind: martial, target: point, range: 12, radius: 2.5, segments: 7, cooldown: 14, skill: ranged, attr: finesse, damage: 1d6, effect: burning, fx: flame_burst }
