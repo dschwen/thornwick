@@ -1040,7 +1040,7 @@ export class Game {
       this.cam.update(dt, this.engine.camera);
       this.engine.setShadowFocus(this.cam.focus);
     }
-    const weather = weatherAt(this.seed, minutes, this.world.def.kind !== 'dungeon');
+    const weather = weatherAt(this.seed, minutes, this.world.def.kind !== 'dungeon', this.world.def.climate);
     this.engine.setWeather(weather, dt);
     this.updateSky(skyShot ? skyShot.minutes : minutes, dt, skyShot ?? undefined);
     this.updateProbe(minutes, dt);

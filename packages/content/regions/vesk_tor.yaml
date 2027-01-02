@@ -1,0 +1,85 @@
+# Vesk Tor (ROADMAP 2): a cold mining shard on a wide orbit between Aumen and Far
+# Lantern. Terraced quarries, the Miners' Guild hall, and the shard's heart-stone kept
+# in the Guild Vault inside the mountain. Aumen's refugees are camped by the docks,
+# and the guild does not want them. Terrain is procedural (generator: shard).
+id: vesk_tor
+kind: overworld
+generator: shard
+shard: vesk_tor
+size: 320
+seed: 47
+water: -1000
+climate: cold
+ambience: outdoor
+music: explore
+grade: frost
+island:
+  radius: 128
+  wobble: 0.07
+  relief: 10
+  plateau: 72
+  plateauHeight: 4
+  trees: 0.45
+  ponds: [{ x: 128, z: 196, r: 7 }]
+  # The Long Quarry: a terraced pit cut into the north slope, with the Deep Cut at its foot.
+  craters: [{ x: 160, z: 84, r: 24, depth: 7 }]
+spawn: { x: 160, z: 280 }
+buildings:
+  - { id: guild_hall, x: 160, z: 126, hx: 7, hz: 5, door: s, height: 3.4, wall: 0x9aa4ac, roof: 0x3a4a5a }
+  - { id: cold_hearth, x: 184, z: 160, hx: 5, hz: 4, door: w, wall: 0xc8b8a0, roof: 0x5a3a2a }
+  - { id: assay_house, x: 136, z: 150, hx: 3.5, hz: 3, door: e, wall: 0xb0b0a8, roof: 0x4a4a52 }
+  - { id: miner_row1, x: 132, z: 172, hx: 3, hz: 3, door: n, wall: 0xa8a098 }
+  - { id: miner_row2, x: 188, z: 184, hx: 3, hz: 3, door: n, wall: 0xa8a098 }
+  - { id: refugee_shed, x: 146, z: 246, hx: 4, hz: 3, door: e, wall: 0x8a7a6a, roof: 0x6a5a4a }
+sites:
+  - { id: well, x: 160, z: 150 }
+  - { id: plaza, x: 162, z: 146 }
+  - { id: dock, x: 160, z: 280 }
+  - { id: guild_desk, x: 160, z: 124 }
+  - { id: guild_steps, x: 160, z: 134 }
+  - { id: vault_door, x: 176, z: 112 }
+  - { id: hearth_bar, x: 184, z: 160 }
+  - { id: assay_bench, x: 136, z: 150 }
+  - { id: quarry, x: 160, z: 92 }
+  - { id: mine_head, x: 156, z: 76 }
+  - { id: camp, x: 152, z: 254 }
+  - { id: rows, x: 132, z: 178 }
+  - { id: road_north, x: 160, z: 40 }
+lights:
+  - { x: 157.5, z: 135.5 }
+  - { x: 162.5, z: 135.5 }
+  - { x: 158.5, z: 152.5 }
+  - { x: 177.5, z: 158.5 }
+  - { x: 174.5, z: 114.5, color: 0x9ad8ff }
+  - { x: 156.5, z: 250.5 }
+  - { x: 157.5, z: 277.5 }
+  - { x: 158.5, z: 80.5 }
+placements:
+  # the sky-pier on the southern rim
+  - { id: vesk_pier, type: usable, usable: misc, def: pier, x: 160, z: 284.5 }
+  - { id: skua_moored, type: usable, usable: sign, def: skyship, x: 161.8, z: 285.6, text: sign.skua }
+  - { id: vesk_dock_sign, type: usable, usable: sign, def: sign, x: 163.5, z: 278.5, text: sign.vesk_tor, blocks: true }
+  - { id: dunmore, type: creature, def: dunmore, x: 158, z: 277 }
+  # the refugees' camp by the docks
+  - { id: pip, type: creature, def: pip, x: 151, z: 251 }
+  - { id: vesk_refugee1, type: creature, def: refugee, x: 148, z: 255 }
+  - { id: vesk_refugee2, type: creature, def: refugee, x: 155, z: 249 }
+  - { id: vesk_campfire, type: usable, usable: misc, def: campfire, x: 153, z: 253, blocks: true, radius: 0.6 }
+  # the Miners' Guild
+  - { id: harrow_vane, type: creature, def: harrow_vane, x: 160, z: 123 }
+  - { id: ketter, type: creature, def: ketter, x: 174, z: 114 }
+  - { id: vault_gate, type: usable, usable: portal, def: stairs_down, x: 177, z: 110.5, script: enter_vault, portal: { region: vesk_vault, x: 16, z: 29 }, blocks: true }
+  - { id: marra, type: creature, def: marra, x: 184, z: 158 }
+  - { id: hearth_table, type: usable, usable: misc, def: table, x: 186, z: 162, blocks: true }
+  - { id: tesk, type: creature, def: tesk, x: 154, z: 80 }
+  - { id: deep_cut_mouth, type: usable, usable: portal, def: stairs_down, x: 156, z: 73, script: enter_deep_cut, portal: { region: vesk_deep_cut, x: 5, z: 59 }, blocks: true }
+  - { id: quarry_crate1, type: usable, usable: misc, def: crate, x: 163.5, z: 78.5, blocks: true }
+  - { id: quarry_crate2, type: usable, usable: misc, def: crate, x: 165, z: 79.5, blocks: true }
+  - { id: quarry_barrel, type: usable, usable: misc, def: barrel, x: 151.5, z: 79.5, blocks: true }
+  - { id: vesk_miner1, type: creature, def: vesk_miner, x: 158, z: 96 }
+  - { id: vesk_miner2, type: creature, def: vesk_miner, x: 166, z: 148 }
+  - { id: vesk_miner3, type: creature, def: vesk_miner, x: 136, z: 176 }
+  # wolves on the north slope, past the quarry
+  - { id: vesk_wolf1, type: creature, def: wolf, x: 128, z: 52 }
+  - { id: vesk_wolf2, type: creature, def: wolf, x: 132, z: 50 }
+  - { id: vesk_wolf3, type: creature, def: wolf, x: 126, z: 56 }

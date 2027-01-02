@@ -702,3 +702,146 @@
   aggroRadius: 30
   yieldAt: 0.3
   onYield: sefa_flees
+# Vesk Tor (ROADMAP 2)
+- id: ysra
+  kind: npc
+  model: human
+  color: 0x3a5a7a
+  faction: villager
+  level: 3
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
+  hp: 14
+  speed: 2.0
+  dialogue: ysra
+  schedule:
+    - { hour: 0, place: dock, activity: work, roam: 3 }
+  barks:
+    work: [bark.ysra.work1]
+- id: dunmore
+  kind: npc
+  model: human
+  color: 0x6a6a5a
+  faction: villager
+  level: 2
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
+  hp: 14
+  speed: 2.0
+  dialogue: dunmore
+  schedule:
+    - { hour: 0, place: dock, activity: work, roam: 3 }
+  barks:
+    work: [bark.dunmore.work1]
+- id: harrow_vane
+  kind: npc
+  model: human
+  color: 0x2a3a4a
+  faction: villager
+  level: 5
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
+  hp: 14
+  speed: 2.0
+  dialogue: harrow_vane
+  schedule:
+    - { hour: 7, place: guild_desk, activity: work, roam: 2 }
+    - { hour: 13, place: plaza, activity: socialize, roam: 3 }
+    - { hour: 14, place: guild_desk, activity: work, roam: 2 }
+    - { hour: 20, place: hearth_bar, activity: socialize, roam: 2 }
+    - { hour: 23, place: guild_desk, activity: sleep, roam: 0 }
+  barks:
+    work: [bark.vane.work1, bark.vane.work2]
+- id: ketter
+  kind: npc
+  model: human
+  color: 0x5a5a6a
+  faction: villager
+  level: 3
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
+  hp: 14
+  speed: 2.0
+  dialogue: ketter
+  schedule:
+    - { hour: 0, place: vault_door, activity: work, roam: 1 }
+  barks:
+    work: [bark.ketter.work1]
+- id: pip
+  kind: npc
+  model: human
+  color: 0x8a6a4a
+  size: 0.72
+  faction: villager
+  level: 1
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
+  hp: 14
+  speed: 2.0
+  dialogue: pip
+  schedule:
+    - { hour: 0, place: camp, activity: idle, roam: 5 }
+  barks:
+    idle: [bark.pip.idle1, bark.pip.idle2]
+- id: marra
+  kind: npc
+  model: human
+  color: 0xa86a4a
+  faction: villager
+  level: 2
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
+  hp: 14
+  speed: 2.0
+  dialogue: marra
+  schedule:
+    - { hour: 0, place: hearth_bar, activity: work, roam: 2 }
+  barks:
+    work: [bark.marra.work1]
+- id: tesk
+  kind: npc
+  model: human
+  color: 0x6a5040
+  faction: villager
+  level: 3
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
+  hp: 14
+  speed: 2.0
+  dialogue: tesk
+  schedule:
+    - { hour: 6, place: mine_head, activity: work, roam: 3 }
+    - { hour: 18, place: hearth_bar, activity: socialize, roam: 2 }
+    - { hour: 22, place: rows, activity: sleep, roam: 0 }
+  barks:
+    work: [bark.tesk.work1]
+- id: vesk_miner
+  kind: npc
+  model: human
+  color: 0x7a6a5a
+  faction: villager
+  level: 1
+  attrs: { might: 11, finesse: 10, vigor: 11, intellect: 11, spirit: 11, presence: 11 }
+  hp: 14
+  speed: 2.0
+  schedule:
+    - { hour: 6, place: quarry, activity: work, roam: 6 }
+    - { hour: 18, place: hearth_bar, activity: socialize, roam: 3 }
+    - { hour: 22, place: rows, activity: sleep, roam: 0 }
+  barks:
+    work: [bark.vesk_miner.work1, bark.vesk_miner.work2]
+    socialize: [bark.vesk_miner.social1]
+# Sefa in the Guild Vault (ROADMAP 2): caught mid-drain, she cannot be beaten there.
+# At 80 % she is gone (script sefa_vault_escape) with most of the light.
+- id: sefa_caught
+  kind: monster
+  model: human
+  color: 0x8a4ab0
+  faction: rogue
+  level: 6
+  role: caster
+  attrs: { might: 9, finesse: 13, vigor: 12, intellect: 16, spirit: 14, presence: 13 }
+  hp: 70
+  mp: 40
+  defense: 14
+  speed: 3.4
+  skills: { arcana: 3 }
+  abilities: [frost_bolt, dark_ward]
+  attack: { damage: 1d4, speed: 5, range: 1.2 }
+  xp: 0
+  aggroRadius: 30
+  yieldAt: 0.8
+  onYield: sefa_vault_escape

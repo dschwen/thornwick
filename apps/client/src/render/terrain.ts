@@ -100,7 +100,7 @@ export class TerrainView extends THREE.Group {
     this.root = build(0, 0, size);
     this.update(new THREE.Vector3(world.terrain.size / 2, 0, world.terrain.size / 2));
     if (!this.fullDetail && world.terrain.waterLevel > -100) this.add(buildWater(world));
-    for (const p of world.ponds ?? []) this.add(buildPond(p));
+    for (const p of world.ponds ?? []) this.add(world.def.climate === 'cold' ? buildIce(p) : buildPond(p));
     for (const r of world.rivers ?? []) for (const m of buildRiver(r)) this.add(m);
     if (world.terrain.island) this.add(buildUnderside(world));
   }
@@ -271,6 +271,21 @@ function buildPond(p: { x: number; z: number; r: number; level: number }): THREE
   mesh.position.set(p.x, p.level, p.z);
   mesh.receiveShadow = true;
   mesh.name = 'pond';
+  return mesh;
+}
+
+/** A frozen pond (cold climate, ROADMAP 2): a still, pale disc just over its flat bed. */
+function buildIce(p: { x: number; z: number; r: number; level: number }): THREE.Mesh {
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.15, metalness: 0.02 });
+  const uv = positionWorld.xz;
+  const crack = smoothstepNode(0.46, 0.5, mx_noise_float(uv.mul(0.9)).abs().oneMinus()).mul(0.35);
+  mat.colorNode = mix(color(0xcfe4ee), color(0x8fb4c8), mx_noise_float(uv.mul(0.35)).mul(0.5).add(0.5)).add(crack);
+  mat.roughnessNode = mix(float(0.1), float(0.45), crack.mul(2));
+  const mesh = new THREE.Mesh(new THREE.CircleGeometry(p.r + 0.6, 48), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(p.x, p.level - 0.13, p.z);
+  mesh.receiveShadow = true;
+  mesh.name = 'ice';
   return mesh;
 }
 

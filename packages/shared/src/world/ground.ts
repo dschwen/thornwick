@@ -43,11 +43,14 @@ export function proceduralWeights(world: StaticWorld, x: number, z: number, segs
   for (const s of segs) path = Math.max(path, 1 - smoothstep(0.8, 2.0, segDist(x, z, s[0], s[1], s[2], s[3])));
   const hub = world.sites.find((s) => s.id === 'well');
   if (hub) path = Math.max(path, 1 - smoothstep(4, 8, detLen(x - hub.x, z - hub.z)));
+  const rock = smoothstep(0.86, 0.7, ny);
+  // Cold shards (ROADMAP 2): snow lies everywhere but on trodden paths and bare cliffs.
+  const cold = world.def.climate === 'cold' ? 0.92 * (1 - 0.75 * path) * (1 - 0.8 * rock) : 0;
   return {
     path,
-    sand: 1 - smoothstep(terrain.waterLevel + 0.2, terrain.waterLevel + 1.4, h),
-    rock: smoothstep(0.86, 0.7, ny),
-    snow: smoothstep(22, 27, h) * smoothstep(0.7, 0.85, ny),
+    sand: cold > 0 ? 0 : 1 - smoothstep(terrain.waterLevel + 0.2, terrain.waterLevel + 1.4, h),
+    rock,
+    snow: Math.max(cold, smoothstep(22, 27, h) * smoothstep(0.7, 0.85, ny)),
   };
 }
 

@@ -27,3 +27,8 @@
   day: { gain: [1.06, 1.0, 0.86], lift: [0.01, 0.006, 0.0], saturation: 0.95, contrast: 1.05, highlights: [0.03, 0.02, 0.0] }
   golden: { gain: [1.06, 1.0, 0.86], saturation: 0.95 }
   night: { gain: [1.06, 1.0, 0.86], saturation: 0.95 }
+# Vesk Tor (ROADMAP 2): cold, clear light, a little blue in the shadows.
+- id: frost
+  day: { saturation: 0.9, contrast: 1.05, gain: [0.97, 1.0, 1.05], shadows: [0.0, 0.008, 0.025] }
+  golden: { gain: [1.06, 0.98, 0.92], saturation: 0.98, shadows: [0.0, 0.0, 0.025] }
+  night: { gain: [0.8, 0.9, 1.16], lift: [0.006, 0.01, 0.03], saturation: 0.7, shadows: [0.0, 0.012, 0.035] }

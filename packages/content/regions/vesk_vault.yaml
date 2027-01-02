@@ -1,0 +1,36 @@
+# The Guild Vault (ROADMAP 2): 32 m cut into the mountain behind the guild hall, where
+# the Miners' Guild keeps Vesk Tor's heart-stone under lock. Generator ascii, 2 m per
+# character.
+id: vesk_vault
+kind: dungeon
+generator: ascii
+shard: vesk_tor
+size: 32
+cell: 2
+ambience: crypt
+music: tension
+spawn: { x: 16, z: 29 }
+map:
+  - "################"
+  - "#..............#"
+  - "#.P..........P.#"
+  - "#..............#"
+  - "#..............#"
+  - "#.P..........P.#"
+  - "#..............#"
+  - "#######..#######"
+  - "      #..#      "
+  - "#######..#######"
+  - "#..............#"
+  - "#.r............#"
+  - "#..............#"
+  - "#######..#######"
+  - "      #..#      "
+  - "      ####      "
+lights:
+  - { x: 16, z: 6, y: 2.6, color: 0x9ad8ff, always: true }
+  - { x: 16, z: 23, y: 2.2, color: 0xffb15c, always: true }
+placements:
+  - { id: vault_exit, type: usable, usable: portal, def: stairs_up, x: 16, z: 30, portal: { region: vesk_tor, x: 176, z: 114 }, blocks: true }
+  - { id: vesk_crystal, type: usable, usable: lever, def: crystal_small, x: 16, z: 5, script: crystal_vesk_tor, blocks: true, radius: 0.8 }
+  - { id: vault_chest, type: usable, usable: chest, def: chest, x: 27, z: 21, locked: true, lockDC: 18, contents: [{ item: gold, qty: 150 }, { item: mana_potion, qty: 2 }] }

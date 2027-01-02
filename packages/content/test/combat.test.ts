@@ -176,9 +176,14 @@ describe('enemy roles (§11.2, ROADMAP 4)', () => {
     run(host, 0.1);
     const sapper = spawnCreature(sim, 'guild_sapper', wt.region, wt.x, wt.z - 3);
     const brute = spawnCreature(sim, 'guild_enforcer', wt.region, wt.x + 0.5, wt.z - 3);
-    run(host, 1.2);
-    // The sapper passes the warrior by for a soft target (the mage or the priest).
-    const soft = sim.world.get(sapper, 'intent')?.target;
+    // The sapper passes the warrior by for a soft target (the mage or the priest): the
+    // first enemy it goes for (a firebomb's cast intent ends as soon as it is thrown).
+    const aimed = () => {
+      const i = sim.world.get(sapper, 'intent');
+      return i?.type === 'attack' || (i?.type === 'cast' && i.target !== null) ? i.target : null;
+    };
+    expect(until(host, () => aimed() !== null, 6)).toBe(true);
+    const soft = aimed();
     expect(soft).not.toBe(warrior);
     expect(['mage', 'priest']).toContain(sim.world.get(soft!, 'stats')!.cls);
     expect(sim.world.get(brute, 'intent')?.target).toBeDefined();

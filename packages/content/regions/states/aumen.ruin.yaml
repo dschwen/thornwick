@@ -50,6 +50,7 @@ placements:
   - { id: ruin_kestrel, type: usable, usable: sign, def: skyship, x: 225.8, z: 407.6, text: sign.kestrel }
   - { id: ruin_odric, type: creature, def: odric, x: 223, z: 401 }
   - { id: ruin_hesk, type: creature, def: hesk, x: 228, z: 403 }
+  - { id: ruin_ysra, type: creature, def: ysra, x: 221, z: 404 }
   - { id: tovin, type: creature, def: tovin, x: 219, z: 383 }
   - { id: ruin_saffa, type: creature, def: saffa, x: 228, z: 382 }
   - { id: ruin_refugee1, type: creature, def: refugee, x: 216, z: 379 }

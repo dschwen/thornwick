@@ -17,6 +17,12 @@
   delay: -57600
   actions: [{ orbit: far_lantern, drift: 0.01 }]
 
+# Vesk Tor's heart-stone (ROADMAP 2) loosens its orbit once it has been drained.
+- id: drift_vesk_tor
+  when: { flag: crystal_vesk_tor_seen }
+  delay: 0
+  actions: [{ orbit: vesk_tor, drift: 0.006, days: 30 }]
+
 # Sefa has drawn the last of Aumen's heart-stone. The Anvil, a dead rock bound by the
 # same old ward, loses its hold and falls into the city over eight hours.
 - id: anvil_loosed

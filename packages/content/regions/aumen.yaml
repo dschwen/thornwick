@@ -36,6 +36,8 @@ placements:
   - { id: dock_sign, type: usable, usable: sign, def: sign, x: 227.5, z: 398.5, text: sign.aumen_docks, blocks: true }
   - { id: odric, type: creature, def: odric, x: 223, z: 401 }
   - { id: hesk, type: creature, def: hesk, x: 228, z: 403 }
+  # the Skua, the cold route to Vesk Tor (ROADMAP 2)
+  - { id: ysra, type: creature, def: ysra, x: 221, z: 404 }
   - { id: brisk, type: creature, def: brisk, x: 219, z: 399 }
   - { id: npc_corin, type: creature, def: corin, x: 219, z: 234 }
   - { id: dock_crate1, type: usable, usable: misc, def: crate, x: 219.5, z: 398.5, blocks: true }

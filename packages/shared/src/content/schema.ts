@@ -371,6 +371,11 @@ export const RegionDef = z.object({
   seed: z.number().int().default(0),
   water: z.number().default(0),
   ambience: z.string().default('outdoor'),
+  /**
+   * Climate (ROADMAP 2): `cold` turns rain to snow, lays snow over the ground, freezes
+   * ponds (walkable ice) and grows only pines.
+   */
+  climate: z.enum(['temperate', 'cold']).default('temperate'),
   music: z.string().default('explore'),
   /** Colour grade (data/grades.yaml); dungeons default to `crypt`, the rest to `village`. */
   grade: z.string().optional(),

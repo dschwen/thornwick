@@ -222,12 +222,17 @@ class:
   priest: Priester
   mage: Magierin
 region:
+  vesk_tor: Vesk Tor
+  vesk_deep_cut: Der Tiefe Schnitt
+  vesk_vault: Das Gildengewölbe
   oljaer: Oljaer
   crypt: Das versunkene Hügelgrab
   aumen_deeps: Die Tiefen unter Aumen
   aumen_temple: "Der Tempel der Gründer"
   aumen: Aumen
 item:
+  crew_ledger: Das Zählbuch der Abtrünnigen
+  crew_ledger.desc: Ein speckiges Heft voller Erzgewichte, für keines davon wurde die Gilde bezahlt.
   sefa_satchel: Sefas Tasche
   sefa_satchel.desc: Eine abgenutzte graue Tasche, warm in der Hand. Violettes Licht dringt aus den Nähten. Benutze sie, um das Licht heimzuschicken.
   gold: Goldkronen
@@ -244,6 +249,8 @@ item:
   leather_armor: Lederrüstung
   wooden_shield: Holzschild
 creature:
+  vesk_miner: Bergmann
+  sefa_caught: Vermummte Diebin
   sefa_fury: Sefa
   bone_priest: Knochenpriester
   looter: Plünderer
@@ -262,6 +269,12 @@ creature:
   skeleton: Skelett
   hollow_warden: der Hohle Wächter
 msg:
+  deep_cut_enter: Kalte Luft steigt den Schacht herauf. Weit unten huscht etwas über Eis.
+  vault_sealed: Die Eisentür ist fest verschlossen. Ketter sieht dir dabei zu.
+  sefa_in_vault: "Violettes Licht flutet das Gewölbe. Am Herzstein fährt eine vermummte Frau herum, die Tasche lodernd in den Händen."
+  sefa_vault_escape: "Die Diebin taumelt gegen den Herzstein, und dann ist sie einfach nicht mehr da: ein Flackern von Reif und der Geruch von Regen auf Stein."
+  crystal_vesk_tor: "Der Herzstein von Vesk Tor ist dunkel. Die Diebin war vor dir hier."
+  crystal_vesk_tor_half: "Der Herzstein von Vesk Tor flackert, sein halbes Licht ist fort. Du warst gerade noch rechtzeitig, fast."
   sefa_runs: Sefa rennt zur Laterne, die Tasche violett lodernd in den Armen.
   sefa_flees: "Sefa taumelt, und das Licht in ihren Händen erlischt. Sie lässt die Tasche fallen und ist fort, ein Flackern von Reif im Wind. Im Haus der Veys hört der alte Mann auf zu atmen."
   satchel_poured: Du öffnest die Tasche. Eines nach dem anderen steigen die gestohlenen Lichter auf und ziehen in den Himmel, heim zu ihren Steinen.
@@ -311,6 +324,20 @@ weather:
 # Topic names (DESIGN.md §12.2): shown on topic buttons and in the journal, and what a
 # typed word is matched against. Ink text marks them as [[id=Wort]].
 kw:
+  vesk_tor: Vesk Tor
+  skua: Skua
+  vault: Gewölbe
+  guild: Gilde
+  refugees: Flüchtlinge
+  pip: Pip
+  deep_cut: Tiefer Schnitt
+  ledger: Hauptbuch
+  ketter: Ketter
+  lady: Dame
+  tesk: Tesk
+  broke: abtrünnig
+  crawlers: Kriecher
+  ysra: Ysra
   force: zwingen
   help: helfen
   leave: lassen
@@ -348,7 +375,6 @@ kw:
   lake: See
   lantern: Laterne
   lately: neulich
-  ledger: Hauptbuch
   lever: Hebel
   lights: Lichter
   market: Markt

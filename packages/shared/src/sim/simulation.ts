@@ -154,7 +154,8 @@ export class Simulation {
 
   /** Current weather in a region (pure function of seed + clock; dungeons have none). */
   weather(region: string): Weather {
-    return weatherAt(this.seed, this.minutes, this.region(region).def.kind !== 'dungeon');
+    const def = this.region(region).def;
+    return weatherAt(this.seed, this.minutes, def.kind !== 'dungeon', def.climate);
   }
 
   region(id: string): StaticWorld {

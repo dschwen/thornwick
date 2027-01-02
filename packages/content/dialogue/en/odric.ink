@@ -46,8 +46,12 @@
 
 === topic_stranger ===
 { flag("crystal_aumen_seen") or flag("w_guard") or flag("w_saffa"):
-    "A young woman, hooded, the night the monument went dark? Let me see the ledger." He runs an inky finger down the page. "Here. Off the Wyrmwind from Oljaer, five days ago. And out again four nights back, on the Lantern packet, one passenger, signed 'S. Vey'. Bound for [[far_lantern]]."
+    "A young woman, hooded, the night the monument went dark? Let me see the ledger." He runs an inky finger down the page. "Here. Off the Wyrmwind from Oljaer, five days ago. And out again four nights back, on the Lantern packet, one passenger, signed 'S. Vey'. Bound for [[far_lantern]]." He turns back a page. "And here, the same hand again: passage booked on the Skua, out to [[vesk_tor]], paid ahead and not yet sailed. Captain [[ysra]] will know more."
     ~ setFlag("trail_aumen", true)
+    ~ setFlag("trail_vesk", true)
+    { quest("q_vesk") == 0:
+        ~ setQuest("q_vesk", 10)
+    }
 - else:
     "Every soul through these docks is in my ledger. Who are you looking for?"
 }
@@ -55,4 +59,12 @@
 
 === topic_far_lantern ===
 "Far Lantern, out on the long orbit — you'll see it some nights, a speck of lights. None of my ships fly there, but the Lantern packet's back in port this morning: ask [[hesk]], down the pier."
+-> END
+
+=== topic_ysra ===
+"Master of the Skua, the ice-runner at the end of the pier. She flies the cold route to [[vesk_tor]]."
+-> END
+
+=== topic_vesk_tor ===
+"The miners' shard, out on the wide orbit. Ore comes in from there every week, and lately folk go out. Ask [[ysra]]."
 -> END

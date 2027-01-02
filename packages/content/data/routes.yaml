@@ -22,3 +22,14 @@
   to: { region: aumen, x: 224, z: 404 }
   fee: 300
   hours: 14
+# The Skua (ROADMAP 2): Captain Ysra's ice-runner, Aumen's docks to Vesk Tor and back.
+- id: aumen_vesk_tor
+  from: { region: aumen, x: 224, z: 404 }
+  to: { region: vesk_tor, x: 160, z: 280 }
+  fee: 200
+  hours: 11
+- id: vesk_tor_aumen
+  from: { region: vesk_tor, x: 160, z: 280 }
+  to: { region: aumen, x: 224, z: 404 }
+  fee: 200
+  hours: 11

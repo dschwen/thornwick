@@ -243,6 +243,9 @@ class:
   priest: Priest
   mage: Mage
 region:
+  vesk_tor: Vesk Tor
+  vesk_deep_cut: The Deep Cut
+  vesk_vault: The Guild Vault
   oljaer: Oljaer
   crypt: The Sunken Barrow
   tavern_cellar: The Lantern's Cellar
@@ -368,6 +371,8 @@ effect:
   rallied: Rallied
   chilled: Chilled
 item:
+  crew_ledger: The crew's tally book
+  crew_ledger.desc: A greasy notebook of ore weights, none of them paid to the guild.
   sefa_satchel: Sefa's satchel
   sefa_satchel.desc: A worn grey satchel, warm to the touch. Violet light leaks from its seams. Use it to send the light home.
   gold: gold crowns
@@ -477,6 +482,15 @@ item:
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
+  ysra: Ysra
+  dunmore: Dunmore
+  harrow_vane: Harrow Vane
+  ketter: Ketter
+  pip: Pip
+  marra: Marra
+  tesk: Tesk
+  vesk_miner: Miner
+  sefa_caught: Hooded thief
   sefa_fury: Sefa
   bone_priest: bone priest
   looter: looter
@@ -522,6 +536,15 @@ creature:
   cellar_rat: cellar rat
   rat_matriarch: the rat matriarch
 quest:
+  q_vesk: The Cold Stop
+  q_vesk.10: "Odric's ledger has the thief booked on the Skua to Vesk Tor, paid ahead and not yet sailed. Captain Ysra flies there from Aumen's docks. Maybe, for once, I can get there first."
+  q_vesk.20: Vesk Tor's heart-stone is locked in the Miners' Guild vault. Someone on this shard must have seen a stranger near it.
+  q_vesk.30: Ketter, the vault guard, was paid in crystal to let a grey-cloaked woman in. The vault is open. I should see the heart-stone.
+  q_vesk.100: I have seen Vesk Tor's heart-stone. The thief's trail leads on.
+  q_deep_cut: The Breakaway Crew
+  q_deep_cut.10: Harrow Vane wants the breakaway crew's tally book, from wherever they sleep at the bottom of the Deep Cut.
+  q_deep_cut.20: I have the crew's tally book. Harrow Vane will want it.
+  q_deep_cut.100: Harrow Vane has his proof, and paid for it.
   q_epilogue: After
   q_epilogue.10: The sky is holding. I should see how the people I met are faring, and tell Ithren at the Lantern how it all ended.
   q_epilogue.20: The sky is holding, at a price. I should see how the people I met are faring, and tell Ithren at the Lantern how it ended.
@@ -599,6 +622,8 @@ quest:
   q_barrow.40: The Hollow Warden is destroyed. I should tell Mother Agathe.
   q_barrow.100: The barrow is quiet again. Oljaer is safe.
 sign:
+  skua: "The Skua: a narrow white ice-runner, wings rimed with frost, for the cold route to Vesk Tor."
+  vesk_tor: "Vesk Tor. Property of the Miners' Guild. No loitering, no begging, no mining without dues."
   far_lantern_fallen: "Far Lantern. Someone has scratched beneath it: «she did not stop»."
   aumen_ruin: "AUMEN DOCKS — Refugees: ask Tovin by the fire. Do not go into the crater."
   gannet: "The Gannet: a lean, green-winged skyship, built for the long run to Far Lantern."
@@ -614,6 +639,26 @@ sign:
 dlg:
   unknown: "\"I don't know anything about that.\""
 bark:
+  ysra:
+    work1: Wings up in an hour. Coats on.
+  dunmore:
+    work1: Sign the book. Everybody signs the book.
+  vane:
+    work1: Three hundred tons short. Three hundred.
+    work2: Dues are dues.
+  ketter:
+    work1: Move along.
+  pip:
+    idle1: I saw that!
+    idle2: Is it always this cold?
+  marra:
+    work1: Soup's hot!
+  tesk:
+    work1: Forty years, and it still talks to me.
+  vesk_miner:
+    work1: Mind the ice on the steps.
+    work2: Another seam, another cold finger.
+    social1: A pint for the last shift.
   brenna:
     idle1: Fresh tracks. Big ones.
     idle2: The wind's turned. They'll smell us.
@@ -740,6 +785,12 @@ talent:
   scholar: Scholar
   scholar.desc: +2 lore.
 msg:
+  deep_cut_enter: Cold air breathes up the shaft. Somewhere far below, something skitters on ice.
+  vault_sealed: The iron door is locked fast. Ketter watches you try it.
+  sefa_in_vault: "Violet light floods the vault. At the heart-stone, a hooded woman spins round, the satchel blazing in her hands."
+  sefa_vault_escape: "The thief staggers back against the heart-stone, and then she simply isn't there: a flicker of frost, and the smell of rain on stone."
+  crystal_vesk_tor: "Vesk Tor's heart-stone is dark. The thief came and went before you."
+  crystal_vesk_tor_half: "Vesk Tor's heart-stone flickers, half its light gone. You were just in time, almost."
   sefa_runs: Sefa bolts for the Lantern, the satchel blazing violet in her arms.
   sefa_flees: "Sefa staggers, and the light in her hands gutters out. She drops the satchel and is gone, a flicker of frost on the wind. In the Vey house, the old man's breathing stops."
   satchel_poured: You open the satchel. One by one the stolen lights rise from it and stream away into the sky, home to their stones.

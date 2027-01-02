@@ -96,6 +96,14 @@ shards:
     spin: { day: 4, latitude: 40, phase: 13 }
 
   # Far shards: specks of light across the sky.
+  # Vesk Tor (ROADMAP 2): a cold mining shard on a wide orbit between Aumen and Far
+  # Lantern, far enough out that its days are short and its nights long and white.
+  - id: vesk_tor
+    region: vesk_tor
+    kind: village
+    seed: 47
+    orbit: { a: 6800, e: 0.028, i: -2.6, node: 300, peri: 20, m0: 22 }
+    spin: { day: 30, latitude: 48, obliquity: 14, phase: 6 }
   # Far Lantern: the Veys' home, the first crystal drained, the longest slipping.
   - id: far_lantern
     region: far_lantern

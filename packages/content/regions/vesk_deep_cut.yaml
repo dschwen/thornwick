@@ -1,0 +1,71 @@
+# The Deep Cut (ROADMAP 2): the guild's old mine under the Long Quarry, 64 m of galleries,
+# some collapsed. A breakaway crew of guild miners has taken the lower workings, and
+# ice crawlers nest in the cold seams. Generator ascii, 2 m per character:
+# '#' wall, '.' floor, 'P' pillar (pit props), 'r' rubble (fallen roof), ' ' solid rock.
+id: vesk_deep_cut
+kind: dungeon
+generator: ascii
+shard: vesk_tor
+size: 64
+cell: 2
+ambience: crypt
+music: tension
+spawn: { x: 5, z: 59 }
+map:
+  - "################################"
+  - "#..............................#"
+  - "#.................r............#"
+  - "#...........r..................#"
+  - "#..................r...........#"
+  - "#..............................#"
+  - "######..########################"
+  - "     #..#                       "
+  - "     #..#                       "
+  - "     #..#                       "
+  - "######..#######  ###############"
+  - "#.............#  #.............#"
+  - "#.............#  #.........P...#"
+  - "#..P......P...####.............#"
+  - "#..............................#"
+  - "#..............................#"
+  - "#..P......P...####..P..........#"
+  - "#.............#  #.............#"
+  - "#.............#  #.............#"
+  - "####..#########  #####..########"
+  - "   #..#              #..#       "
+  - "   #..#        #######..########"
+  - "   #..#        #...............#"
+  - "   #..#        #...............#"
+  - "####..######   #...........P...#"
+  - "#..........#   #...............#"
+  - "#..........#   #...P...........#"
+  - "#.......r..#   #............r..#"
+  - "#..........#   #...............#"
+  - "#..........#   #...............#"
+  - "#..........#   #...............#"
+  - "############   #################"
+lights:
+  - { x: 5, z: 57, y: 1.8, color: 0xffb15c, always: true }
+  - { x: 14, z: 29, y: 2.2, color: 0x9ad8ff, always: true }
+  - { x: 48, z: 29, y: 2.2, color: 0xffb15c, always: true }
+  - { x: 46, z: 53, y: 2.2, color: 0xffb15c, always: true }
+  - { x: 30, z: 7, y: 2.2, color: 0x9ad8ff, always: true }
+placements:
+  - { id: deep_cut_exit, type: usable, usable: portal, def: stairs_up, x: 3, z: 60, portal: { region: vesk_tor, x: 156, z: 76.5 }, blocks: true }
+  - { id: dc_crate1, type: usable, usable: misc, def: crate, x: 9, z: 55, blocks: true }
+  - { id: dc_barrel1, type: usable, usable: misc, def: barrel, x: 19, z: 57, blocks: true }
+  - { id: dc_crawler1, type: creature, def: ice_crawler, x: 7, z: 29 }
+  - { id: dc_crawler2, type: creature, def: ice_crawler, x: 13, z: 27 }
+  - { id: dc_crawler3, type: creature, def: ice_crawler, x: 19, z: 25 }
+  - { id: dc_sapper, type: creature, def: guild_sapper, x: 35, z: 47 }
+  - { id: dc_enforcer1, type: creature, def: guild_enforcer, x: 43, z: 51 }
+  - { id: dc_medic, type: creature, def: guild_medic, x: 51, z: 49 }
+  - { id: dc_enforcer2, type: creature, def: guild_enforcer, x: 11, z: 5 }
+  - { id: dc_crawler4, type: creature, def: ice_crawler, x: 49, z: 29 }
+  - { id: dc_crawler5, type: creature, def: ice_crawler, x: 53, z: 33 }
+  - { id: dc_shade, type: creature, def: rime_shade, x: 49, z: 5 }
+  - { id: dc_ore1, type: item, def: iron_ore, x: 39, z: 25 }
+  - { id: dc_ore2, type: item, def: iron_ore, x: 43, z: 27 }
+  - { id: dc_chest, type: usable, usable: chest, def: chest, x: 59, z: 5, contents: [{ item: steel_sword }, { item: iron_helm }, { item: gold, qty: 90 }, { item: healing_potion, qty: 2 }] }
+  # The breakaway crew's ledger: proof for Harrow Vane (q_deep_cut).
+  - { id: crew_ledger, type: item, def: crew_ledger, x: 49, z: 57 }

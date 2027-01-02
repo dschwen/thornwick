@@ -453,6 +453,7 @@ export class Engine {
     w.kind = target.kind;
     w.cloud += (target.cloud - w.cloud) * k;
     w.rain += (target.rain - w.rain) * k;
+    w.snow += (target.snow - w.snow) * k;
     w.fog += (target.fog - w.fog) * k;
     w.wind += (target.wind - w.wind) * k;
     // Storms: random lightning (cosmetic only, so client-side randomness is fine).

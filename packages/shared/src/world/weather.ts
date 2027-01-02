@@ -6,7 +6,10 @@ import { mulberry32 } from '../math';
  * agree without replicating anything. Weather changes in 3-hour slots and blends
  * over the first 40 minutes of each slot. Dungeons have no weather.
  */
-export type WeatherKind = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
+export type WeatherKind = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow' | 'blizzard';
+
+/** A region's climate (RegionDef.climate): cold shards snow where others rain. */
+export type Climate = 'temperate' | 'cold';
 
 export interface Weather {
   kind: WeatherKind;
@@ -14,6 +17,8 @@ export interface Weather {
   cloud: number;
   /** 0..1 rain intensity. */
   rain: number;
+  /** 0..1 snowfall (cold climates, ROADMAP 2). */
+  snow: number;
   /** 0..1 fog density (shortens sight). */
   fog: number;
   /** 0..1 wind strength (grass sway, rain slant, wind ambience). */
@@ -24,12 +29,17 @@ export const WEATHER_SLOT_MINUTES = 180;
 const BLEND_MINUTES = 40;
 
 const PARAMS: Record<WeatherKind, Omit<Weather, 'kind'>> = {
-  clear: { cloud: 0.1, rain: 0, fog: 0, wind: 0.2 },
-  cloudy: { cloud: 0.6, rain: 0, fog: 0.05, wind: 0.45 },
-  rain: { cloud: 0.85, rain: 0.65, fog: 0.2, wind: 0.55 },
-  storm: { cloud: 1, rain: 1, fog: 0.3, wind: 1 },
-  fog: { cloud: 0.5, rain: 0, fog: 0.9, wind: 0.05 },
+  clear: { cloud: 0.1, rain: 0, snow: 0, fog: 0, wind: 0.2 },
+  cloudy: { cloud: 0.6, rain: 0, snow: 0, fog: 0.05, wind: 0.45 },
+  rain: { cloud: 0.85, rain: 0.65, snow: 0, fog: 0.2, wind: 0.55 },
+  storm: { cloud: 1, rain: 1, snow: 0, fog: 0.3, wind: 1 },
+  fog: { cloud: 0.5, rain: 0, snow: 0, fog: 0.9, wind: 0.05 },
+  snow: { cloud: 0.8, rain: 0, snow: 0.6, fog: 0.3, wind: 0.35 },
+  blizzard: { cloud: 1, rain: 0, snow: 1, fog: 0.6, wind: 1 },
 };
+
+/** The same slot on a cold shard: rain falls as snow, a storm is a blizzard. */
+const COLD: Partial<Record<WeatherKind, WeatherKind>> = { rain: 'snow', storm: 'blizzard' };
 
 export const CLEAR: Weather = { kind: 'clear', ...PARAMS.clear };
 
@@ -49,25 +59,26 @@ export function slotWeather(seed: number, slot: number): WeatherKind {
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
-export function weatherAt(seed: number, minutes: number, outdoor = true): Weather {
+export function weatherAt(seed: number, minutes: number, outdoor = true, climate: Climate = 'temperate'): Weather {
   if (!outdoor) return { ...CLEAR, cloud: 0, wind: 0 };
   const slot = Math.floor(minutes / WEATHER_SLOT_MINUTES);
-  const kind = slotWeather(seed, slot);
-  const prev = slotWeather(seed, slot - 1);
+  const local = (k: WeatherKind): WeatherKind => (climate === 'cold' ? COLD[k] ?? k : k);
+  const kind = local(slotWeather(seed, slot));
+  const prev = local(slotWeather(seed, slot - 1));
   const into = minutes - slot * WEATHER_SLOT_MINUTES;
   const t = prev === kind ? 1 : smooth(Math.min(1, into / BLEND_MINUTES));
   const a = PARAMS[prev];
   const b = PARAMS[kind];
   const mix = (k: keyof typeof a): number => a[k] + (b[k] - a[k]) * t;
-  return { kind: t < 0.5 ? prev : kind, cloud: mix('cloud'), rain: mix('rain'), fog: mix('fog'), wind: mix('wind') };
+  return { kind: t < 0.5 ? prev : kind, cloud: mix('cloud'), rain: mix('rain'), snow: mix('snow'), fog: mix('fog'), wind: mix('wind') };
 }
 
 /** To-hit penalty for bows and other missiles in rain and wind. */
 export function rangedPenalty(w: Weather): number {
-  return Math.round(w.rain * 2 + w.wind * 1);
+  return Math.round(w.rain * 2 + w.snow * 1.5 + w.wind * 1);
 }
 
 /** Multiplier for how far creatures notice enemies (fog, heavy rain). */
 export function sightFactor(w: Weather): number {
-  return 1 - 0.5 * w.fog - 0.15 * w.rain;
+  return 1 - 0.5 * w.fog - 0.15 * w.rain - 0.1 * w.snow;
 }

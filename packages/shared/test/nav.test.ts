@@ -155,7 +155,7 @@ describe('weather', () => {
       expect(Math.abs(a.fog - b.fog)).toBeLessThan(0.05);
     }
     expect(weatherAt(42, 9999, false).rain).toBe(0);
-    const storm = { kind: 'storm' as const, cloud: 1, rain: 1, fog: 0.3, wind: 1 };
+    const storm = { kind: 'storm' as const, cloud: 1, rain: 1, snow: 0, fog: 0.3, wind: 1 };
     expect(rangedPenalty(storm)).toBe(3);
     expect(sightFactor(storm)).toBeLessThan(0.8);
   });

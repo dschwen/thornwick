@@ -100,3 +100,18 @@
     - { id: 20, objective: { type: flag, flag: epi_told }, next: 100 }
     - { id: 30, complete: true }
     - { id: 100, complete: true, reward: { xp: 300 } }
+- id: q_vesk
+  # A stop on the thief's trail (ROADMAP 2): Odric's ledger has her booked to Vesk Tor.
+  # For once the party can get there first.
+  stages:
+    - { id: 10, objective: { type: flag, flag: met_dunmore }, next: 20 }
+    - { id: 20, objective: { type: flag, flag: w_ketter }, next: 30 }
+    - { id: 30, objective: { type: flag, flag: crystal_vesk_tor_seen }, next: 100 }
+    - { id: 100, complete: true, reward: { xp: 400 } }
+- id: q_deep_cut
+  # Harrow Vane's job (ROADMAP 2): the breakaway crew's ledger from the bottom of the mine.
+  stages:
+    - { id: 10, objective: { type: have, item: crew_ledger }, next: 20 }
+    - { id: 20 }
+    - { id: 100, complete: true, reward: { xp: 250 } }
+

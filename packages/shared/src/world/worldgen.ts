@@ -338,10 +338,12 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
   const C = size / 2;
   const terrain = Terrain.shard({ seed, size, radius: isl.radius, wobble: isl.wobble, relief: isl.relief, plateau: isl.plateau, plateauHeight: isl.plateauHeight });
   carveCraters(terrain, isl.craters);
-  const ponds = carvePonds(terrain, isl.ponds);
+  // Frozen ponds (cold climate) have a flat bed just under the ice, which is walkable.
+  const ponds = carvePonds(terrain, def.climate === 'cold' ? isl.ponds.map((p) => ({ ...p, depth: 0 })) : isl.ponds);
   const rivers = isl.rivers.map((r) => carveRiver(terrain, r, ponds));
   const nav = NavGrid.fromTerrain(terrain);
-  for (const p of ponds) blockWater(nav, terrain, p);
+  // Frozen ponds (cold climate) are ice you can walk on.
+  if (def.climate !== 'cold') for (const p of ponds) blockWater(nav, terrain, p);
   for (const r of rivers) blockRiver(nav, terrain, r);
   const buildings = [...def.buildings, ...townBuildings(def)].map(deriveBuilding);
   for (const b of buildings) blockWalls(nav, b);
@@ -379,7 +381,7 @@ function buildShard(def: RegionDef, worldSeed: number): StaticWorld {
     if (d < clear || !terrain.onShard(x, z, 4) || nearBuilding(x, z, 3) || nearSite(x, z, 4) || onRoad(x, z, 3.5)) continue;
     if (!nav.walkable(x, z)) continue;
     if (clump > 0.35 + 0.65 * Math.min(1, (d - clear) / 50)) continue;
-    props.push({ kind: terrain.heightAt(x, z) > 9 ? 'pine' : 'oak', x, z, yaw, scale });
+    props.push({ kind: def.climate === 'cold' || terrain.heightAt(x, z) > 9 ? 'pine' : 'oak', x, z, yaw, scale });
   }
   const rocks = Math.round((area / 16000) * 110);
   for (let i = 0; i < rocks; i++) {

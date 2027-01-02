@@ -202,7 +202,7 @@ const healCorvin: ScriptFn = (ctx, { player, target }) => {
   if (!ctx.flag('sefa_choice')) ctx.setFlag('sefa_choice', 'help');
   ctx.setFlag('ending_help', true);
   ctx.setQuest('q_epilogue', 10);
-  for (const shard of ['far_lantern', 'oljaer', 'aumen']) ctx.setFlag(`crystal_${shard}_restored`, ctx.minutes);
+  for (const shard of ['far_lantern', 'oljaer', 'aumen', 'vesk_tor']) ctx.setFlag(`crystal_${shard}_restored`, ctx.minutes);
   ctx.setQuest('q_cure', 100);
   ctx.setQuest('q_shadow', 100);
   if (player) ctx.message(player, 'msg.cure');
@@ -261,11 +261,65 @@ const satchelUse: ScriptFn = (ctx, { player, item }) => {
     if (typeof item !== 'number' || ctx.itemDef(item) !== 'sefa_satchel') return false;
     ctx.destroy(item);
   }
-  for (const shard of ['far_lantern', 'oljaer', 'aumen']) ctx.setFlag(`crystal_${shard}_restored`, ctx.minutes);
+  for (const shard of ['far_lantern', 'oljaer', 'aumen', 'vesk_tor']) ctx.setFlag(`crystal_${shard}_restored`, ctx.minutes);
   ctx.setQuest('q_shadow', 95);
   ctx.setFlag('ending_confront', true);
   ctx.setQuest('q_epilogue', 20);
   ctx.message(player, 'msg.satchel_poured');
+  return true;
+};
+
+/** Vesk Tor's mine (ROADMAP 2): the first time down (falls through to the portal). */
+const enterDeepCut: ScriptFn = (ctx, { player }) => {
+  if (player && !ctx.flag('visited_deep_cut')) {
+    ctx.setFlag('visited_deep_cut', true);
+    ctx.message(player, 'msg.deep_cut_enter');
+  }
+  return false;
+};
+
+/**
+ * The Guild Vault (ROADMAP 2): sealed until Ketter owns up. The first time in, if the
+ * party has not yet met Sefa at her father's bedside, they are ahead of her for once:
+ * she is at the heart-stone, mid-drain.
+ */
+const enterVault: ScriptFn = (ctx, { player }) => {
+  if (!ctx.flag('vault_open')) {
+    if (player) ctx.message(player, 'msg.vault_sealed');
+    return true;
+  }
+  if (!ctx.flag('vault_entered')) {
+    ctx.setFlag('vault_entered', true);
+    if (!ctx.flag('met_sefa')) {
+      ctx.spawnCreature('sefa_caught', 'vesk_vault', 16, 9);
+      ctx.setFlag('sefa_in_vault', true);
+      ctx.message(null, 'msg.sefa_in_vault');
+    }
+  }
+  return false;
+};
+
+/** Sefa breaks off in the vault (yieldAt 0.8) and is gone, with most of the light. */
+const sefaVaultEscape: ScriptFn = (ctx, { actor }) => {
+  const at = typeof actor === 'number' ? ctx.position(actor) : null;
+  if (typeof actor === 'number') ctx.destroy(actor);
+  if (at) ctx.fx(at.region, 'blink', at.x, at.z, 1.5);
+  ctx.setFlag('sefa_escaped_vault', true);
+  ctx.message(null, 'msg.sefa_vault_escape');
+  return true;
+};
+
+/** Vesk Tor's heart-stone: dark if she came first, half-drained if the party stopped her. */
+const crystalVesk: ScriptFn = (ctx, { player, target }) => {
+  if (!player) return false;
+  const restored = ctx.flag('crystal_vesk_tor_restored') !== undefined;
+  ctx.message(player, restored ? 'msg.crystal_restored' : ctx.flag('sefa_in_vault') ? 'msg.crystal_vesk_tor_half' : 'msg.crystal_vesk_tor');
+  if (!ctx.flag('crystal_vesk_tor_seen')) {
+    ctx.setFlag('crystal_vesk_tor_seen', true);
+    ctx.learn(player, 'crystal');
+    const pos = target !== undefined ? ctx.position(target) : null;
+    if (pos) ctx.fx(pos.region, 'dust', pos.x, pos.z, 1.2);
+  }
   return true;
 };
 
@@ -297,6 +351,10 @@ export const handlers: Record<string, ScriptFn> = {
   sefa_flees: sefaFlees,
   satchel_use: satchelUse,
   lantern_fallen: lanternFallen,
+  enter_deep_cut: enterDeepCut,
+  enter_vault: enterVault,
+  sefa_vault_escape: sefaVaultEscape,
+  crystal_vesk_tor: crystalVesk,
   crystal_oljaer: crystal('oljaer', 20),
   crystal_aumen: crystal('aumen', 30),
   read,

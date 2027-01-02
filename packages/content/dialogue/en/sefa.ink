@@ -13,6 +13,9 @@
         She watches you, the satchel held tight. "Well? Are you going to [[help]] me, or [[force]] it out of my hands? Or will you [[leave]] us alone?"
     }
 - else:
+    { flag("sefa_escaped_vault"):
+        She knows you at once. "You. From the vault on Vesk Tor." Her hand goes to a raw red mark on her wrist where your blow caught her. "I should have known you'd follow me home."
+    }
     A slight young woman in a grey cloak is on her feet the moment you step in, a satchel clutched to her chest, violet light leaking between her fingers. Behind her an old man sleeps in a narrow bed. "You. From Oljaer. From Aumen. You've been one step behind me the whole way." Her voice cracks. "Whatever you've come to do, do it quietly. My [[father]] is sleeping."
     ~ setFlag("met_sefa", true)
     { quest("q_shadow") < 80:
