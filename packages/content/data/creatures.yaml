@@ -681,3 +681,24 @@
   gear: [{ item: staff, equip: true }, { item: robe, equip: true }]
   xp: 60
   aggroRadius: 10
+# Sefa at bay in the Lantern green (ROADMAP 1): she fights with the stolen light, and
+# when she is down to 30 % she flees into the drift (script sefa_flees). Never killed.
+- id: sefa_fury
+  kind: monster
+  model: human
+  color: 0x8a4ab0
+  faction: rogue
+  level: 6
+  role: caster
+  attrs: { might: 9, finesse: 13, vigor: 12, intellect: 16, spirit: 14, presence: 13 }
+  hp: 70
+  mp: 40
+  defense: 13
+  speed: 3.4
+  skills: { arcana: 3 }
+  abilities: [frost_bolt, dark_ward, ice_wall]
+  attack: { damage: 1d4, speed: 5, range: 1.2 }
+  xp: 400
+  aggroRadius: 30
+  yieldAt: 0.3
+  onYield: sefa_flees

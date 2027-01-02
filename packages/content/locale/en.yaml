@@ -1,4 +1,22 @@
 ui:
+  ending_help: The Light Goes Home
+  ending_help_text: Corvin Vey lives, Sefa puts back every drop she took, and the shards settle into their old paths.
+  ending_confront: The Sky Is Saved
+  ending_confront_text: The light is back in its stones and the orbits hold. Corvin Vey is buried on the green, and Sefa is somewhere in the drift.
+  ending_fallen: Far Lantern Has Fallen
+  ending_fallen_text: You let Sefa finish. The Lantern's heart-stone ran dry, and the Needle came down on the shard. This is where the story ends.
+  ending_party: The party
+  ending_days: "{n} days in the drift"
+  ending_choices: Choices made
+  ending_choice_help: You helped Sefa cure her father without the light.
+  ending_choice_confront: You took the light from Sefa by force.
+  ending_choice_fallen: You left Sefa to drain the last of the light.
+  ending_rats: You cleared the cellar under the Wandering Lantern.
+  ending_aumen: The Anvil fell on Aumen.
+  ending_companions: "Travelled with you: {names}"
+  ending_side: "Side quests completed: {n}"
+  ending_continue: Play on
+  ending_reload: Back to the menu (load a save)
   create_title: Your leader
   leader_name: Name
   class: Class
@@ -350,6 +368,8 @@ effect:
   rallied: Rallied
   chilled: Chilled
 item:
+  sefa_satchel: Sefa's satchel
+  sefa_satchel.desc: A worn grey satchel, warm to the touch. Violet light leaks from its seams. Use it to send the light home.
   gold: gold crowns
   starglass_dew: starglass dew
   starglass_dew.desc: A vial of cold, faintly shining dew from the Lantern's lens.
@@ -457,6 +477,7 @@ item:
   hermit_journal.desc: Scrawled notes, smelling of smoke.
   hermit_journal.text: "«Day 312. Lights again over the barrow. The crows won't go near it. The lever in the east hall still turns, I'd wager — if the dead let you reach it.»"
 creature:
+  sefa_fury: Sefa
   bone_priest: bone priest
   looter: looter
   looter_slinger: looter slinger
@@ -501,6 +522,11 @@ creature:
   cellar_rat: cellar rat
   rat_matriarch: the rat matriarch
 quest:
+  q_epilogue: After
+  q_epilogue.10: The sky is holding. I should see how the people I met are faring, and tell Ithren at the Lantern how it all ended.
+  q_epilogue.20: The sky is holding, at a price. I should see how the people I met are faring, and tell Ithren at the Lantern how it ended.
+  q_epilogue.30: Far Lantern is gone. I let Sefa finish, and the Needle came down on the shard.
+  q_epilogue.100: Ithren has written it all down. The drift is quiet now.
   q_shadow: The Thief of Light
   q_shadow.20: Oljaer's crystal lies drained in the barrow — the Warden woke because someone came for it. I should ask the villagers about a stranger.
   q_shadow.30: A hooded young woman drained the crystal and sailed for Aumen on the Wyrmwind. I must follow her there.
@@ -508,6 +534,8 @@ quest:
   q_shadow.60: Far Lantern's crystal is dark too — the first she drained. The old lamplighter of the tower may know who she is.
   q_shadow.70: She is Sefa Vey, daughter of Corvin Vey, the last living wizard of the stabilization. He is dying of the wasting. Her house has a blue roof, east of the tower.
   q_shadow.80: I found Sefa at her father's bedside. She drains the crystals because their light holds back his wasting — for a day. She will not stop while he is dying.
+  q_shadow.85: I tried to take the light from Sefa by force. She ran for the Lantern. It ends on the green.
+  q_shadow.95: Sefa fled into the drift. I poured the light back into the crystals myself, and her father died without it.
   q_shadow.90: Ithren says crystal-light only feeds the wasting. There is another cure, if we can make it.
   q_shadow.100: Corvin is healed, and Sefa is returning the stolen light to the crystals. The shards will settle back into their paths.
   q_ruin: The Bound Rock
@@ -571,6 +599,7 @@ quest:
   q_barrow.40: The Hollow Warden is destroyed. I should tell Mother Agathe.
   q_barrow.100: The barrow is quiet again. Oljaer is safe.
 sign:
+  far_lantern_fallen: "Far Lantern. Someone has scratched beneath it: «she did not stop»."
   aumen_ruin: "AUMEN DOCKS — Refugees: ask Tovin by the fire. Do not go into the crater."
   gannet: "The Gannet: a lean, green-winged skyship, built for the long run to Far Lantern."
   far_lantern: "FAR LANTERN. The tower is closed after dark. Passage to Aumen: ask Pell."
@@ -711,6 +740,13 @@ talent:
   scholar: Scholar
   scholar.desc: +2 lore.
 msg:
+  sefa_runs: Sefa bolts for the Lantern, the satchel blazing violet in her arms.
+  sefa_flees: "Sefa staggers, and the light in her hands gutters out. She drops the satchel and is gone, a flicker of frost on the wind. In the Vey house, the old man's breathing stops."
+  satchel_poured: You open the satchel. One by one the stolen lights rise from it and stream away into the sky, home to their stones.
+  epilogue: The orbits are settling. (The story is done; the world is still yours to wander.)
+  sky_fails_1: "The stars above Far Lantern waver. Something in the ward that holds the sky has let go."
+  sky_fails_2: "High over Far Lantern, the Needle has begun to fall."
+  sky_fails_3: The Needle has struck Far Lantern.
   left_party: "{name} leaves the party and stays behind."
   cellar_crack: "The rats' hole runs into a split in the bare rock of the shard. Warm air breathes out of it, and far down something glows, pale green, like a crystal seen through water. The rock groans."
   anvil_loosed: "Far out on the long orbit something shifts. Ithren looks up from his instruments and goes very still."
@@ -823,4 +859,17 @@ cut:
     "2": "It falls for hours, slowly, then not slowly at all."
     "3": "Aumen."
     "4": "The light that held the city's sky is gone. Far away, on Far Lantern, Sefa Vey sits by her father and does not look up."
+  epi_help:
+    "1": "Over Far Lantern, the stones are full again, and the long orbit settles back into its old, patient path."
+    "2": "Aumen's sky stops wandering. The rebuilding begins with the pier."
+    "3": "On Oljaer the nights look the way they did when the old folk were young. Corvin Vey lives to see the spring."
+  epi_confront:
+    "1": "The light goes home. The orbits settle. On the green below the Lantern, Ithren digs a grave."
+    "2": "Somewhere out in the drift a grey-cloaked woman steps off a ferry and does not give her name."
+    "3": "The sky is saved. Not everyone in it."
+  lantern:
+    "1": "Sefa drains the last of the Lantern's heart-stone, and the Needle, a splinter of dead rock held by its ward, slips free."
+    "2": "It falls all night."
+    "3": "Far Lantern."
+    "4": "The light that held the long orbit is gone. Nobody on the pier saw Sefa leave, or her father."
 

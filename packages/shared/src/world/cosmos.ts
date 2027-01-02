@@ -300,10 +300,14 @@ export class Cosmos {
   /** Events that fire at the start (backstory): they need no flag. */
   private readonly startEvents = new Set<string>();
 
-  /** How far a shard's orbit has slipped, 0 (held) … 1 (as far as its drifts go). */
+  /**
+   * How far a shard's orbit has slipped, 0 (held) … 1 (as far as its drifts go). Only
+   * drifts that have begun by `t` count: one still waiting on its story event (the bad
+   * ending's, say) is no part of how far the shard can slip yet.
+   */
   decayOf(id: string, t: number): number {
     const p = this.get(id);
-    const total = p.drifts.reduce((s, d) => s + d.e, 0);
+    const total = p.drifts.reduce((s, d) => s + (d.start !== null && d.start < t ? d.e : 0), 0);
     return total > 0 ? (this.eccAt(p, t) - p.e) / total : 0;
   }
 

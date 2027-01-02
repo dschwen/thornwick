@@ -200,6 +200,12 @@ export const CreatureDef = z.object({
    */
   companion: z.boolean().default(false),
   /**
+   * Story fighters who are never killed (ROADMAP 1): at this fraction of max HP the
+   * creature stops fighting and `onYield` (a script) runs once instead of it dying.
+   */
+  yieldAt: z.number().min(0).max(1).default(0),
+  onYield: z.string().optional(),
+  /**
    * How it fights (ROADMAP 4): brute closes in; caster keeps its distance and casts;
    * flanker goes for the weakest in the back; skirmisher runs when hurt and comes back;
    * support heals and shields its allies; swarm answers when a packmate is attacked.

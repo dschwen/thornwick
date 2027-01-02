@@ -1,4 +1,7 @@
 === greet ===
+{ flag("ending_help") or flag("ending_confront"):
+    -> epilogue
+}
 { flag("met_rook"):
     "Welcome back to the Wandering Lantern! Ale's cold, gossip's warm."
 - else:
@@ -148,5 +151,14 @@
     ~ setFlag("w_rook", true)
 - else:
     "Plenty of strangers in a tavern. Which one?"
+}
+-> END
+
+=== epilogue ===
+~ setFlag("epi_rook", true)
+{ flag("ending_help"):
+    "Heroes of the Wandering Lantern!" Rook slaps the bar. "First round's on the house. Second too. There's a girl from Far Lantern who comes in on the ferry sometimes — puts a little light back in the crack under my cellar every time. Sweetest thing."
+- else:
+    Rook sets a mug down in front of you without a word. "On the house." He polishes it for a while. "The crack under the cellar's stopped glowing. Folk say that's good. Folk say a lot of things."
 }
 -> END

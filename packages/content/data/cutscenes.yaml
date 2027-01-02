@@ -7,3 +7,22 @@
     - { dur: 5, text: cut.anvil.2, sky: { watch: aumen, event: anvil_loosed, from: 240, to: 476, fov: 7 } }
     - { dur: 3, text: cut.anvil.3, flash: true, shake: 1, sound: impact, sky: { watch: aumen, event: anvil_loosed, from: 476, to: 486, fov: 6 } }
     - { dur: 5, text: cut.anvil.4, fade: out, sky: { watch: aumen, event: anvil_loosed, from: 486, to: 700, fov: 8 } }
+
+# The endings (ROADMAP 1).
+- id: epilogue_help
+  shots:
+    - { dur: 4, fade: in, text: cut.epi_help.1, sky: { watch: far_lantern, event: epi_help, from: 0, to: 1440, fov: 10 } }
+    - { dur: 5, text: cut.epi_help.2, sky: { watch: aumen, event: epi_help, from: 1440, to: 4320, fov: 12 } }
+    - { dur: 5, text: cut.epi_help.3, fade: out, sky: { watch: oljaer, event: epi_help, from: 4320, to: 8640, fov: 14 } }
+- id: epilogue_confront
+  shots:
+    - { dur: 4, fade: in, text: cut.epi_confront.1, sky: { watch: far_lantern, event: epi_confront, from: 0, to: 1440, fov: 10 } }
+    - { dur: 5, text: cut.epi_confront.2, sky: { watch: emberwild, event: epi_confront, from: 1440, to: 2880, fov: 9 } }
+    - { dur: 5, text: cut.epi_confront.3, fade: out, sky: { watch: oljaer, event: epi_confront, from: 2880, to: 8640, fov: 14 } }
+- id: lantern_falls
+  skippable: false
+  shots:
+    - { dur: 4, fade: in, text: cut.lantern.1, sky: { watch: the_needle, event: sky_fails_2, from: 0, to: 300, fov: 9 } }
+    - { dur: 5, text: cut.lantern.2, sky: { watch: far_lantern, event: sky_fails_2, from: 300, to: 355, fov: 7 } }
+    - { dur: 3, text: cut.lantern.3, flash: true, shake: 1, sound: impact, sky: { watch: far_lantern, event: sky_fails_2, from: 355, to: 365, fov: 6 } }
+    - { dur: 6, text: cut.lantern.4, fade: out, sky: { watch: far_lantern, event: sky_fails_2, from: 365, to: 900, fov: 9 } }

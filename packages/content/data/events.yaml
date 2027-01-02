@@ -35,3 +35,38 @@
     - { orbit: aumen, drift: 0.008, days: 20 }
     - { flag: aumen_ruined, value: true }
     - { message: msg.aumen_struck }
+
+# The endings (ROADMAP 1). Each plays its epilogue cutscene once its flag is set.
+- id: epi_help
+  when: { flag: ending_help }
+  delay: 1
+  actions: [{ cutscene: epilogue_help }, { message: msg.epilogue }]
+- id: epi_confront
+  when: { flag: ending_confront }
+  delay: 1
+  actions: [{ cutscene: epilogue_confront }, { message: msg.epilogue }]
+
+# The bad ending: the party left Sefa to it. She drains the Lantern's heart-stone dry,
+# the sky loosens, and the Needle, a splinter held by Far Lantern's ward, comes down.
+- id: sky_fails_1
+  when: { flag: sefa_let_be }
+  delay: 60
+  actions:
+    - { message: msg.sky_fails_1 }
+    - { orbit: far_lantern, drift: 0.02, days: 2 }
+- id: sky_fails_2
+  when: { flag: event_sky_fails_1 }
+  # an hour after the first warning, then six hours of falling
+  delay: 240
+  actions:
+    - { orbit: the_needle, collide: far_lantern, hours: 6 }
+    - { message: msg.sky_fails_2 }
+- id: sky_fails_3
+  when: { flag: event_sky_fails_2 }
+  delay: 600
+  actions:
+    - { cutscene: lantern_falls }
+    - { region: far_lantern, state: fallen }
+    - { flag: ending_fallen, value: true }
+    - { script: lantern_fallen }
+    - { message: msg.sky_fails_3 }

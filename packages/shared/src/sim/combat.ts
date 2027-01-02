@@ -240,6 +240,7 @@ function pickTarget(sim: Simulation, e: Entity, c: Combatant, role: Role, radius
 }
 
 function monsterThink(sim: Simulation, e: Entity, c: Combatant): void {
+  if (c.yielded) return;
   const t = sim.world.get(e, 'transform')!;
   const intent = sim.world.get(e, 'intent');
   const role = roleOf(sim, e);
@@ -727,6 +728,21 @@ export function damage(sim: Simulation, target: Entity, amount: number, src: Ent
   }
   if (amount > 0) playAction(sim, target, 'hit');
   sim.markDirty(target);
+  if (c && !c.yielded && a.kind === 'monster') {
+    const def = sim.db.creatures.get(a.def);
+    if (def && def.yieldAt > 0 && st.hp <= st.maxHp * def.yieldAt) {
+      // Yields instead of dying (ROADMAP 1): the fight ends, the story script takes over.
+      c.yielded = true;
+      st.hp = Math.max(1, st.hp);
+      clearIntent(sim, target);
+      stopMoving(sim, target);
+      for (const [o, i] of sim.world.store('intent')) if (i.target === target && (i.type === 'attack' || i.type === 'cast')) sim.world.remove(o, 'intent');
+      const player = src !== null ? sim.world.get(src, 'owner')?.playerId ?? null : null;
+      // Deferred to the timer queue: the script may destroy the creature mid-system.
+      if (def.onYield) sim.timers.push({ at: sim.time, script: def.onYield, args: { player, actor: target, target } });
+      return;
+    }
+  }
   if (st.hp <= 0) kill(sim, target, src);
 }
 

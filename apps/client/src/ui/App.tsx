@@ -6,6 +6,7 @@ import { Console } from './Console';
 import { Cutscene } from './Cutscene';
 import { Dialogue } from './Dialogue';
 import { Editor } from './Editor';
+import { EndingScreen } from './Ending';
 import { GameMenu } from './GameMenu';
 import { AbilityBar, ContextMenu, Help, Hover, HudTop, Log, PartyBar, Toast } from './Hud';
 import { Containers, Craft, Inventory, Shop } from './Inventory';
@@ -53,6 +54,7 @@ export function App() {
       {isOpen('menu') && <GameMenu />}
       {isOpen('keys') && <KeyBindings />}
       <ContextMenu />
+      {ui.ending.value && <EndingScreen />}
       {ui.error.value && (
         <div class="modal">
           <div class="ui-panel error-box">

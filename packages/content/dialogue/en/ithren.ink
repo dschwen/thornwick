@@ -1,4 +1,7 @@
 === greet ===
+{ flag("ending_help") or flag("ending_confront"):
+    -> epilogue
+}
 { flag("met_ithren"):
     "Ah. The ones who follow lights."
 - else:
@@ -76,4 +79,14 @@
 
 === topic_bye ===
 "Mind the orbits."
+-> END
+
+=== epilogue ===
+~ setFlag("epi_ithren", true)
+{ flag("ending_help"):
+    Ithren is on the tower stair with his spyglass, and for once he is smiling. "Every stone is full again. I've measured them twice. Corvin came up the stair himself this morning — slowly, but on his own feet." He closes the ledger. "Go on. The drift is yours to wander now. Nothing in it is falling."
+- else:
+    Ithren stands at the foot of the tower, grey to the bone. "The stones are full. The orbits settle. I buried Corvin on the green, beside his wife." He looks at you for a long moment. "The sky is saved. I will write that down, because it is true. I will write the rest down too."
+}
+~ setFlag("epi_told", true)
 -> END

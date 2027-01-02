@@ -1,4 +1,22 @@
 ui:
+  ending_help: Das Licht kehrt heim
+  ending_help_text: Corvin Vey lebt, Sefa gibt jeden Tropfen zurück, den sie genommen hat, und die Scherben finden in ihre alten Bahnen zurück.
+  ending_confront: Der Himmel ist gerettet
+  ending_confront_text: Das Licht ist zurück in seinen Steinen, und die Bahnen halten. Corvin Vey liegt unter der Wiese begraben, und Sefa ist irgendwo in der Drift.
+  ending_fallen: Fernlaterne ist gefallen
+  ending_fallen_text: Du hast Sefa gewähren lassen. Der Herzstein der Laterne ist leer, und die Nadel ist auf die Scherbe gestürzt. Hier endet die Geschichte.
+  ending_party: Die Gruppe
+  ending_days: "{n} Tage in der Drift"
+  ending_choices: Getroffene Entscheidungen
+  ending_choice_help: Du hast Sefa geholfen, ihren Vater ohne das Licht zu heilen.
+  ending_choice_confront: Du hast Sefa das Licht mit Gewalt genommen.
+  ending_choice_fallen: Du hast Sefa das letzte Licht nehmen lassen.
+  ending_rats: Du hast den Keller unter der Wandernden Laterne gesäubert.
+  ending_aumen: Der Amboss ist auf Aumen gestürzt.
+  ending_companions: "Mit dir gereist: {names}"
+  ending_side: "Abgeschlossene Nebenaufgaben: {n}"
+  ending_continue: Weiterspielen
+  ending_reload: Zurück zum Menü (Spielstand laden)
   create_title: Deine Anführerin, dein Anführer
   leader_name: Name
   class: Klasse
@@ -210,6 +228,8 @@ region:
   aumen_temple: "Der Tempel der Gründer"
   aumen: Aumen
 item:
+  sefa_satchel: Sefas Tasche
+  sefa_satchel.desc: Eine abgenutzte graue Tasche, warm in der Hand. Violettes Licht dringt aus den Nähten. Benutze sie, um das Licht heimzuschicken.
   gold: Goldkronen
   bread: Laib Brot
   healing_potion: Heiltrank
@@ -224,6 +244,7 @@ item:
   leather_armor: Lederrüstung
   wooden_shield: Holzschild
 creature:
+  sefa_fury: Sefa
   bone_priest: Knochenpriester
   looter: Plünderer
   looter_slinger: Plünderer mit Schleuder
@@ -241,6 +262,13 @@ creature:
   skeleton: Skelett
   hollow_warden: der Hohle Wächter
 msg:
+  sefa_runs: Sefa rennt zur Laterne, die Tasche violett lodernd in den Armen.
+  sefa_flees: "Sefa taumelt, und das Licht in ihren Händen erlischt. Sie lässt die Tasche fallen und ist fort, ein Flackern von Reif im Wind. Im Haus der Veys hört der alte Mann auf zu atmen."
+  satchel_poured: Du öffnest die Tasche. Eines nach dem anderen steigen die gestohlenen Lichter auf und ziehen in den Himmel, heim zu ihren Steinen.
+  epilogue: Die Bahnen kommen zur Ruhe. (Die Geschichte ist zu Ende; die Welt gehört dir weiter.)
+  sky_fails_1: "Die Sterne über Fernlaterne flackern. Etwas im Bann, der den Himmel hält, hat losgelassen."
+  sky_fails_2: "Hoch über Fernlaterne hat die Nadel zu fallen begonnen."
+  sky_fails_3: Die Nadel ist auf Fernlaterne eingeschlagen.
   left_party: "{name} verlässt die Gruppe und bleibt zurück."
   need_axe: "Du brauchst eine Axt, um einen Baum zu fällen."
   too_high: "Zu hoch. Stapelt {n} Kisten darunter und klettert hinauf."
@@ -283,6 +311,9 @@ weather:
 # Topic names (DESIGN.md §12.2): shown on topic buttons and in the journal, and what a
 # typed word is matched against. Ink text marks them as [[id=Wort]].
 kw:
+  force: zwingen
+  help: helfen
+  leave: lassen
   cellar: Keller
   crack: Riss
   aumen: Aumen

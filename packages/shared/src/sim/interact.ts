@@ -44,8 +44,9 @@ function rangeFor(sim: Simulation, e: Entity, intent: Intent): number {
 /** Movement brings actors into range of their intent's target; then they act. */
 export function intentSystem(sim: Simulation, active: Set<string>): void {
   for (const e of sim.world.query('intent', 'transform', 'actor')) {
-    const t = sim.world.get(e, 'transform')!;
-    if (!active.has(t.region)) continue;
+    const t = sim.world.get(e, 'transform');
+    // An earlier iteration's script may have destroyed this entity.
+    if (!t || !active.has(t.region)) continue;
     const a = sim.world.get(e, 'actor')!;
     // An earlier iteration may have cleared this intent (e.g. its target died).
     const intent = sim.world.get(e, 'intent');

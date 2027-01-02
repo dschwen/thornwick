@@ -56,3 +56,5 @@
 - { id: heartsease, kind: misc, weight: 0.1, bulk: 0.2, value: 40, look: { shape: flower, color: 0xb070d0 } }
 - { id: warden_ash, kind: misc, weight: 0.4, bulk: 0.3, value: 0, look: { shape: pouch, color: 0x7a7a70 } }
 - { id: lantern_cure, kind: misc, weight: 0.3, bulk: 0.3, value: 0, look: { shape: potion, color: 0xe0d0ff } }
+# Sefa's satchel (ROADMAP 1): taken from her when she flees the fight at the Lantern.
+- { id: sefa_satchel, kind: misc, weight: 1, bulk: 1, value: 0, use: satchel_use, look: { shape: pouch, color: 0x6a3a8a } }

@@ -1,3 +1,4 @@
+import { endingOf } from './state/ending';
 import { markFarCaster } from './render/layers';
 import * as THREE from 'three/webgpu';
 import { activeRegionDef, applyFelled, buildRegion, PROTOCOL_VERSION, type CutsceneShot, type LeaderBuild, weatherAt, type Building, type Command, type EntityState, type GameEvent, type ServerMsg, type StaticWorld } from '@world/shared';
@@ -164,7 +165,14 @@ export class Game {
         return;
       case 'journal': {
         const before = new Map(ui.journal.value.quests.map((q) => [q.id, q.stage]));
+        const hadFlags = Object.keys(ui.journal.value.flags).length > 0;
+        const wasFallen = !!ui.journal.value.flags.ending_fallen;
         ui.journal.value = m;
+        // The ending screen (ROADMAP 1): when the epilogue ends while playing, and whenever
+        // a world where Far Lantern fell is entered (that ending leaves only a reload).
+        const epi = m.quests.find((q) => q.id === 'q_epilogue');
+        if (epi?.stage === 100 && before.size && before.get('q_epilogue') !== 100) ui.ending.value = endingOf(m.flags);
+        if (m.flags.ending_fallen && (!wasFallen || !hadFlags)) ui.ending.value = 'fallen';
         this.applyFlags(m.flags);
         crystals.restored = Object.keys(m.flags).some((k) => k.startsWith('crystal_') && k.endsWith('_restored'));
         if (m.quests.some((q) => before.get(q.id) !== q.stage) && before.size) audio.play('quest');

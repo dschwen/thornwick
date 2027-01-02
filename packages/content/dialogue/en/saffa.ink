@@ -1,4 +1,7 @@
 === greet ===
+{ flag("ending_help") or flag("ending_confront"):
+    -> epilogue
+}
 { flag("met_saffa"):
     "Back for more? Wise. Prices only go up."
 - else:
@@ -49,5 +52,14 @@
     }
 - else:
     "Sold out, I'm afraid. A whole crate went to one buyer."
+}
+-> END
+
+=== epilogue ===
+~ setFlag("epi_saffa", true)
+{ flag("ending_help"):
+    "Customers! And a sky that stays where it's put — good for business." Saffa winks. "I've a new line: lamps lit with honest oil. The Vey girl's idea. She says nobody should need a crystal to see by."
+- else:
+    "Business is business," Saffa says, a little too brightly. "Steady sky, steady prices." She lowers her voice. "You'll not hear me say a word against how it was done. Not in this market."
 }
 -> END
