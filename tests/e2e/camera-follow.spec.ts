@@ -114,11 +114,15 @@ test('a long press opens the context menu and a two-finger tap pauses (ROADMAP 7
     });
   // A short tap does not open the menu.
   await expect(page.locator('.ctx-menu')).toHaveCount(0);
+  // (Synthetic events: a CDP touchEnd lands a second late under software rendering.)
   let at = await leaderOnScreen();
-  await touch('touchStart', [at]);
-  await page.waitForTimeout(120);
-  await touch('touchEnd', []);
-  await page.waitForTimeout(700);
+  await page.evaluate(([x, y]) => {
+    const canvas = document.querySelector('canvas')!;
+    const ev = (type: string) => new PointerEvent(type, { pointerId: 21, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, button: 0 });
+    canvas.dispatchEvent(ev('pointerdown'));
+    setTimeout(() => canvas.dispatchEvent(ev('pointerup')), 100);
+  }, at);
+  await page.waitForTimeout(900);
   await expect(page.locator('.ctx-menu')).toHaveCount(0);
   // Held still, it does, and lifting the finger leaves it open.
   at = await leaderOnScreen();
