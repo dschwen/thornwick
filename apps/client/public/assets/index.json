@@ -5,13 +5,151 @@
       "file": "character_human.glb",
       "lod1": "character_human.lod1.glb",
       "triangles": 7224,
-      "bytes": 66460
+      "bytes": 83684,
+      "clips": [
+        "attack",
+        "cast",
+        "die",
+        "hit",
+        "idle",
+        "pray",
+        "run",
+        "sleep",
+        "walk",
+        "work"
+      ]
+    },
+    "character_shade": {
+      "file": "character_shade.glb",
+      "lod1": "character_shade.lod1.glb",
+      "triangles": 8828,
+      "bytes": 96652,
+      "clips": [
+        "attack",
+        "cast",
+        "die",
+        "hit",
+        "idle",
+        "pray",
+        "run",
+        "sleep",
+        "walk",
+        "work"
+      ]
     },
     "character_skeleton": {
       "file": "character_skeleton.glb",
       "lod1": "character_skeleton.lod1.glb",
       "triangles": 7812,
-      "bytes": 69824
+      "bytes": 87084,
+      "clips": [
+        "attack",
+        "cast",
+        "die",
+        "hit",
+        "idle",
+        "pray",
+        "run",
+        "sleep",
+        "walk",
+        "work"
+      ]
+    },
+    "character_warden": {
+      "file": "character_warden.glb",
+      "lod1": "character_warden.lod1.glb",
+      "triangles": 7042,
+      "bytes": 83316,
+      "clips": [
+        "attack",
+        "cast",
+        "die",
+        "hit",
+        "idle",
+        "pray",
+        "run",
+        "sleep",
+        "walk",
+        "work"
+      ]
+    },
+    "creature_crawler": {
+      "file": "creature_crawler.glb",
+      "lod1": "creature_crawler.lod1.glb",
+      "triangles": 6264,
+      "bytes": 63280,
+      "clips": [
+        "attack",
+        "cast",
+        "die",
+        "hit",
+        "idle",
+        "pray",
+        "run",
+        "sleep",
+        "walk",
+        "work"
+      ]
+    },
+    "creature_rat": {
+      "file": "creature_rat.glb",
+      "lod1": "creature_rat.lod1.glb",
+      "triangles": 3580,
+      "bytes": 42488,
+      "clips": [
+        "attack",
+        "cast",
+        "die",
+        "hit",
+        "idle",
+        "pray",
+        "run",
+        "sleep",
+        "walk",
+        "work"
+      ]
+    },
+    "creature_wolf": {
+      "file": "creature_wolf.glb",
+      "lod1": "creature_wolf.lod1.glb",
+      "triangles": 4592,
+      "bytes": 49396,
+      "clips": [
+        "attack",
+        "cast",
+        "die",
+        "hit",
+        "idle",
+        "pray",
+        "run",
+        "sleep",
+        "walk",
+        "work"
+      ]
+    },
+    "kit_ice": {
+      "file": "kit_ice.glb",
+      "lod1": "kit_ice.lod1.glb",
+      "triangles": 348,
+      "bytes": 6332
+    },
+    "kit_plaster": {
+      "file": "kit_plaster.glb",
+      "lod1": "kit_plaster.lod1.glb",
+      "triangles": 108,
+      "bytes": 3644
+    },
+    "kit_stone": {
+      "file": "kit_stone.glb",
+      "lod1": "kit_stone.lod1.glb",
+      "triangles": 324,
+      "bytes": 5848
+    },
+    "kit_timber": {
+      "file": "kit_timber.glb",
+      "lod1": "kit_timber.lod1.glb",
+      "triangles": 108,
+      "bytes": 3596
     },
     "oak": {
       "file": "oak.glb",
@@ -24,6 +162,36 @@
       "lod1": "pine.lod1.glb",
       "triangles": 1078,
       "bytes": 57792
+    },
+    "prop_lens_gear": {
+      "file": "prop_lens_gear.glb",
+      "lod1": "prop_lens_gear.lod1.glb",
+      "triangles": 236,
+      "bytes": 5624
+    },
+    "prop_mine_cart": {
+      "file": "prop_mine_cart.glb",
+      "lod1": "prop_mine_cart.lod1.glb",
+      "triangles": 256,
+      "bytes": 5908
+    },
+    "prop_ore": {
+      "file": "prop_ore.glb",
+      "lod1": "prop_ore.lod1.glb",
+      "triangles": 120,
+      "bytes": 4348
+    },
+    "prop_rails": {
+      "file": "prop_rails.glb",
+      "lod1": "prop_rails.lod1.glb",
+      "triangles": 108,
+      "bytes": 3408
+    },
+    "prop_tent": {
+      "file": "prop_tent.glb",
+      "lod1": "prop_tent.lod1.glb",
+      "triangles": 50,
+      "bytes": 2948
     },
     "rock": {
       "file": "rock.glb",

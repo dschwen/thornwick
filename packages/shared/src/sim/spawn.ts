@@ -30,7 +30,7 @@ export function spawnCreature(sim: Simulation, defId: string, region: string, x:
     color: def.color,
     faction: def.faction,
     speed: def.speed,
-    radius: def.radius ?? (def.model === 'wolf' ? 0.45 : def.model === 'rat' ? 0.25 : 0.35),
+    radius: def.radius ?? (def.model === 'wolf' || def.model === 'crawler' ? 0.45 : def.model === 'rat' ? 0.25 : 0.35),
     activity: 'idle',
     action: '',
     actionSeq: 0,

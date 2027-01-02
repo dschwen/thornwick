@@ -3,6 +3,8 @@
 # daughter Sefa (DESIGN.md §12.4). Terrain is procedural (generator: shard).
 id: far_lantern
 kind: overworld
+# House style (ROADMAP 8).
+culture: plaster
 generator: shard
 shard: far_lantern
 size: 256

@@ -237,7 +237,7 @@
   tags: [undead]
 - id: hollow_warden
   kind: monster
-  model: skeleton
+  model: warden
   color: 0x8ab0a0
   size: 1.45
   radius: 0.85
@@ -475,7 +475,7 @@
     eat: [bark.refugee.soup1]
 - id: deep_crawler
   kind: monster
-  model: wolf
+  model: crawler
   color: 0x3a3450
   faction: wild
   level: 3
@@ -606,7 +606,7 @@
   aggroRadius: 15
 - id: ice_crawler
   kind: monster
-  model: rat
+  model: crawler
   color: 0xa8c8d8
   size: 0.7
   faction: wild
@@ -622,7 +622,7 @@
   aggroRadius: 9
 - id: rime_shade
   kind: monster
-  model: skeleton
+  model: shade
   color: 0x9ad8ff
   size: 0.9
   faction: undead

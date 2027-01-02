@@ -3,6 +3,8 @@
 # people in them are authored here.
 id: aumen
 kind: overworld
+# House style (ROADMAP 8).
+culture: stone
 generator: shard
 shard: aumen
 size: 448

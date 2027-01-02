@@ -91,6 +91,37 @@ async function measure(browser, backend, preset, scene) {
   return { ...r, errors: errors.slice(0, 3) };
 }
 
+// Lineup (ROADMAP 8): BENCH_LINEUP=1 skips the timing and instead stands one of each authored
+// body in a row by the Vesk Tor mine carts, then saves a screenshot (lineup.png) to look over.
+if (process.env.BENCH_LINEUP) {
+  const browser = await chromium.launch({ headless: true, args: GPU_ARGS });
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.text().includes('[rig]') && errors.push(m.text()));
+  await page.goto(`${URL_BASE}?quality=${PRESETS[0] === 'low' && PRESETS.length > 1 ? 'high' : PRESETS[0]}`);
+  await page.getByRole('button', { name: 'New Game' }).click();
+  await page.waitForFunction(() => (window.__game?.()?.cw?.party?.().length ?? 0) >= 1, null, { timeout: 120_000 });
+  await page.evaluate(() => {
+    const g = window.__game();
+    g.send({ t: 'dev', op: { op: 'god', on: true } });
+    g.send({ t: 'dev', op: { op: 'teleport', region: 'vesk_tor', x: 157, z: 95 } });
+  });
+  await page.waitForFunction(() => window.__game().world?.region === 'vesk_tor', null, { timeout: 120_000 });
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => {
+    const g = window.__game();
+    ['edda', 'skeleton', 'hollow_warden', 'rime_shade', 'wolf', 'cellar_rat', 'deep_crawler'].forEach((def, i) =>
+      g.send({ t: 'dev', op: { op: 'spawn', kind: 'creature', def, region: 'vesk_tor', x: 152 + i * 1.7, z: 91 } }),
+    );
+  });
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: '/out/lineup.png' });
+  console.log(`lineup: /out/lineup.png${errors.length ? ` · ${errors.join(' | ')}` : ''}`);
+  await browser.close();
+  process.exit(0);
+}
+
 const out = [];
 for (const mode of ['capped', 'uncapped']) {
   const browser = await chromium.launch({ headless: true, args: [...GPU_ARGS, ...(mode === 'uncapped' ? UNCAPPED : [])] });

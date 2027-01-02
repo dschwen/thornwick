@@ -20,6 +20,7 @@ colour), 0.5 = legs (character colour), 0 = fixed.
 """
 
 import argparse
+import json
 import math
 import os
 import random
@@ -27,7 +28,7 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Vector, noise
+from mathutils import Euler, Vector, noise
 
 # --------------------------------------------------------------------------- scene helpers
 
@@ -175,9 +176,13 @@ def save_png(img, path):
 LAST_EXPORT = []
 
 
-def export_glb(path, objs, skins=False):
+def export_glb(path, objs, skins=False, animations=False):
     LAST_EXPORT[:] = list(objs)
     activate(*objs)
+    anim = {}
+    if animations:
+        # Every baked action becomes one named glTF animation (ROADMAP 8).
+        anim = dict(export_animation_mode="ACTIONS", export_force_sampling=False, export_optimize_animation_size=False, export_reset_pose_bones=True, export_anim_single_armature=True, export_def_bones=False)
     bpy.ops.export_scene.gltf(
         filepath=path,
         export_format="GLB",
@@ -189,9 +194,10 @@ def export_glb(path, objs, skins=False):
         export_materials="EXPORT",
         export_vertex_color="ACTIVE",
         export_skins=skins,
-        export_animations=False,
+        export_animations=animations,
         export_attributes=True,
         export_image_format="AUTO",
+        **anim,
     )
     print("[assets] wrote", path)
 
@@ -499,6 +505,24 @@ for side, sx in (("L", 1), ("R", -1)):
     SEGMENTS["foot" + side] = ((0.12 * sx, 0, 0.09), (0.12 * sx, -0.18, 0.02))
 
 
+def rig_layout(height=1.0, build=1.0):
+    """Joints and weight segments for a body of this height and build (ROADMAP 8)."""
+    wx = build ** 0.5
+
+    def sc(p):
+        return (p[0] * wx, p[1], p[2] * height)
+
+    joints = {n: (sc(pos), parent) for n, (pos, parent) in JOINTS.items()}
+    segs = {n: (sc(a), sc(b)) for n, (a, b) in SEGMENTS.items()}
+    return joints, segs
+
+
+# Equipment sockets (ROADMAP 8): named attachment points at the joints the engine hangs
+# gear on (characters.ts looks for socket_<joint> before the joint itself). They sit on
+# their joint, so gear fits the same; an artist can move one to re-seat a slot.
+SOCKETS = ["handR", "handL", "head", "spine", "hips"]
+
+
 def seg_dist(p, a, b):
     a = Vector(a)
     b = Vector(b)
@@ -507,15 +531,16 @@ def seg_dist(p, a, b):
     return (p - (a + ab * t)).length
 
 
-def body_graph(skeleton):
+def body_graph(skeleton, height=1.0, build=1.0):
     """Skin-modifier vertex graph for the body (head added separately)."""
-    th = 0.55 if skeleton else 1.0
+    th = (0.55 if skeleton else 1.0) * build
+    wx = build ** 0.5
     V = []
     E = []
     R = []
 
     def v(p, r, parent=None):
-        V.append(Vector(p))
+        V.append(Vector((p[0] * wx, p[1], p[2] * height)))
         R.append(r)
         if parent is not None:
             E.append((parent, len(V) - 1))
@@ -544,26 +569,84 @@ def zone(obj, name):
     g.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
 
 
-def build_character(model, out_dir):
+# Body variants (ROADMAP 8): the base look, height and build of each character model.
+VARIANTS = {
+    "human": dict(base="human", height=1.0, build=1.0),
+    "skeleton": dict(base="skeleton", height=1.0, build=1.0),
+    # The Hollow Warden: a broad armoured skeleton (the creature's size makes it tall).
+    "warden": dict(base="skeleton", height=1.0, build=1.45),
+    # A rime shade: a gaunt figure in a hooded robe.
+    "shade": dict(base="skeleton", height=1.04, build=0.8),
+}
+
+
+def build_character(model, out_dir, clips=None):
     reset()
-    skeleton = model == "skeleton"
-    V, E, R, _neck = body_graph(skeleton)
+    var = VARIANTS[model]
+    skeleton = var["base"] == "skeleton"
+    H, B = var["height"], var["build"]
+    joints, segments = rig_layout(H, B)
+    V, E, R, _neck = body_graph(skeleton, H, B)
     body = skin_object("body", V, E, R, subdiv=2)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=0.135, location=(0, 0, 1.71))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=0.135, location=(0, 0, 1.71 * H))
     head = bpy.context.active_object
     head.scale = (0.92, 1.0, 1.08)
     parts = [body, head]
     if skeleton:
         # Jaw and eye sockets.
-        bpy.ops.mesh.primitive_cube_add(size=0.12, location=(0, -0.07, 1.6))
+        bpy.ops.mesh.primitive_cube_add(size=0.12, location=(0, -0.07, 1.6 * H))
         jaw = bpy.context.active_object
         jaw.scale = (0.9, 0.7, 0.45)
         parts.append(jaw)
         for sx in (1, -1):
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.03, location=(0.05 * sx, -0.105, 1.72))
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.03, location=(0.05 * sx, -0.105, 1.72 * H))
             eye = bpy.context.active_object
             zone(eye, "glow")
             parts.append(eye)
+        if model == "warden":
+            # Pauldrons, a breastplate and a crowned helm, all iron.
+            wx = B ** 0.5
+            for sx in (1, -1):
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.12, location=(0.24 * sx * wx, 0, 1.49 * H))
+                pd = bpy.context.active_object
+                pd.scale = (1.15, 1.0, 0.7)
+                zone(pd, "iron")
+                parts.append(pd)
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -0.02, 1.3 * H))
+            plate = bpy.context.active_object
+            plate.scale = (0.36 * wx, 0.22, 0.34)
+            bpy.ops.object.transform_apply(scale=True)
+            bev = plate.modifiers.new("bevel", "BEVEL")
+            bev.width = 0.04
+            bev.segments = 2
+            apply_modifiers(plate)
+            zone(plate, "iron")
+            parts.append(plate)
+            bpy.ops.mesh.primitive_cylinder_add(vertices=10, radius=0.15, depth=0.12, location=(0, 0, 1.84 * H))
+            crown = bpy.context.active_object
+            zone(crown, "iron")
+            parts.append(crown)
+            for k in range(5):
+                a = math.radians(-60 + k * 30)
+                bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.03, radius2=0.0, depth=0.1, location=(math.sin(a) * 0.14, -math.cos(a) * 0.14, 1.94 * H))
+                spike = bpy.context.active_object
+                zone(spike, "iron")
+                parts.append(spike)
+        elif model == "shade":
+            # A deep hood and a long robe that trails to the ankles.
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.19, location=(0, 0.03, 1.74 * H))
+            hood = bpy.context.active_object
+            bm = bmesh.new()
+            bm.from_mesh(hood.data)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y < -0.08 and v.co.z < 0.1], context="VERTS")
+            bm.to_mesh(hood.data)
+            bm.free()
+            zone(hood, "robe")
+            parts.append(hood)
+            bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=0.34, radius2=0.2, depth=1.25 * H, location=(0, 0, 0.82 * H), end_fill_type="NOTHING")
+            robe = bpy.context.active_object
+            zone(robe, "robe")
+            parts.append(robe)
     else:
         bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.145, location=(0, 0.01, 1.74))
         hair = bpy.context.active_object
@@ -609,7 +692,11 @@ def build_character(model, out_dir):
             rgb, mask = bone_col, 0.0
             if z == "glow":
                 rgb = (0.4, 1.0, 0.85)
-            elif 0.88 < p.z < 1.5 and abs(p.x) < 0.24:
+            elif z == "iron":
+                rgb = (0.3, 0.32, 0.34)
+            elif z == "robe":
+                rgb, mask = (1.0, 1.0, 1.0), 1.0  # the creature's colour
+            elif 0.88 * H < p.z < 1.5 * H and abs(p.x) < 0.24 * B:
                 rgb = (0.3, 0.29, 0.26)  # tattered tunic
         else:
             skin = (0.88, 0.66, 0.5)
@@ -641,26 +728,33 @@ def build_character(model, out_dir):
     activate(rig)
     bpy.ops.object.mode_set(mode="EDIT")
     eb = {}
-    for name, (pos, _parent) in JOINTS.items():
+    for name, (pos, _parent) in joints.items():
         b = arm_data.edit_bones.new(name)
         b.head = Vector(pos)
         b.tail = Vector(pos) + Vector((0, 0, 0.08))
         b.roll = 0
         eb[name] = b
-    for name, (_pos, parent) in JOINTS.items():
+    for name, (_pos, parent) in joints.items():
         if parent:
             eb[name].parent = eb[parent]
             eb[name].use_connect = False
+    for name in SOCKETS:
+        b = arm_data.edit_bones.new("socket_" + name)
+        b.head = eb[name].head.copy()
+        b.tail = b.head + Vector((0, 0, 0.05))
+        b.roll = 0
+        b.parent = eb[name]
+        b.use_deform = False
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # Weights: nearest bone segment, blended with the runner-up near joints.
-    groups = {n: char.vertex_groups.new(name=n) for n in JOINTS}
+    groups = {n: char.vertex_groups.new(name=n) for n in joints}
     for v in char.data.vertices:
         p = v.co
-        if p.z > 1.56 and abs(p.x) < 0.2:
+        if p.z > 1.56 * H and abs(p.x) < 0.2 * B:
             groups["head"].add([v.index], 1.0, "REPLACE")
             continue
-        d = sorted((seg_dist(p, a, b), n) for n, (a, b) in SEGMENTS.items())
+        d = sorted((seg_dist(p, a, b), n) for n, (a, b) in segments.items())
         (d0, n0), (d1, n1) = d[0], d[1]
         w0 = 1.0
         if d1 < d0 * 1.5 + 0.02:
@@ -671,7 +765,469 @@ def build_character(model, out_dir):
     mod = char.modifiers.new("rig", "ARMATURE")
     mod.object = rig
     char.parent = rig
-    export_glb(os.path.join(out_dir, "character_" + model + ".glb"), [rig, char], skins=True)
+    if clips:
+        bake_clips(rig, clips["biped"], hips_bob)
+    export_glb(os.path.join(out_dir, "character_" + model + ".glb"), [rig, char], skins=True, animations=bool(clips))
+
+
+# --------------------------------------------------------------------------- animation clips
+
+CLIPS_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clips.json")
+FPS = 30
+
+
+def load_clips():
+    """The engine's clip keyframes (`npm run clips` writes them from clipdata.ts)."""
+    with open(CLIPS_JSON) as f:
+        return json.load(f)
+
+
+def three_quat(e):
+    """A three.js Euler (XYZ order) as a quaternion. Bones point up with roll 0, so a bone's
+    local axes are the glTF axes and the engine's rotations apply unchanged."""
+    return Euler((e[0], e[1], e[2]), "ZYX").to_quaternion()
+
+
+def rest_pose(rig):
+    rig.rotation_mode = "QUATERNION"
+    rig.rotation_quaternion = (1, 0, 0, 0)
+    for pb in rig.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = (1, 0, 0, 0)
+        pb.location = (0, 0, 0)
+
+
+def hips_bob(rig, clip):
+    """Secondary motion the engine's clips lack: the hips dip at each footfall."""
+    depth = {"walk": 0.025, "run": 0.05}.get(clip["name"])
+    pb = rig.pose.bones.get("hips")
+    if not depth or not pb:
+        return
+    n = 8
+    for i in range(n + 1):
+        t = i / n * clip["duration"]
+        # Two footfalls a cycle: lowest at each contact, highest mid-stride. Bone-local Y is up.
+        pb.location = (0, -depth * (0.5 + 0.5 * math.cos(4 * math.pi * i / n)), 0)
+        pb.keyframe_insert("location", frame=t * FPS)
+
+
+def bake_clips(rig, clips, extra=None):
+    """One action per clip, keyed from the engine's data, exported as named animations."""
+    bpy.context.scene.render.fps = FPS
+    bpy.context.scene.frame_start = 0
+    rig.animation_data_create()
+    for c in clips:
+        rest_pose(rig)
+        act = bpy.data.actions.new(c["name"])
+        act.use_fake_user = True
+        rig.animation_data.action = act
+        for joint, frames in c["keys"].items():
+            times = c.get("times") or [i / (len(frames) - 1) * c["duration"] for i in range(len(frames))]
+            for t, e in zip(times, frames):
+                q = three_quat(e)
+                f = t * FPS
+                if joint == "root":
+                    # The armature object: glTF (x, y, z) is Blender (x, -z, y).
+                    rig.rotation_quaternion = (q.w, q.x, -q.z, q.y)
+                    rig.keyframe_insert("rotation_quaternion", frame=f)
+                    continue
+                pb = rig.pose.bones.get(joint)
+                if pb is None:
+                    continue
+                pb.rotation_quaternion = q
+                pb.keyframe_insert("rotation_quaternion", frame=f)
+        if extra:
+            extra(rig, c)
+        track = rig.animation_data.nla_tracks.new()
+        track.name = c["name"]
+        track.strips.new(c["name"], 0, act)
+        track.mute = True
+    rig.animation_data.action = None
+    rest_pose(rig)
+
+
+# --------------------------------------------------------------------------- creatures
+
+# Quadruped joints in engine space (x, y up, z forward), parents, as the engine's wolf
+# rig has them (characters.ts): the quadruped clips drive body, head, tail and four legs.
+QUADS = {
+    # kind: body height, body length, body radius, leg x, leg z, head forward, snout, ears
+    "wolf": dict(body_y=0.62, half=0.5, r=0.2, leg_x=0.14, leg_z=0.38, head_z=0.55, snout=0.26, ear="point", tail=0.45),
+    "rat": dict(body_y=0.42, half=0.42, r=0.3, leg_x=0.2, leg_z=0.3, head_z=0.52, snout=0.3, ear="round", tail=0.95),
+    "crawler": dict(body_y=0.4, half=0.55, r=0.24, leg_x=0.34, leg_z=0.34, head_z=0.6, snout=0.12, ear=None, tail=0.3),
+}
+
+
+def eb(p):
+    """Engine (x, y, z) → Blender (x, −z, y)."""
+    return Vector((p[0], -p[2], p[1]))
+
+
+def build_quadruped(kind, out_dir, clips=None):
+    reset()
+    q = QUADS[kind]
+    by, half, r = q["body_y"], q["half"], q["r"]
+    J = {
+        "body": ((0, by, 0), None),
+        "head": ((0, by + 0.12, q["head_z"]), "body"),
+        "tail": ((0, by + 0.1, -half), "body"),
+    }
+    for n, sx, sz in (("legFL", 1, 1), ("legFR", -1, 1), ("legBL", 1, -1), ("legBR", -1, -1)):
+        J[n] = ((q["leg_x"] * sx, by - 0.15, q["leg_z"] * sz), "body")
+    # Body: a skin graph along the spine, with the legs hanging from it.
+    V, E, R = [], [], []
+
+    def v(p, rad, parent=None):
+        V.append(eb(p))
+        R.append(rad)
+        if parent is not None:
+            E.append((parent, len(V) - 1))
+        return len(V) - 1
+
+    rump = v((0, by, -half * 0.8), (r, r * 0.9))
+    mid = v((0, by + 0.02, 0), (r * 1.05, r), rump)
+    chest = v((0, by + 0.04, half * 0.7), (r * 1.1, r), mid)
+    neck = v((0, by + 0.1, q["head_z"] - 0.1), (r * 0.6, r * 0.6), chest)
+    if kind == "crawler":
+        # A flat, plated body close to the ground.
+        R[rump], R[mid], R[chest] = (r * 1.3, r * 0.6), (r * 1.4, r * 0.65), (r * 1.2, r * 0.6)
+    for n in ("legFL", "legFR", "legBL", "legBR"):
+        (x, y, z), _ = J[n]
+        if kind == "crawler":
+            knee = v((x * 1.5, by + 0.08, z * 1.1), (0.05, 0.05), rump if z < 0 else chest)
+            v((x * 1.8, 0.03, z * 1.25), (0.025, 0.025), knee)
+        else:
+            top = v((x, y + 0.05, z), (r * 0.45, r * 0.45), rump if z < 0 else chest)
+            low = v((x, 0.22, z + 0.02), (0.05, 0.05), top)
+            v((x, 0.03, z + 0.05), (0.055, 0.045), low)
+    tail_end = v((0, by + (0.15 if kind == "wolf" else -0.05), -half - q["tail"]), (0.03, 0.03), rump)
+    body = skin_object("body", V, E, R, subdiv=2)
+    zone(body, "fur")
+    parts = [body]
+    hx, hy, hz = 0, by + 0.14, q["head_z"] + 0.1
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=0.17 if kind != "rat" else 0.2, location=eb((hx, hy, hz)))
+    head = bpy.context.active_object
+    head.scale = (1.0, 1.25, 0.9)
+    zone(head, "fur")
+    parts.append(head)
+    bpy.ops.mesh.primitive_cone_add(vertices=10, radius1=0.1, radius2=0.03, depth=q["snout"] + 0.1, location=eb((0, hy - 0.03, hz + 0.12 + q["snout"] / 2)), rotation=(math.radians(90), 0, 0))
+    snout = bpy.context.active_object
+    zone(snout, "dark")
+    parts.append(snout)
+    for sx in (1, -1):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=5, radius=0.028, location=eb((0.08 * sx, hy + 0.06, hz + 0.13)))
+        eye = bpy.context.active_object
+        zone(eye, "eye")
+        parts.append(eye)
+        if q["ear"] == "point":
+            bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.055, radius2=0.0, depth=0.16, location=eb((0.09 * sx, hy + 0.17, hz - 0.04)))
+            ear = bpy.context.active_object
+            zone(ear, "dark")
+            parts.append(ear)
+        elif q["ear"] == "round":
+            bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.1, depth=0.025, location=eb((0.13 * sx, hy + 0.17, hz - 0.03)), rotation=(0, 0, 0))
+            ear = bpy.context.active_object
+            zone(ear, "pink")
+            parts.append(ear)
+        if kind == "crawler":
+            # Mandibles.
+            bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=0.03, radius2=0.0, depth=0.2, location=eb((0.07 * sx, hy - 0.08, hz + 0.2)), rotation=(math.radians(80), 0, math.radians(-12 * sx)))
+            md = bpy.context.active_object
+            zone(md, "dark")
+            parts.append(md)
+    if kind == "crawler":
+        # Back plates.
+        for k in range(4):
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=5, radius=0.16, location=eb((0, by + 0.12, -half * 0.6 + k * half * 0.45)))
+            pl = bpy.context.active_object
+            pl.scale = (1.5, 0.7, 0.45)
+            zone(pl, "plate")
+            parts.append(pl)
+    for o in parts:
+        shade_smooth(o)
+    mesh = join(parts, "creature_" + kind)
+    activate(mesh)
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    ao = bake_ao_vertex(mesh)
+    mesh.data.attributes.new("_TINT", "FLOAT", "POINT")
+    col = color_attr(mesh)
+    tint = mesh.data.attributes["_TINT"]
+    zones = {g.index: g.name[5:] for g in mesh.vertex_groups if g.name.startswith("zone_")}
+    for i, vx in enumerate(mesh.data.vertices):
+        z = next((zones[g.group] for g in vx.groups if g.group in zones and g.weight > 0.5), "fur")
+        # Fur and plates take the creature's colour (tint 1); darker parts at 0.6 of it.
+        rgb, mask = {"fur": ((1, 1, 1), 1.0), "plate": ((0.85, 0.85, 0.9), 1.0), "dark": ((0.55, 0.55, 0.55), 1.0), "pink": ((0.78, 0.54, 0.52), 0.0), "eye": ((0.02, 0.02, 0.02), 0.0)}[z]
+        if kind == "rat" and z == "eye":
+            rgb = (0.9, 0.12, 0.08)
+        k = 0.4 + 0.6 * ao[i]
+        c = lin(rgb)
+        col.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1.0)
+        tint.data[i].value = mask
+    for g in [g for g in mesh.vertex_groups if g.name.startswith("zone_")]:
+        mesh.vertex_groups.remove(g)
+    use_color(mesh, "Col")
+    set_material(mesh, vertex_color_material("creature", 0.9))
+    # Armature on the engine's quadruped joints.
+    arm_data = bpy.data.armatures.new("rig")
+    rig = link(bpy.data.objects.new("root", arm_data))
+    activate(rig)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bones = {}
+    for n, (pos, _par) in J.items():
+        b = arm_data.edit_bones.new(n)
+        b.head = eb(pos)
+        b.tail = b.head + Vector((0, 0, 0.08))
+        b.roll = 0
+        bones[n] = b
+    for n, (_pos, par) in J.items():
+        if par:
+            bones[n].parent = bones[par]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    groups = {n: mesh.vertex_groups.new(name=n) for n in J}
+    head_at = eb(J["head"][0])
+    for vx in mesh.data.vertices:
+        p = vx.co
+        if p.y < head_at.y + 0.05:
+            groups["head"].add([vx.index], 1.0, "REPLACE")
+        elif p.y > eb(J["tail"][0]).y - 0.02 and p.z > 0.15 * by:
+            groups["tail"].add([vx.index], 1.0, "REPLACE")
+        elif p.z < by - 0.12 or (kind == "crawler" and abs(p.x) > q["leg_x"] * 1.2):
+            # The nearest leg, for everything below the belly (and a crawler's splayed legs).
+            n = min(("legFL", "legFR", "legBL", "legBR"), key=lambda n: (Vector((p.x, p.y)) - eb(J[n][0]).xy).length)
+            groups[n].add([vx.index], 1.0, "REPLACE")
+        else:
+            groups["body"].add([vx.index], 1.0, "REPLACE")
+    mod = mesh.modifiers.new("rig", "ARMATURE")
+    mod.object = rig
+    mesh.parent = rig
+    if clips:
+        bake_clips(rig, clips["quadruped"])
+    export_glb(os.path.join(out_dir, "creature_" + kind + ".glb"), [rig, mesh], skins=True, animations=bool(clips))
+
+
+# --------------------------------------------------------------------------- props (ROADMAP 8)
+
+
+def painted(obj, rgb, ao_min=0.45):
+    """Flat vertex colour × baked AO."""
+    shade_smooth(obj)
+    ao = bake_ao_vertex(obj, samples=16)
+    col = color_attr(obj)
+    c = lin(rgb)
+    for i in range(len(obj.data.vertices)):
+        k = ao_min + (1 - ao_min) * ao[i]
+        col.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1.0)
+    use_color(obj, "Col")
+    set_material(obj, vertex_color_material(obj.name, 0.85))
+
+
+def painted_parts(parts, name):
+    """Each (object, rgb) painted, then joined into one mesh."""
+    objs = []
+    for o, rgb in parts:
+        activate(o)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        painted(o, rgb)
+        objs.append(o)
+    out = join(objs, name)
+    return out
+
+
+def cube(loc, scale, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.scale = scale
+    return o
+
+
+def cyl(loc, r, depth, rot=(0, 0, 0), verts=12):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=depth, location=loc, rotation=rot)
+    return bpy.context.active_object
+
+
+WOOD = (0.42, 0.28, 0.16)
+IRON = (0.3, 0.31, 0.33)
+
+
+def build_prop(kind, out_dir):
+    reset()
+    parts = []
+    if kind == "mine_cart":
+        parts.append((cube((0, 0, 0.55), (0.7, 1.1, 0.45)), (0.36, 0.3, 0.26)))
+        for sx in (1, -1):
+            for sy in (1, -1):
+                parts.append((cyl((0.38 * sx, 0.35 * sy, 0.2), 0.18, 0.08, rot=(0, math.radians(90), 0), verts=14), IRON))
+            parts.append((cube((0.36 * sx, 0, 0.78), (0.04, 1.14, 0.05)), IRON))
+        parts.append((cube((0, 0, 0.82), (0.55, 0.9, 0.12)), (0.2, 0.19, 0.2)))  # a heap of ore
+    elif kind == "rails":
+        for sx in (1, -1):
+            parts.append((cube((0.38 * sx, 0, 0.06), (0.06, 4.0, 0.06)), IRON))
+        for k in range(7):
+            parts.append((cube((0, -1.8 + k * 0.6, 0.02), (1.0, 0.16, 0.05)), WOOD))
+    elif kind == "ore":
+        rng = random.Random(7)
+        for k in range(6):
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=0.18 + rng.random() * 0.12, location=(rng.uniform(-0.35, 0.35), rng.uniform(-0.35, 0.35), 0.12))
+            parts.append((bpy.context.active_object, (0.22, 0.2, 0.2) if k % 2 else (0.5, 0.36, 0.22)))
+    elif kind == "lens_gear":
+        g = cyl((0, 0, 0.05), 0.3, 0.08, verts=24)
+        parts.append((g, (0.78, 0.6, 0.28)))
+        for k in range(12):
+            a = k * math.pi / 6
+            parts.append((cube((math.cos(a) * 0.34, math.sin(a) * 0.34, 0.05), (0.07, 0.07, 0.08), rot=(0, 0, a)), (0.78, 0.6, 0.28)))
+    elif kind == "tent":
+        # A refugee tent: canvas over a ridge pole.
+        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=1.5, radius2=0.0, depth=1.7, location=(0, 0, 0.85), rotation=(0, 0, math.radians(45)))
+        t = bpy.context.active_object
+        t.scale = (1.0, 1.4, 1.0)
+        parts.append((t, (0.72, 0.66, 0.52)))
+        parts.append((cyl((0, 0, 0.9), 0.04, 1.9), WOOD))
+    obj = painted_parts(parts, "prop_" + kind)
+    export_glb(os.path.join(out_dir, "prop_" + kind + ".glb"), [obj])
+
+
+# --------------------------------------------------------------------------- building kits (ROADMAP 8)
+
+# Per culture: the corner post (0.4 × 1 × 0.4, scaled to the wall height in the engine) and
+# the door lintel (1 × 0.5 × 0.35, scaled to the door width). Node names are the contract.
+CULTURES = {
+    "timber": dict(wood=(0.36, 0.23, 0.13), stone=(0.5, 0.47, 0.42)),
+    "stone": dict(wood=(0.4, 0.3, 0.2), stone=(0.62, 0.58, 0.5)),
+    "plaster": dict(wood=(0.5, 0.42, 0.3), stone=(0.9, 0.88, 0.83)),
+    "ice": dict(wood=(0.32, 0.26, 0.22), stone=(0.52, 0.55, 0.6)),
+}
+
+
+def kit_post(culture, c):
+    parts = []
+    if culture == "timber":
+        # A squared oak post with chamfered edges and two pegs.
+        post = cube((0, 0, 0.5), (0.36, 0.36, 1.0))
+        bev = post.modifiers.new("b", "BEVEL")
+        bev.width = 0.04
+        parts.append((post, c["wood"]))
+        for z in (0.25, 0.8):
+            parts.append((cyl((0, -0.19, z), 0.025, 0.04, rot=(math.radians(90), 0, 0), verts=6), (0.22, 0.14, 0.08)))
+    elif culture in ("stone", "ice"):
+        # Quoins: stacked blocks alternating long and short.
+        n = 6
+        for k in range(n):
+            w = 0.44 if k % 2 == 0 else 0.36
+            b = cube((0.02 if k % 2 == 0 else -0.02, 0, (k + 0.5) / n), (w, w, 1 / n - 0.012))
+            bev = b.modifiers.new("b", "BEVEL")
+            bev.width = 0.015
+            parts.append((b, c["stone"]))
+        if culture == "ice":
+            for k in range(3):
+                bpy.ops.mesh.primitive_cone_add(vertices=5, radius1=0.035, radius2=0.0, depth=0.18 - k * 0.04, location=(0.12 - k * 0.12, -0.23, 0.9), rotation=(math.radians(180), 0, 0))
+                parts.append((bpy.context.active_object, (0.78, 0.88, 0.95)))
+    else:
+        # A plaster pilaster: base, shaft and capital.
+        parts.append((cube((0, 0, 0.05), (0.46, 0.46, 0.1)), c["stone"]))
+        parts.append((cyl((0, 0, 0.5), 0.17, 0.82, verts=16), c["stone"]))
+        parts.append((cube((0, 0, 0.95), (0.46, 0.46, 0.1)), c["stone"]))
+    objs = []
+    for o, rgb in parts:
+        apply_modifiers(o) if o.modifiers else None
+        activate(o)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        painted(o, rgb)
+        objs.append(o)
+    post = join(objs, "post")
+    post.name = "post"
+    return post
+
+
+def kit_lintel(culture, c):
+    parts = []
+    if culture == "timber":
+        b = cube((0, 0, 0.25), (1.0, 0.35, 0.34))
+        parts.append((b, c["wood"]))
+        parts.append((cube((0, -0.18, 0.25), (0.18, 0.03, 0.22)), (0.24, 0.16, 0.09)))
+    elif culture in ("stone", "ice"):
+        # Voussoirs with a keystone.
+        for k in range(5):
+            u = -0.4 + k * 0.2
+            h = 0.5 if k == 2 else 0.42
+            parts.append((cube((u, 0, h / 2), (0.19, 0.36, h)), c["stone"]))
+    else:
+        parts.append((cube((0, 0, 0.2), (1.0, 0.36, 0.4)), c["stone"]))
+        parts.append((cube((0, -0.02, 0.44), (1.08, 0.4, 0.08)), c["stone"]))
+    objs = []
+    for o, rgb in parts:
+        activate(o)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        painted(o, rgb)
+        objs.append(o)
+    lintel = join(objs, "lintel")
+    lintel.name = "lintel"
+    return lintel
+
+
+def build_kit(culture, out_dir):
+    reset()
+    c = CULTURES[culture]
+    post = kit_post(culture, c)
+    lintel = kit_lintel(culture, c)
+    lintel.location.x = 1.5  # apart in the file; the engine uses each node on its own
+    export_glb(os.path.join(out_dir, "kit_" + culture + ".glb"), [post, lintel])
+
+
+# --------------------------------------------------------------------------- portraits (ROADMAP 8)
+
+CLASS_TINTS = {"warrior": (0.55, 0.56, 0.6), "ranger": (0.28, 0.42, 0.22), "priest": (0.85, 0.82, 0.7), "mage": (0.34, 0.26, 0.6)}
+
+
+def render_portraits(models_dir, out_dir):
+    """A head-and-shoulders portrait per class, rendered from character_human.glb."""
+    os.makedirs(out_dir, exist_ok=True)
+    for cls, tint in CLASS_TINTS.items():
+        reset()
+        bpy.ops.import_scene.gltf(filepath=os.path.join(models_dir, "character_human.glb"))
+        mesh = next(o for o in bpy.context.scene.objects if o.type == "MESH")
+        mat = bpy.data.materials.new("portrait")
+        mat.use_nodes = True
+        nt = mat.node_tree
+        bsdf = nt.nodes["Principled BSDF"]
+        attr = nt.nodes.new("ShaderNodeVertexColor")
+        tint_attr = nt.nodes.new("ShaderNodeAttribute")
+        tint_attr.attribute_name = "_TINT"
+        mixn = nt.nodes.new("ShaderNodeMix")
+        mixn.data_type = "RGBA"
+        mixn.blend_type = "MULTIPLY"
+        mixn.inputs[7].default_value = (*lin(tint), 1)
+        nt.links.new(tint_attr.outputs["Fac"], mixn.inputs[0])
+        nt.links.new(attr.outputs["Color"], mixn.inputs[6])
+        nt.links.new(mixn.outputs[2], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = 0.8
+        mesh.data.materials.clear()
+        mesh.data.materials.append(mat)
+        cam_data = bpy.data.cameras.new("cam")
+        cam_data.lens = 85
+        cam = bpy.data.objects.new("cam", cam_data)
+        bpy.context.scene.collection.objects.link(cam)
+        cam.location = (0.35, -2.2, 1.62)
+        cam.rotation_euler = (math.radians(88), 0, math.radians(9))
+        bpy.context.scene.camera = cam
+        for loc, energy in (((1.5, -2, 2.6), 180), ((-2, -1, 2), 60), ((0, 2, 2.2), 90)):
+            ld = bpy.data.lights.new("l", "AREA")
+            ld.energy = energy
+            ld.size = 1.5
+            lo = bpy.data.objects.new("l", ld)
+            lo.location = loc
+            lo.rotation_euler = (Vector((0, 0, 1.5)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+            bpy.context.scene.collection.objects.link(lo)
+        sc = bpy.context.scene
+        sc.render.engine = "CYCLES"
+        sc.cycles.device = "CPU"
+        sc.cycles.samples = 24
+        sc.render.resolution_x = sc.render.resolution_y = 128
+        sc.render.film_transparent = True
+        sc.render.image_settings.file_format = "PNG"
+        sc.render.image_settings.color_mode = "RGBA"
+        sc.render.filepath = os.path.join(out_dir, "portrait_" + cls + ".png")
+        bpy.ops.render.render(write_still=True)
+        print("[assets] wrote", sc.render.filepath)
 
 
 # --------------------------------------------------------------------------- main
@@ -680,15 +1236,20 @@ BUILDERS = {
     "oak": lambda out, tex: build_tree("oak", out, tex, 11),
     "pine": lambda out, tex: build_tree("pine", out, tex, 23),
     "rock": lambda out, tex: build_rock(out, tex, 5),
-    "character_human": lambda out, tex: build_character("human", out),
-    "character_skeleton": lambda out, tex: build_character("skeleton", out),
+    **{"character_" + m: (lambda m: lambda out, tex: build_character(m, out, load_clips()))(m) for m in VARIANTS},
+    **{"creature_" + k: (lambda k: lambda out, tex: build_quadruped(k, out, load_clips()))(k) for k in QUADS},
+    **{"prop_" + k: (lambda k: lambda out, tex: build_prop(k, out))(k) for k in ("mine_cart", "rails", "ore", "lens_gear", "tent")},
+    **{"kit_" + k: (lambda k: lambda out, tex: build_kit(k, out))(k) for k in CULTURES},
 }
 
 
 # DESIGN.md §13.1: one .blend per asset family; region level files link from them.
 FAMILIES = {
     "props_village": ["oak", "pine", "rock"],
-    "char_human": ["character_human", "character_skeleton"],
+    "char_human": ["character_" + m for m in VARIANTS],
+    "creatures": ["creature_" + k for k in QUADS],
+    "props_mine": ["prop_mine_cart", "prop_rails", "prop_ore", "prop_lens_gear", "prop_tent"],
+    "buildings_kit": ["kit_" + k for k in CULTURES],
 }
 
 
@@ -736,6 +1297,7 @@ def main():
     ap.add_argument("--out", default="assets/models")
     ap.add_argument("--blend", default="assets/blend")
     ap.add_argument("--only", default="")
+    ap.add_argument("--portraits", action="store_true")
     args = ap.parse_args(argv)
     out = os.path.abspath(args.out)
     tex = os.path.join(out, "textures")
@@ -749,6 +1311,8 @@ def main():
         BUILDERS[n](out, tex)
         save_part(n, parts)
     assemble_families(parts, blend_dir)
+    if not args.only or "character_human" in names or args.portraits:
+        render_portraits(out, os.path.join(out, "portraits"))
     print("[assets] done:", ", ".join(names))
 
 

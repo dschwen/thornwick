@@ -36,6 +36,15 @@ export function Create({ name, onName, onBegin, onBack }: { name: string; onName
         {t('ui.leader_name')}
         <input value={name} maxLength={24} onInput={(e) => onName((e.target as HTMLInputElement).value)} />
       </label>
+      {/* A portrait rendered in Blender from the character model (ROADMAP 8); hidden if missing. */}
+      <img
+        class="create-portrait"
+        key={cls}
+        src={`/assets/portraits/portrait_${cls}.png`}
+        alt=""
+        data-testid="class-portrait"
+        onError={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')}
+      />
       <div class="create-row classes" role="radiogroup" aria-label={t('ui.class')}>
         {classes.map((c) => (
           <button role="radio" aria-checked={c.id === cls} class={c.id === cls ? 'on' : ''} onClick={() => pickClass(c.id)}>

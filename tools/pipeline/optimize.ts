@@ -12,7 +12,7 @@
  * MeshoptDecoder and KTX2Loader. An `index.json` lists every optimized model so the
  * client knows which procedural stand-ins it can replace.
  */
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Document, Logger, NodeIO } from '@gltf-transform/core';
@@ -29,6 +29,29 @@ export const OUT = join(ROOT, 'apps/client/public/assets');
 /** Budgets per model (§13.2): props stay small so a region streams in < 2 s. */
 export const BUDGET = { triangles: 20_000, bytes: 1_500_000 };
 
+/**
+ * Per-kind budgets (DESIGN.md §20, ROADMAP 8), by name prefix: a character is drawn many
+ * times a frame, a prop more often still. LOD1 must cut at least 30 % of the triangles of
+ * anything big enough to matter.
+ */
+export const KIND_BUDGETS: [string, { triangles: number; bytes: number }][] = [
+  ['character_', { triangles: 12_000, bytes: 400_000 }],
+  ['creature_', { triangles: 8_000, bytes: 300_000 }],
+  ['prop_', { triangles: 4_000, bytes: 200_000 }],
+  ['kit_', { triangles: 3_000, bytes: 150_000 }],
+];
+export const LOD1_MAX_RATIO = 0.7;
+
+export function budgetFor(name: string): { triangles: number; bytes: number } {
+  return KIND_BUDGETS.find(([p]) => name.startsWith(p))?.[1] ?? BUDGET;
+}
+
+/** Whether a model breaks its budget: triangles, bytes, or a LOD1 that barely simplifies. */
+export function overBudget(name: string, tris: number, bytes: number, lod1Tris: number): boolean {
+  const b = budgetFor(name);
+  return tris > b.triangles || bytes > b.bytes || (tris > 500 && lod1Tris > tris * LOD1_MAX_RATIO);
+}
+
 /** PNG → RGBA for the Basis encoder (Blender bakes are PNG). */
 async function decodePng(buf: Uint8Array): Promise<{ width: number; height: number; data: Uint8Array }> {
   const png = PNG.sync.read(Buffer.from(buf));
@@ -41,6 +64,8 @@ export interface Report {
   trianglesIn: number;
   triangles: number;
   lod1Triangles: number;
+  /** Animation clips carried in the GLB (ROADMAP 8). */
+  clips: string[];
   bytes: number;
   textures: number;
   overBudget: boolean;
@@ -110,7 +135,8 @@ export async function optimizeFile(file: string, outDir = OUT): Promise<Report> 
 
   const bytes = statSync(out).size;
   const textures = doc.getRoot().listTextures().filter((t) => t.getMimeType() === 'image/ktx2').length;
-  return { file, out, trianglesIn, triangles: tris, lod1Triangles, bytes, textures, overBudget: tris > BUDGET.triangles || bytes > BUDGET.bytes };
+  const clips = doc.getRoot().listAnimations().map((a) => a.getName()).sort();
+  return { file, out, trianglesIn, triangles: tris, lod1Triangles, bytes, textures, clips, overBudget: overBudget(name, tris, bytes, lod1Triangles) };
 }
 
 function sources(dir: string): string[] {
@@ -133,22 +159,28 @@ async function main(): Promise<void> {
     return;
   }
   let bad = 0;
-  const index: Record<string, { file: string; lod1: string; triangles: number; bytes: number }> = {};
+  const index: Record<string, { file: string; lod1: string; triangles: number; bytes: number; clips?: string[] }> = {};
   for (const f of list) {
     const r = await optimizeFile(f);
     if (r.overBudget) bad++;
     const name = basename(r.out, '.glb');
-    index[name] = { file: `${name}.glb`, lod1: `${name}.lod1.glb`, triangles: r.triangles, bytes: r.bytes };
+    index[name] = { file: `${name}.glb`, lod1: `${name}.lod1.glb`, triangles: r.triangles, bytes: r.bytes, ...(r.clips.length ? { clips: r.clips } : {}) };
     console.log(
-      `[pipeline] ${relative(ROOT, f)} → ${relative(ROOT, r.out)}: ${r.trianglesIn}→${r.triangles} tris (LOD1 ${r.lod1Triangles}), ${r.textures} KTX2 texture(s), ${(r.bytes / 1024).toFixed(1)} KB${r.overBudget ? '  ⚠ over budget' : ''}`,
+      `[pipeline] ${relative(ROOT, f)} → ${relative(ROOT, r.out)}: ${r.trianglesIn}→${r.triangles} tris (LOD1 ${r.lod1Triangles}), ${r.textures} KTX2 texture(s), ${(r.bytes / 1024).toFixed(1)} KB${r.clips.length ? `, ${r.clips.length} clips` : ''}${r.overBudget ? '  ⚠ over budget' : ''}`,
     );
   }
   if (!files.length) {
+    // Class portraits rendered in Blender (ROADMAP 8) are copied as they are.
+    const portraits = join(SRC, 'models', 'portraits');
+    if (existsSync(portraits)) {
+      mkdirSync(join(OUT, 'portraits'), { recursive: true });
+      for (const f of readdirSync(portraits).filter((f) => f.endsWith('.png'))) copyFileSync(join(portraits, f), join(OUT, 'portraits', f));
+    }
     writeFileSync(join(OUT, 'index.json'), JSON.stringify({ version: 1, models: index }, null, 2) + '\n');
     console.log(`[pipeline] ${relative(ROOT, join(OUT, 'index.json'))}: ${Object.keys(index).length} models`);
   }
   if (check && bad) {
-    console.error(`[pipeline] ${bad} model(s) over budget (${BUDGET.triangles} tris / ${BUDGET.bytes} bytes)`);
+    console.error(`[pipeline] ${bad} model(s) over budget (see KIND_BUDGETS; LOD1 at most ${LOD1_MAX_RATIO * 100} % of LOD0)`);
     process.exit(1);
   }
 }

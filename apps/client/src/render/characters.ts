@@ -1,3 +1,4 @@
+import { BIPED_CLIPS, QUAD_CLIPS, type ClipData, type Keys } from './clipdata';
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
@@ -22,8 +23,6 @@ import { getModel } from './assets';
  * attachments and equipment work unchanged; clips inside the GLB override by name.
  */
 
-type Euler3 = [number, number, number];
-type Keys = Record<string, Euler3[]>;
 
 const q = new THREE.Quaternion();
 const e = new THREE.Euler();
@@ -42,77 +41,12 @@ function clip(name: string, duration: number, keys: Keys, times?: number[]): THR
   return new THREE.AnimationClip(name, duration, tracks);
 }
 
-const Z: Euler3 = [0, 0, 0];
+const CLIPS = { biped: BIPED_CLIPS.map(toClip), wolf: QUAD_CLIPS.map(toClip) };
 
-function bipedClips(): THREE.AnimationClip[] {
-  const s = 0.7;
-  return [
-    clip('idle', 2.4, {
-      spine: [Z, [0.04, 0, 0], Z],
-      armL: [[0, 0, 0.12], [0.05, 0, 0.16], [0, 0, 0.12]],
-      armR: [[0, 0, -0.12], [0.05, 0, -0.16], [0, 0, -0.12]],
-      head: [Z, [0, 0.12, 0], [0, -0.1, 0], Z],
-    }),
-    clip('walk', 0.8, {
-      legL: [[s, 0, 0], [-s, 0, 0], [s, 0, 0]],
-      legR: [[-s, 0, 0], [s, 0, 0], [-s, 0, 0]],
-      kneeL: [[0.1, 0, 0], [0.9, 0, 0], [0.1, 0, 0]],
-      kneeR: [[0.9, 0, 0], [0.1, 0, 0], [0.9, 0, 0]],
-      armL: [[-s * 0.8, 0, 0.1], [s * 0.8, 0, 0.1], [-s * 0.8, 0, 0.1]],
-      armR: [[s * 0.8, 0, -0.1], [-s * 0.8, 0, -0.1], [s * 0.8, 0, -0.1]],
-      spine: [[0.06, 0.08, 0], [0.06, -0.08, 0], [0.06, 0.08, 0]],
-    }),
-    clip('attack', 0.6, {
-      armR: [[0, 0, -0.1], [-2.6, 0, -0.3], [0.6, 0, -0.1], [0, 0, -0.1]],
-      elbowR: [Z, [-0.6, 0, 0], [0, 0, 0], Z],
-      spine: [Z, [0, 0.4, 0], [0.2, -0.5, 0], Z],
-      legL: [Z, [0.3, 0, 0], [0.3, 0, 0], Z],
-    }, [0, 0.2, 0.36, 0.6]),
-    clip('cast', 0.9, {
-      armR: [[0, 0, -0.1], [-1.9, 0, -0.5], [-1.6, 0, -0.2], [0, 0, -0.1]],
-      armL: [[0, 0, 0.1], [-1.9, 0, 0.5], [-1.6, 0, 0.2], [0, 0, 0.1]],
-      head: [Z, [-0.25, 0, 0], [-0.1, 0, 0], Z],
-      spine: [Z, [-0.15, 0, 0], [0.1, 0, 0], Z],
-    }, [0, 0.3, 0.6, 0.9]),
-    clip('hit', 0.35, { spine: [Z, [-0.35, 0, 0.1], Z], head: [Z, [-0.3, 0, 0], Z] }),
-    clip('die', 0.9, {
-      root: [Z, [-0.6, 0, 0], [-1.55, 0, 0]],
-      legL: [Z, [0.5, 0, 0], [0.1, 0, 0]],
-      armL: [[0, 0, 0.1], [0, 0, 1.2], [0, 0, 1.4]],
-      armR: [[0, 0, -0.1], [0, 0, -1.2], [0, 0, -1.4]],
-    }),
-    clip('sleep', 1, { root: [[-1.5, 0, 0], [-1.5, 0, 0]], armL: [[0, 0, 0.3], [0, 0, 0.3]], armR: [[0, 0, -0.3], [0, 0, -0.3]] }),
-    clip('work', 1.1, {
-      armR: [[-0.4, 0, -0.1], [-1.7, 0, -0.2], [-0.4, 0, -0.1]],
-      armL: [[-0.6, 0, 0.2], [-0.9, 0, 0.2], [-0.6, 0, 0.2]],
-      spine: [[0.25, 0, 0], [0.4, 0, 0], [0.25, 0, 0]],
-    }),
-    clip('pray', 2, { spine: [[0.2, 0, 0], [0.25, 0, 0], [0.2, 0, 0]], head: [[0.4, 0, 0], [0.45, 0, 0], [0.4, 0, 0]], armL: [[-1.1, 0, -0.5], [-1.1, 0, -0.5]], armR: [[-1.1, 0, 0.5], [-1.1, 0, 0.5]] }),
-  ];
+function toClip(d: ClipData): THREE.AnimationClip {
+  return clip(d.name, d.duration, d.keys, d.times);
 }
 
-function wolfClips(): THREE.AnimationClip[] {
-  const s = 0.6;
-  return [
-    clip('idle', 2, { head: [Z, [0.1, 0.2, 0], [0, -0.2, 0], Z], tail: [[0.3, 0.2, 0], [0.3, -0.2, 0], [0.3, 0.2, 0]] }),
-    clip('walk', 0.5, {
-      legFL: [[s, 0, 0], [-s, 0, 0], [s, 0, 0]],
-      legBR: [[s, 0, 0], [-s, 0, 0], [s, 0, 0]],
-      legFR: [[-s, 0, 0], [s, 0, 0], [-s, 0, 0]],
-      legBL: [[-s, 0, 0], [s, 0, 0], [-s, 0, 0]],
-      tail: [[0.5, 0.3, 0], [0.5, -0.3, 0], [0.5, 0.3, 0]],
-    }),
-    clip('attack', 0.5, { head: [Z, [-0.5, 0, 0], [0.4, 0, 0], Z], body: [Z, [-0.2, 0, 0], [0.15, 0, 0], Z] }, [0, 0.15, 0.3, 0.5]),
-    clip('cast', 0.5, { head: [Z, [-0.6, 0, 0], Z] }),
-    clip('hit', 0.3, { body: [Z, [0, 0, 0.3], Z] }),
-    clip('die', 0.8, { root: [Z, [0, 0, 0.8], [0, 0, 1.55]] }),
-    clip('sleep', 1, { head: [[0.5, 0, 0], [0.5, 0, 0]], legFL: [[-1.2, 0, 0], [-1.2, 0, 0]], legFR: [[-1.2, 0, 0], [-1.2, 0, 0]] }),
-    clip('work', 1, { head: [[0.4, 0, 0], [0.6, 0, 0], [0.4, 0, 0]] }),
-    clip('pray', 1, { head: [[0.4, 0, 0], [0.4, 0, 0]] }),
-  ];
-}
-
-const CLIPS = { biped: bipedClips(), wolf: wolfClips() };
 
 export interface Rig {
   root: THREE.Object3D;
@@ -198,9 +132,15 @@ export function hairColor(color: number): number {
 
 const BIPED_JOINTS = ['hips', 'spine', 'head', 'armL', 'elbowL', 'handL', 'armR', 'elbowR', 'handR', 'legL', 'kneeL', 'footL', 'legR', 'kneeR', 'footR'];
 
+const QUAD_JOINTS = ['body', 'head', 'tail', 'legFL', 'legFR', 'legBL', 'legBR'];
+/** Models on four legs; the rest are bipeds. */
+export const QUADRUPEDS = new Set(['wolf', 'rat', 'crawler']);
+
 /** A rig from an authored skinned GLB, or null when none is loaded or it does not fit. */
 function authoredRig(model: string, color: number): Rig | null {
-  const gltf = getModel(`character_${model}`);
+  const quad = QUADRUPEDS.has(model);
+  const name = quad ? `creature_${model}` : `character_${model}`;
+  const gltf = getModel(name);
   if (!gltf) return null;
   const scene = cloneSkinned(gltf.scene);
   const root = new THREE.Object3D();
@@ -212,8 +152,8 @@ function authoredRig(model: string, color: number): Rig | null {
     else if ((o as THREE.SkinnedMesh).isSkinnedMesh) body = o as THREE.SkinnedMesh;
     else if (o.name === 'root') o.name = 'armature'; // the clips' `root` tracks mean our wrapper
   });
-  if (!body || !BIPED_JOINTS.every((n) => joints[n])) {
-    console.warn(`[rig] character_${model}.glb lacks the biped joints; using procedural rig`);
+  if (!body || !(quad ? QUAD_JOINTS : BIPED_JOINTS).every((n) => joints[n])) {
+    console.warn(`[rig] ${name}.glb lacks the ${quad ? 'quadruped' : 'biped'} joints; using procedural rig`);
     return null;
   }
   root.add(scene);
@@ -233,14 +173,16 @@ function authoredRig(model: string, color: number): Rig | null {
   body.computeBoundingSphere();
   body.boundingSphere!.radius *= 1.6;
   const mixer = new THREE.AnimationMixer(root);
-  return finishRig({ root, joints, mixer, ...layeredActions(mixer, [...CLIPS.biped, ...gltf.animations]), meshes: [body], body, tint: { torso, base }, height: 1.8, kind: 'biped', base: '', shot: null });
+  const clips = [...(quad ? CLIPS.wolf : CLIPS.biped), ...gltf.animations];
+  const height = quad ? (model === 'wolf' ? 0.9 : 0.6) : 1.8;
+  return finishRig({ root, joints, mixer, ...layeredActions(mixer, clips), meshes: [body], body, tint: { torso, base }, height, kind: quad ? 'wolf' : 'biped', base: '', shot: null });
 }
 
 export function buildRig(model: string, color: number): Rig {
-  if (model !== 'wolf' && model !== 'rat') {
-    const authored = authoredRig(model, color);
-    if (authored) return authored;
-  }
+  const authored = authoredRig(model, color);
+  if (authored) return authored;
+  // Without its GLB, a crawler is drawn on the wolf rig, a warden or a shade as a skeleton.
+  if (model === 'crawler') model = 'wolf';
   const joints: Record<string, THREE.Object3D> = {};
   const meshes: THREE.Mesh[] = [];
   const root = new THREE.Object3D();
@@ -293,7 +235,7 @@ export function buildRig(model: string, color: number): Rig {
     const mixer = new THREE.AnimationMixer(root);
     return finishRig({ root, joints, mixer, ...layeredActions(mixer, CLIPS.wolf), meshes, height: 0.6, kind: 'wolf', base: '', shot: null });
   }
-  const skeleton = model === 'skeleton';
+  const skeleton = model === 'skeleton' || model === 'warden' || model === 'shade';
   const skin = new THREE.MeshStandardMaterial({ color: skeleton ? 0xd8d0b8 : 0xe0b48e, roughness: 0.8 });
   const cloth = new THREE.MeshStandardMaterial({ color: skeleton ? 0x3a3a34 : color, roughness: 0.85 });
   const pants = new THREE.MeshStandardMaterial({ color: skeleton ? 0xd8d0b8 : new THREE.Color(color).multiplyScalar(0.45), roughness: 0.9 });

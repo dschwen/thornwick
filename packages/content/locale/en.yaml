@@ -257,6 +257,10 @@ region:
   aumen: Aumen
   far_lantern: Far Lantern
 usable:
+  mine_cart: Mine cart
+  rails: Rails
+  ore: Ore
+  tent: Tent
   rubble_heap: Heap of rubble
   lamp_post: Lamp post
   fishing_spot: Fishing spot

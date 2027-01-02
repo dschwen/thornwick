@@ -4,6 +4,8 @@
 # and the guild does not want them. Terrain is procedural (generator: shard).
 id: vesk_tor
 kind: overworld
+# House style (ROADMAP 8).
+culture: ice
 generator: shard
 shard: vesk_tor
 size: 320
@@ -66,6 +68,15 @@ placements:
   # the refugees' camp by the docks
   - { id: pip, type: creature, def: pip, x: 151, z: 251 }
   - { id: orrin, type: creature, def: orrin, x: 154, z: 256 }
+  # Mine and camp dressing (ROADMAP 8): carts and rails at the Deep Cut, ore by the assay
+  # house, tents for the Aumen folk.
+  - { id: vt_rails1, type: usable, usable: misc, def: rails, x: 160, z: 86, blocks: false }
+  - { id: vt_rails2, type: usable, usable: misc, def: rails, x: 160, z: 90, blocks: false }
+  - { id: vt_cart, type: usable, usable: misc, def: mine_cart, x: 160, z: 88, blocks: true, radius: 0.7 }
+  - { id: vt_ore1, type: usable, usable: misc, def: ore, x: 164, z: 84, blocks: true, radius: 0.5 }
+  - { id: vt_ore2, type: usable, usable: misc, def: ore, x: 165, z: 86.5, blocks: true, radius: 0.5 }
+  - { id: vt_tent1, type: usable, usable: misc, def: tent, x: 158, z: 259, yaw: 0.4, blocks: true, radius: 1.3 }
+  - { id: vt_tent2, type: usable, usable: misc, def: tent, x: 145, z: 259, yaw: -0.3, blocks: true, radius: 1.3 }
   - { id: bel, type: creature, def: bel, x: 149, z: 248 }
   - { id: vesk_refugee1, type: creature, def: refugee, x: 148, z: 255 }
   - { id: vesk_refugee2, type: creature, def: refugee, x: 155, z: 249 }

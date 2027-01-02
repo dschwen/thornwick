@@ -195,7 +195,8 @@ export const CreatureDef = z.object({
   id,
   /** 'npc' = talks/has a schedule, 'monster' = combat AI. */
   kind: z.enum(['npc', 'monster']),
-  model: z.enum(['human', 'skeleton', 'wolf', 'rat']),
+  /** Body model (ROADMAP 8 adds warden, shade and crawler; each falls back to a procedural rig). */
+  model: z.enum(['human', 'skeleton', 'wolf', 'rat', 'warden', 'shade', 'crawler']),
   color: z.number().int(),
   /** Visual scale of the model (1 = person-sized). */
   size: z.number().positive().default(1),
@@ -408,6 +409,8 @@ export const RegionDef = z.object({
    * ponds (walkable ice) and grows only pines.
    */
   climate: z.enum(['temperate', 'cold']).default('temperate'),
+  /** Building style (ROADMAP 8): which kit's posts and lintels its houses are built from. Default: ice on a cold shard, else timber. */
+  culture: z.enum(['timber', 'stone', 'plaster', 'ice']).optional(),
   music: z.string().default('explore'),
   /** Colour grade (data/grades.yaml); dungeons default to `crypt`, the rest to `village`. */
   grade: z.string().optional(),

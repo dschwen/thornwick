@@ -5,6 +5,7 @@ import type { StaticWorld } from '@world/shared';
 import { db } from '../content';
 import type { ClientEntity, ClientWorld, Pose } from '../state/clientWorld';
 import { mergeStatic } from './merge';
+import { getModel } from './assets';
 import { makeSkyship, type Skyship } from './skyship';
 import { applyFootIk, armourMesh, buildRig, playOnce, setBase, shieldMesh, tintTorso, undoFootIk, weaponMesh, type Rig } from './characters';
 
@@ -108,6 +109,9 @@ export const crystals = { restored: false };
 
 /** Ground speed (m/s) at which each rig's walk cycle plays at its authored rate. */
 export const STRIDE_SPEED: Record<string, number> = { biped: 3.8, wolf: 3.6 };
+/** Ground speed where walking turns into running, and the speed the run clip matches at 1×. */
+export const RUN_FROM = 4.6;
+export const RUN_STRIDE_SPEED = 6;
 
 /**
  * Walk-cycle playback rate for a ground speed, so feet keep pace with the ground instead
@@ -140,7 +144,22 @@ function mesh(geo: THREE.BufferGeometry, color: number, parent: THREE.Object3D, 
 }
 
 /** Procedural meshes for usables by def id. Returns the root and an optional animated part. */
+/** An authored prop model (`prop_<def>.glb`, ROADMAP 8) in place of the procedural one. */
+function authoredProp(def: string): THREE.Group | null {
+  const gltf = getModel(`prop_${def}`);
+  if (!gltf) return null;
+  const g = new THREE.Group();
+  const scene = gltf.scene.clone();
+  scene.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) o.castShadow = o.receiveShadow = true;
+  });
+  g.add(scene);
+  return g;
+}
+
 function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THREE.Object3D } {
+  const authored = authoredProp(def);
+  if (authored) return { root: authored };
   const root = new THREE.Group();
   let anim: THREE.Object3D | undefined;
   switch (def) {
@@ -359,6 +378,21 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
       // A conjured wall cell (ROADMAP 4): a block of clear blue ice.
       mesh(new THREE.BoxGeometry(1, 2.1, 0.8), 0x9ad8ff, root, 0, 1.05, 0, { roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.75 });
       break;
+    // Stand-ins for the authored mine and camp props (ROADMAP 8), when no GLB is loaded.
+    case 'mine_cart':
+      mesh(new THREE.BoxGeometry(0.7, 0.45, 1.1), 0x5c4c40, root, 0, 0.55, 0);
+      mesh(new THREE.BoxGeometry(0.55, 0.12, 0.9), 0x333034, root, 0, 0.82, 0);
+      break;
+    case 'rails':
+      mesh(new THREE.BoxGeometry(0.06, 0.06, 4), 0x4a4c50, root, 0.38, 0.06, 0, { metalness: 0.7 });
+      mesh(new THREE.BoxGeometry(0.06, 0.06, 4), 0x4a4c50, root, -0.38, 0.06, 0, { metalness: 0.7 });
+      break;
+    case 'ore':
+      mesh(new THREE.DodecahedronGeometry(0.3), 0x3a3434, root, 0, 0.2, 0);
+      break;
+    case 'tent':
+      mesh(new THREE.ConeGeometry(1.5, 1.7, 4).rotateY(Math.PI / 4), 0xb8a888, root, 0, 0.85, 0);
+      break;
     // Side-quest props (ROADMAP 3).
     case 'rubble_heap':
       for (let i = 0; i < 7; i++) {
@@ -386,6 +420,8 @@ function usableMesh(def: string, kind: string): { root: THREE.Group; anim?: THRE
 }
 
 function itemMesh(def: string): THREE.Group {
+  const authored = authoredProp(def);
+  if (authored) return authored;
   const d = db.items.get(def);
   const g = new THREE.Group();
   const color = d?.look.color ?? 0xcccccc;
@@ -584,8 +620,10 @@ export class EntityViews {
     if (key === v.equipKey || !v.rig || v.rig.kind !== 'biped') return;
     v.equipKey = key;
     const j = v.rig.joints;
+    // Gear hangs on a model's sockets where it has them (ROADMAP 8), else on the joints.
+    const at = (slot: string): THREE.Object3D => j[`socket_${slot}`] ?? j[slot]!;
     for (const slot of ['handR', 'handL', 'head', 'spine', 'hips']) {
-      const holder = j[slot]!;
+      const holder = at(slot);
       for (const c of [...holder.children]) if (c.userData.equip) holder.remove(c);
     }
     // Skinned armour pieces hang beside the body on the rig (DESIGN.md §10.5).
@@ -601,13 +639,13 @@ export class EntityViews {
       o.userData.equip = true;
       // A held weapon's or shield's shadow is a sliver inside its bearer's; skipping it
       // saves a draw per shadow pass for every armed character (DESIGN.md §20).
-      if (parent === j.handR || parent === j.handL) o.traverse((m) => (m.castShadow = false));
+      if (parent === at('handR') || parent === at('handL')) o.traverse((m) => (m.castShadow = false));
       parent.add(o);
     };
     const main = eq.mainhand ? db.items.get(eq.mainhand) : undefined;
-    if (main) add(j.handR!, weaponMesh(main));
+    if (main) add(at('handR'), weaponMesh(main));
     const off = eq.offhand ? db.items.get(eq.offhand) : undefined;
-    if (off) add(j.handL!, shieldMesh(off));
+    if (off) add(at('handL'), shieldMesh(off));
     const body = eq.body ? db.items.get(eq.body) : undefined;
     tintTorso(v.rig, body?.look.color);
     for (const def of [body, eq.head ? db.items.get(eq.head) : undefined, eq.feet ? db.items.get(eq.feet) : undefined]) {
@@ -653,7 +691,12 @@ export class EntityViews {
         this.refreshEquipment(v);
         const rig = v.rig;
         if (s.dead) setBase(rig, 'die');
-        else if (s.moving) setBase(rig, 'walk', walkRate(rig.kind, v.gait?.v ?? 0));
+        else if (s.moving) {
+          // Past a brisk walk the run clip takes over (ROADMAP 8), paced the same way.
+          const sp = v.gait?.v ?? 0;
+          if (sp > RUN_FROM && rig.actions.run) setBase(rig, 'run', Math.min(1.8, Math.max(0.6, sp / RUN_STRIDE_SPEED)));
+          else setBase(rig, 'walk', walkRate(rig.kind, sp));
+        }
         else if (s.activity === 'sleep') setBase(rig, 'sleep');
         else if (s.activity === 'work') setBase(rig, 'work');
         else if (s.activity === 'pray') setBase(rig, 'pray');

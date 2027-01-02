@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { float, hash, screenCoordinate, step, uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Building, PropInstance, StaticWorld, WorldLevel } from '@world/shared';
-import { gltfLoader, modelParts, type ModelPart } from './assets';
+import { getModel, gltfLoader, modelParts, type ModelPart } from './assets';
 import { impostorFor, impostorMesh } from './impostor';
 import { SHADOW_PROXY_LAYER } from './layers';
 import { MERGED_FADED_MAT, mergeStatic } from './merge';
@@ -392,7 +392,30 @@ export class Props {
     this.levelGroups.set(l.id, g);
   }
 
+  /** The region's building kit (ROADMAP 8): a carved corner post and a door lintel, if loaded. */
+  private kit(): { post: THREE.Object3D; lintel: THREE.Object3D } | null {
+    const def = this.world.def;
+    const culture = def.culture ?? (def.climate === 'cold' ? 'ice' : 'timber');
+    const scene = getModel(`kit_${culture}`)?.scene;
+    const post = scene?.getObjectByName('post');
+    const lintel = scene?.getObjectByName('lintel');
+    return post && lintel ? { post, lintel } : null;
+  }
+
+  /** A kit piece, placed and scaled; its position is its base centre. */
+  private kitPiece(src: THREE.Object3D, x: number, y: number, z: number, sx: number, sy: number, rotY = 0): THREE.Object3D {
+    const o = src.clone();
+    o.position.set(x, y, z);
+    o.rotation.set(0, rotY, 0);
+    o.scale.set(sx, sy, 1);
+    o.traverse((m) => {
+      if ((m as THREE.Mesh).isMesh) m.castShadow = m.receiveShadow = true;
+    });
+    return o;
+  }
+
   private buildBuilding(b: Building): void {
+    const kit = this.kit();
     const g = new THREE.Group();
     g.name = `building:${b.id}`;
     const ground = this.world.terrain.heightAt(b.x, b.z);
@@ -561,7 +584,11 @@ export class Props {
         addWall(ax, c + doorW / 2, ax, hi);
       }
       if (b.ruined) continue;
-      // Lintel above the door.
+      // Lintel above the door: the kit's, else a plain beam.
+      if (kit) {
+        g.add(this.kitPiece(kit.lintel, horizontal ? c : ax, ground + H - 0.7, horizontal ? az : c, doorW + 0.2, 1, horizontal ? 0 : Math.PI / 2));
+        continue;
+      }
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(horizontal ? doorW + 0.2 : T + 0.05, 0.5, horizontal ? T + 0.05 : doorW + 0.2), trimMat);
       lintel.position.set(horizontal ? c : ax, ground + H - 0.45, horizontal ? az : c);
       g.add(lintel);
@@ -569,6 +596,10 @@ export class Props {
     // Corner posts.
     for (const [px, pz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) {
       const ph = b.ruined ? H * (0.3 + 0.6 * hash01(px, pz)) : H + 0.1;
+      if (kit) {
+        g.add(this.kitPiece(kit.post, px, ground - 0.2, pz, 1, ph));
+        continue;
+      }
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, ph, 0.4), trimMat);
       post.position.set(px, ground + ph / 2 - 0.2, pz);
       post.castShadow = true;

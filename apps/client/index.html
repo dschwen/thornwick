@@ -77,6 +77,8 @@
       .stats .dismiss { margin-top: 10px; }
       /* Creation screen (ROADMAP 5) */
       .create h2 { margin: 8px 0 10px; }
+      .create-portrait { width: 96px; height: 96px; display: block; margin: 0 auto 4px; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #4a3c28, #1a140c); border: 2px solid var(--edge, #6a5a40); }
+      @media (max-height: 520px) { .create-portrait { width: 64px; height: 64px; } }
       .create-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; }
       .create-row.classes button { flex: 1; min-width: 96px; padding: 8px; }
       .create-row button.on { outline: 2px solid var(--gold, #e0c070); }

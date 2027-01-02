@@ -7,6 +7,7 @@ id: aumen_ruin
 replaces: aumen
 state: ruin
 kind: overworld
+culture: stone
 generator: shard
 shard: aumen
 size: 448
@@ -49,6 +50,9 @@ lights:
 placements:
   # Side quests (ROADMAP 3): a family under the rubble, the looters, Tovin's missing.
   - { id: nell, type: creature, def: nell, x: 217, z: 381 }
+  - { id: camp_tent1, type: usable, usable: misc, def: tent, x: 212, z: 372, yaw: 0.3, blocks: true, radius: 1.3 }
+  - { id: camp_tent2, type: usable, usable: misc, def: tent, x: 232, z: 371, yaw: -0.5, blocks: true, radius: 1.3 }
+  - { id: camp_tent3, type: usable, usable: misc, def: tent, x: 208, z: 389, yaw: 1.2, blocks: true, radius: 1.3 }
   - { id: rubble1, type: usable, usable: misc, def: rubble_heap, x: 249.5, z: 235.5, script: dig_rubble, blocks: true, radius: 0.9 }
   - { id: rubble2, type: usable, usable: misc, def: rubble_heap, x: 252.5, z: 237.5, script: dig_rubble, blocks: true, radius: 0.9 }
   - { id: rubble3, type: usable, usable: misc, def: rubble_heap, x: 250.5, z: 239.5, script: dig_rubble, blocks: true, radius: 0.9 }

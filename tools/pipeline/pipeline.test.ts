@@ -116,3 +116,52 @@ describe('asset pipeline (DESIGN.md §13.2)', () => {
     expect(groundWeights(baked, 60, 50)).toEqual({ path: 1, sand: 0, rock: 0, snow: 0 });
   });
 });
+
+describe('per-kind budgets and LODs (ROADMAP 8)', () => {
+  it('holds characters, creatures and props to their own budgets', async () => {
+    const { budgetFor, overBudget, BUDGET, LOD1_MAX_RATIO } = await import('./optimize');
+    expect(budgetFor('character_warden').triangles).toBe(12_000);
+    expect(budgetFor('creature_wolf').triangles).toBe(8_000);
+    expect(budgetFor('prop_tent').triangles).toBe(4_000);
+    expect(budgetFor('oak')).toEqual(BUDGET);
+    expect(overBudget('prop_tent', 3_000, 50_000, 1_000)).toBe(false);
+    expect(overBudget('prop_tent', 5_000, 50_000, 1_000)).toBe(true);
+    expect(overBudget('character_human', 9_000, 500_000, 3_000)).toBe(true);
+    // A LOD1 that keeps most of the triangles fails; tiny models are exempt.
+    expect(overBudget('creature_rat', 6_000, 100_000, 6_000 * LOD1_MAX_RATIO + 1)).toBe(true);
+    expect(overBudget('prop_ore', 300, 10_000, 300)).toBe(false);
+  });
+
+  it('keeps every authored model within budget, with a LOD1 and, for rigs, the clips', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { budgetFor, LOD1_MAX_RATIO } = await import('./optimize');
+    const idx = JSON.parse(readFileSync(join(__dirname, '../../apps/client/public/assets/index.json'), 'utf8')) as {
+      models: Record<string, { file: string; lod1?: string; triangles: number; bytes: number; clips?: string[] }>;
+    };
+    const names = Object.keys(idx.models);
+    for (const want of ['character_human', 'character_warden', 'character_shade', 'creature_wolf', 'creature_rat', 'creature_crawler', 'prop_mine_cart', 'prop_rails', 'prop_ore', 'prop_lens_gear', 'prop_tent']) expect(names, want).toContain(want);
+    for (const [name, m] of Object.entries(idx.models)) {
+      const b = budgetFor(name);
+      expect(m.triangles, name).toBeLessThanOrEqual(b.triangles);
+      expect(m.bytes, name).toBeLessThanOrEqual(b.bytes);
+      expect(m.lod1, name).toBe(`${name}.lod1.glb`);
+      if (name.startsWith('character_') || name.startsWith('creature_')) {
+        for (const c of ['idle', 'walk', 'run', 'attack', 'cast', 'hit', 'die', 'sleep', 'work', 'pray']) expect(m.clips ?? [], `${name} ${c}`).toContain(c);
+      }
+    }
+    // The LOD1s really are simpler (read from the files).
+    const { triangles, io } = await import('./optimize');
+    const nio = await io();
+    for (const [name, m] of Object.entries(idx.models)) {
+      if (m.triangles <= 500) continue;
+      const lod = await nio.read(join(__dirname, '../../apps/client/public/assets', m.lod1!));
+      expect(triangles(lod), name).toBeLessThanOrEqual(m.triangles * LOD1_MAX_RATIO);
+    }
+  });
+
+  it('bakes the engine clips it was given (clips.json matches clipdata.ts)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { clipsJson } = await import('../blender/export_clips');
+    expect(readFileSync(join(__dirname, '../blender/clips.json'), 'utf8')).toBe(clipsJson());
+  });
+});

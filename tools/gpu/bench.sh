@@ -17,6 +17,6 @@ docker build -q -t 3dworld-gpu-bench --build-arg NVIDIA_VERSION="$ver" --build-a
 devs=""
 for d in /dev/nvidia0 /dev/nvidiactl /dev/nvidia-modeset /dev/dri; do [ -e "$d" ] && devs="$devs --device $d"; done
 # shellcheck disable=SC2086
-exec docker run --rm --network host $devs -e BENCH_URL -e BENCH_PRESETS -e BENCH_BACKENDS -e BENCH_SECONDS -e BENCH_SCENES -e BENCH_JSON=/out/bench.json \
+exec docker run --rm --network host $devs -e BENCH_URL -e BENCH_PRESETS -e BENCH_BACKENDS -e BENCH_SECONDS -e BENCH_SCENES -e BENCH_LINEUP -e BENCH_JSON=/out/bench.json \
   -v "$here/bench.mjs:/bench/bench.mjs:ro" -v "${BENCH_OUT:-$here}:/out" 3dworld-gpu-bench \
   sh -c 'cd /bench && npm init -y >/dev/null && npm i -s playwright@1.66.1 >/dev/null 2>&1 && node bench.mjs'
