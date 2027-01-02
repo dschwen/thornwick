@@ -117,7 +117,7 @@ describe('asset pipeline (DESIGN.md §13.2)', () => {
   });
 });
 
-describe('per-kind budgets and LODs (ROADMAP 8)', () => {
+describe('authored assets: per-kind budgets, LODs and clips (DESIGN.md §13.4, ROADMAP 8)', () => {
   it('holds characters, creatures and props to their own budgets', async () => {
     const { budgetFor, overBudget, BUDGET, LOD1_MAX_RATIO } = await import('./optimize');
     expect(budgetFor('character_warden').triangles).toBe(12_000);

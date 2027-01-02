@@ -12,7 +12,7 @@
  * MeshoptDecoder and KTX2Loader. An `index.json` lists every optimized model so the
  * client knows which procedural stand-ins it can replace.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Document, Logger, NodeIO } from '@gltf-transform/core';
@@ -174,7 +174,8 @@ async function main(): Promise<void> {
     const portraits = join(SRC, 'models', 'portraits');
     if (existsSync(portraits)) {
       mkdirSync(join(OUT, 'portraits'), { recursive: true });
-      for (const f of readdirSync(portraits).filter((f) => f.endsWith('.png'))) copyFileSync(join(portraits, f), join(OUT, 'portraits', f));
+      // Bytes only: copyFileSync also copies the mode, which fails on a file another user owns.
+      for (const f of readdirSync(portraits).filter((f) => f.endsWith('.png'))) writeFileSync(join(OUT, 'portraits', f), readFileSync(join(portraits, f)));
     }
     writeFileSync(join(OUT, 'index.json'), JSON.stringify({ version: 1, models: index }, null, 2) + '\n');
     console.log(`[pipeline] ${relative(ROOT, join(OUT, 'index.json'))}: ${Object.keys(index).length} models`);
