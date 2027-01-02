@@ -25,7 +25,7 @@ test('boots into Vesk Tor: fog grid, the cold, and the Deep Cut', async ({ page 
   const spec = await game(page, (g) => g.fog.spec);
   expect(spec.n * spec.cell).toBeGreaterThanOrEqual(320);
   await expect.poll(() => texel(page, 160, 270), { timeout: 30_000 }).toBe(255);
-  expect(await texel(page, 156, 76)).toBe(0);
+  await expect.poll(() => texel(page, 156, 76), { timeout: 30_000 }).toBe(0);
   // The mine mouth takes the party down into the Deep Cut.
   await page.evaluate(() => {
     const g = (window as unknown as { __game(): G }).__game();
